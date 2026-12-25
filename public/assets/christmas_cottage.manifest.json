@@ -1,0 +1,15 @@
+{
+  "id": "christmas_cottage",
+  "source": "local",
+  "type": "model",
+  "license": "custom",
+  "profile": "web",
+  "files": {
+    "glb": "christmas_cottage.glb"
+  },
+  "metrics": {
+    "totalBytes": 1440980,
+    "triangles": 96372,
+    "textures": 6
+  }
+}

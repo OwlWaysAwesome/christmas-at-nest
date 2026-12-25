@@ -1,0 +1,566 @@
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { WebSocketServer } from 'ws';
+import {
+  SPECIAL_ROSTER,
+  CHARACTER_LABELS,
+  normalizeUid,
+  isValidUid,
+  getSpecialEntry,
+  assignGuestCharacter,
+  deriveInviteKey,
+  verifyInviteKey,
+  generateDeviceToken,
+  hashDeviceToken,
+  hashWishVoter,
+} from './roster.mjs';
+import { createStore } from './store.mjs';
+
+const PORT = Number(process.env.PORT || 3001);
+const NEST_SECRET = process.env.NEST_SECRET || 'nest-local-dev-secret-change-in-render';
+const ADMIN_SECRET = process.env.ADMIN_SECRET || NEST_SECRET;
+const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '*')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const store = createStore();
+
+const WISH_COLORS = ['#ffd875', '#ff9eb5', '#9ee6ff', '#c9ff9e', '#e1b8ff', '#ffb870'];
+
+// Bonfire Hill center for computing group warmth
+const BONFIRE_X = 26.0;
+const BONFIRE_Z = 25.0;
+
+// Live multiplayer sessions: uid -> { ws, id, uid, characterId, displayName, state, lastMsg }
+const livePlayers = new Map();
+
+function corsHeaders(req) {
+  const origin = req.headers.origin;
+  let allow = '*';
+  if (!ALLOWED_ORIGINS.includes('*')) {
+    allow = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0] || '*';
+  } else if (origin) {
+    allow = origin;
+  }
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, x-admin-secret',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
+
+function sendJson(req, res, status, body) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    ...corsHeaders(req),
+  });
+  res.end(JSON.stringify(body));
+}
+
+async function readJsonBody(req, maxBytes = 16384) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > maxBytes) {
+        reject(new Error('BODY_TOO_LARGE'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      if (!raw) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error('INVALID_JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sanitizeDisplayName(name, characterId) {
+  const cleaned = String(name ?? '')
+    .replace(/[\r\n\t<>]/g, '')
+    .trim()
+    .slice(0, 22);
+  return cleaned || CHARACTER_LABELS[characterId] || 'Friend';
+}
+
+function sanitizeWishText(text) {
+  return String(text ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, 220);
+}
+
+function computeBonfireCount() {
+  let n = 0;
+  for (const p of livePlayers.values()) {
+    const d = Math.hypot(p.state.x - BONFIRE_X, p.state.z - BONFIRE_Z);
+    if (d < 5.8 || p.state.action === 'sit' || p.state.action === 'warm') n++;
+  }
+  return n;
+}
+
+function serializePlayer(p) {
+  return {
+    id: p.id,
+    characterId: p.characterId,
+    displayName: p.displayName,
+    state: p.state,
+  };
+}
+
+function broadcast(payload, excludeUid = null) {
+  const msg = JSON.stringify(payload);
+  for (const [uid, p] of livePlayers.entries()) {
+    if (uid === excludeUid) continue;
+    if (p.ws.readyState === 1) {
+      p.ws.send(msg);
+    }
+  }
+}
+
+function verifyClaimToken(uid, deviceToken) {
+  const claim = store.getClaim(uid);
+  if (!claim || !deviceToken || typeof deviceToken !== 'string') return null;
+  const expected = Buffer.from(claim.deviceTokenHash, 'utf8');
+  const actual = Buffer.from(hashDeviceToken(deviceToken), 'utf8');
+  if (expected.length !== actual.length) return null;
+  return crypto.timingSafeEqual(expected, actual) ? claim : null;
+}
+
+function authenticateAdmin(req, url) {
+  const provided = String(req.headers['x-admin-secret'] || url.searchParams.get('secret') || '');
+  if (!provided || !ADMIN_SECRET) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(ADMIN_SECRET, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, corsHeaders(req));
+    res.end();
+    return;
+  }
+
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+
+  if (req.method === 'GET' && url.pathname === '/health') {
+    sendJson(req, res, 200, {
+      ok: true,
+      service: 'christmas-at-nest',
+      onlinePlayers: livePlayers.size,
+      wishes: store.getWishes().length,
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/wishes') {
+    sendJson(req, res, 200, {
+      ok: true,
+      wishes: store.getWishes(),
+    });
+    return;
+  }
+
+  // Authenticate or claim a UID -> Character binding
+  if (req.method === 'POST' && url.pathname === '/api/auth/claim') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      sendJson(req, res, 400, { ok: false, error: 'INVALID_JSON', message: 'Invalid request.' });
+      return;
+    }
+
+    const uid = normalizeUid(body.uid);
+    if (!isValidUid(uid)) {
+      sendJson(req, res, 400, {
+        ok: false,
+        error: 'INVALID_UID',
+        message: 'Please enter a valid Discord User ID (numbers or letters, 3–32 characters).',
+      });
+      return;
+    }
+
+    const special = getSpecialEntry(uid);
+    const existingClaim = store.getClaim(uid);
+    const providedToken = typeof body.deviceToken === 'string' ? body.deviceToken : '';
+    const providedKey = typeof body.inviteKey === 'string' ? body.inviteKey : '';
+    const voterHash = hashWishVoter(uid, NEST_SECRET);
+
+    // 1. Returning owner with valid cached deviceToken
+    if (existingClaim) {
+      const verified = verifyClaimToken(uid, providedToken);
+      if (verified) {
+        const displayName = body.displayName
+          ? sanitizeDisplayName(body.displayName, verified.characterId)
+          : verified.displayName;
+        if (displayName !== verified.displayName) {
+          verified.displayName = displayName;
+          store.setClaim(uid, verified);
+        }
+        sendJson(req, res, 200, {
+          ok: true,
+          uid,
+          characterId: verified.characterId,
+          characterLabel: CHARACTER_LABELS[verified.characterId],
+          displayName: verified.displayName,
+          isSpecial: Boolean(special),
+          hasWished: store.hasWished(voterHash),
+          deviceToken: providedToken,
+          returning: true,
+        });
+        return;
+      }
+
+      // Already claimed by another person/device — prevent impersonation!
+      sendJson(req, res, 403, {
+        ok: false,
+        error: 'ALREADY_CLAIMED',
+        message:
+          'This User ID is already locked to its owner on another device. Use your own Discord ID to enter the Nest!',
+      });
+      return;
+    }
+
+    // 2. First-time claim for a special character UID -> MUST have valid HMAC invite key!
+    if (special) {
+      if (!verifyInviteKey(uid, providedKey, NEST_SECRET)) {
+        sendJson(req, res, 403, {
+          ok: false,
+          error: 'INVITE_KEY_REQUIRED',
+          message:
+            'This User ID belongs to a special Nest character. Please open your personal invite link or enter your private invite key.',
+        });
+        return;
+      }
+    }
+
+    // 3. Mint permanent device lock & save claim
+    const characterId = special ? special.characterId : assignGuestCharacter(uid);
+    const deviceToken = generateDeviceToken();
+    const displayName = sanitizeDisplayName(body.displayName, characterId);
+
+    store.setClaim(uid, {
+      characterId,
+      deviceTokenHash: hashDeviceToken(deviceToken),
+      displayName,
+      claimedAt: new Date().toISOString(),
+    });
+
+    sendJson(req, res, 200, {
+      ok: true,
+      uid,
+      characterId,
+      characterLabel: CHARACTER_LABELS[characterId],
+      displayName,
+      isSpecial: Boolean(special),
+      hasWished: store.hasWished(voterHash),
+      deviceToken,
+      returning: false,
+    });
+    return;
+  }
+
+  // Cast ONE anonymous wish on the Wishing Tree
+  if (req.method === 'POST' && url.pathname === '/api/wishes') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      sendJson(req, res, 400, { ok: false, error: 'INVALID_JSON', message: 'Invalid request.' });
+      return;
+    }
+
+    const uid = normalizeUid(body.uid);
+    const deviceToken = typeof body.deviceToken === 'string' ? body.deviceToken : '';
+    const claim = verifyClaimToken(uid, deviceToken);
+    if (!claim) {
+      sendJson(req, res, 401, {
+        ok: false,
+        error: 'UNAUTHORIZED',
+        message: 'Please sign in with your Nest character before making a wish.',
+      });
+      return;
+    }
+
+    const voterHash = hashWishVoter(uid, NEST_SECRET);
+    if (store.hasWished(voterHash)) {
+      sendJson(req, res, 409, {
+        ok: false,
+        error: 'ALREADY_WISHED',
+        message: 'You have already hung your star on the Wishing Tree for this year.',
+      });
+      return;
+    }
+
+    const text = sanitizeWishText(body.text);
+    if (text.length < 3) {
+      sendJson(req, res, 400, {
+        ok: false,
+        error: 'WISH_TOO_SHORT',
+        message: 'Write a warm wish of at least a few words for your friends.',
+      });
+      return;
+    }
+
+    const color = WISH_COLORS.includes(body.color)
+      ? body.color
+      : WISH_COLORS[store.getWishes().length % WISH_COLORS.length];
+
+    // STRICTLY ANONYMOUS: zero UID, zero name, zero character stored on the wish!
+    const wish = {
+      id: crypto.randomUUID(),
+      text,
+      color,
+      slot: store.getWishes().length,
+      createdAt: new Date().toISOString(),
+    };
+
+    store.addWish(wish, voterHash);
+
+    const livePlayer = livePlayers.get(uid);
+    const origin = livePlayer
+      ? { x: livePlayer.state.x, y: livePlayer.state.y, z: livePlayer.state.z }
+      : { x: -14.5, y: 0.4, z: 18.2 };
+
+    broadcast({
+      type: 'wish:ceremony',
+      wish,
+      origin,
+      totalWishes: store.getWishes().length,
+    });
+
+    sendJson(req, res, 200, {
+      ok: true,
+      wish,
+      totalWishes: store.getWishes().length,
+    });
+    return;
+  }
+
+  // Host-only endpoint to inspect personal invite links
+  if (req.method === 'GET' && url.pathname === '/api/admin/invites') {
+    if (!authenticateAdmin(req, url)) {
+      sendJson(req, res, 401, { ok: false, error: 'UNAUTHORIZED' });
+      return;
+    }
+    const base = (url.searchParams.get('frontend') || FRONTEND_URL).replace(/\/+$/, '');
+    const invites = Object.entries(SPECIAL_ROSTER).map(([uid, info]) => {
+      const key = deriveInviteKey(uid, NEST_SECRET);
+      return {
+        label: info.label,
+        characterId: info.characterId,
+        uid,
+        inviteKey: key,
+        claimed: Boolean(store.getClaim(uid)),
+        link: `${base}/?uid=${encodeURIComponent(uid)}&key=${encodeURIComponent(key)}`,
+      };
+    });
+    sendJson(req, res, 200, { ok: true, invites, claims: store.getAllClaimsSummary() });
+    return;
+  }
+
+  // Host-only endpoint to unlock a UID if a friend switched device/cleared cache
+  if (req.method === 'POST' && url.pathname === '/api/admin/reset-claim') {
+    if (!authenticateAdmin(req, url)) {
+      sendJson(req, res, 401, { ok: false, error: 'UNAUTHORIZED' });
+      return;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      sendJson(req, res, 400, { ok: false, error: 'INVALID_JSON' });
+      return;
+    }
+    const uid = normalizeUid(body.uid);
+    const deleted = store.deleteClaim(uid);
+    const live = livePlayers.get(uid);
+    if (live) {
+      live.ws.close(4002, 'Claim reset by host');
+      livePlayers.delete(uid);
+    }
+    sendJson(req, res, 200, { ok: true, uid, reset: deleted });
+    return;
+  }
+
+  sendJson(req, res, 404, { ok: false, error: 'NOT_FOUND' });
+});
+
+// ---------------------------------------------------------------------------
+// Real-time WebSocket Multiplayer Hub (/ws)
+// ---------------------------------------------------------------------------
+const wss = new WebSocketServer({ server, path: '/ws' });
+
+wss.on('connection', (ws) => {
+  let authedUid = null;
+  let lastStateAt = 0;
+
+  ws.isAlive = true;
+  ws.on('pong', () => {
+    ws.isAlive = true;
+  });
+
+  ws.on('message', (raw) => {
+    let msg;
+    try {
+      msg = JSON.parse(String(raw));
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg.type !== 'string') return;
+
+    if (msg.type === 'join') {
+      const uid = normalizeUid(msg.uid);
+      const claim = verifyClaimToken(uid, msg.deviceToken);
+      if (!claim) {
+        ws.send(JSON.stringify({ type: 'error', error: 'UNAUTHORIZED' }));
+        ws.close(4003, 'Unauthorized');
+        return;
+      }
+
+      // Enforce 1 active live session per UID (hand over cleanly if same owner opens a new tab)
+      const prev = livePlayers.get(uid);
+      if (prev && prev.ws !== ws) {
+        try {
+          prev.ws.send(JSON.stringify({ type: 'kicked', reason: 'Opened in another tab' }));
+          prev.ws.close(4001, 'Replaced by newer tab');
+        } catch {
+          // ignore
+        }
+        livePlayers.delete(uid);
+      }
+
+      authedUid = uid;
+      const publicId = crypto.createHash('sha256').update(`pub:${uid}:${NEST_SECRET}`).digest('hex').slice(0, 12);
+      const player = {
+        ws,
+        id: publicId,
+        uid,
+        characterId: claim.characterId,
+        displayName: claim.displayName,
+        state: {
+          x: Number.isFinite(msg.x) ? msg.x : -0.22,
+          y: Number.isFinite(msg.y) ? msg.y : 0,
+          z: Number.isFinite(msg.z) ? msg.z : 5.3,
+          yaw: Number.isFinite(msg.yaw) ? msg.yaw : -0.32,
+          vx: 0,
+          vz: 0,
+          action: 'idle',
+          seat: -1,
+          inside: false,
+        },
+      };
+      livePlayers.set(uid, player);
+
+      const bonfireCount = computeBonfireCount();
+      ws.send(
+        JSON.stringify({
+          type: 'welcome',
+          selfId: publicId,
+          characterId: player.characterId,
+          displayName: player.displayName,
+          players: [...livePlayers.values()].filter((p) => p.uid !== uid).map(serializePlayer),
+          wishes: store.getWishes(),
+          bonfireCount,
+        }),
+      );
+
+      broadcast({ type: 'player:join', player: serializePlayer(player), bonfireCount }, uid);
+      return;
+    }
+
+    if (!authedUid) return;
+    const player = livePlayers.get(authedUid);
+    if (!player) return;
+
+    if (msg.type === 'state') {
+      const now = Date.now();
+      if (now - lastStateAt < 35) return; // cap ~28Hz per player
+      lastStateAt = now;
+
+      const s = player.state;
+      if (Number.isFinite(msg.x)) s.x = Math.max(-62, Math.min(62, msg.x));
+      if (Number.isFinite(msg.y)) s.y = Math.max(-2, Math.min(24, msg.y));
+      if (Number.isFinite(msg.z)) s.z = Math.max(-52, Math.min(62, msg.z));
+      if (Number.isFinite(msg.yaw)) s.yaw = msg.yaw;
+      if (Number.isFinite(msg.vx)) s.vx = Math.max(-12, Math.min(12, msg.vx));
+      if (Number.isFinite(msg.vz)) s.vz = Math.max(-12, Math.min(12, msg.vz));
+      if (typeof msg.action === 'string') s.action = msg.action.slice(0, 20);
+      if (Number.isInteger(msg.seat)) s.seat = msg.seat;
+      if (typeof msg.inside === 'boolean') s.inside = msg.inside;
+
+      broadcast(
+        {
+          type: 'player:state',
+          id: player.id,
+          state: s,
+          bonfireCount: computeBonfireCount(),
+        },
+        authedUid,
+      );
+      return;
+    }
+
+    if (msg.type === 'event') {
+      const kind = typeof msg.kind === 'string' ? msg.kind.slice(0, 24) : '';
+      if (!['lantern', 'cheer', 'bell', 'pet', 'cocoa', 'wave'].includes(kind)) return;
+      broadcast({
+        type: 'event',
+        id: player.id,
+        characterId: player.characterId,
+        kind,
+        x: Number.isFinite(msg.x) ? msg.x : player.state.x,
+        y: Number.isFinite(msg.y) ? msg.y : player.state.y,
+        z: Number.isFinite(msg.z) ? msg.z : player.state.z,
+        color: typeof msg.color === 'string' ? msg.color.slice(0, 16) : undefined,
+      });
+    }
+  });
+
+  ws.on('close', () => {
+    if (!authedUid) return;
+    const current = livePlayers.get(authedUid);
+    if (current && current.ws === ws) {
+      livePlayers.delete(authedUid);
+      broadcast({
+        type: 'player:leave',
+        id: current.id,
+        bonfireCount: computeBonfireCount(),
+      });
+    }
+  });
+});
+
+// Heartbeat keepalive for Render proxy WebSockets
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) {
+      ws.terminate();
+      continue;
+    }
+    ws.isAlive = false;
+    ws.ping();
+  }
+}, 25000);
+
+wss.on('close', () => clearInterval(heartbeat));
+
+server.listen(PORT, process.env.NEST_BIND || '0.0.0.0', () => {
+  console.log(`\n✨ Christmas at Nest multiplayer server running on port ${PORT}`);
+  if (!process.env.NEST_SECRET) {
+    console.log('⚠️  Using local dev NEST_SECRET. Set NEST_SECRET in Render env vars for production!');
+  }
+  console.log(`   Health: http://localhost:${PORT}/health`);
+  console.log(`   WS:     ws://localhost:${PORT}/ws\n`);
+});

@@ -1,0 +1,17 @@
+.stageblock
+.world-check
+.agents
+trellis2_models
+christmas_pack_free_glb
+source
+refs
+tools
+server
+/*.mp4
+/*.zip
+/*.blend
+/*.jpg
+/*.png
+dist
+node_modules
+.DS_Store

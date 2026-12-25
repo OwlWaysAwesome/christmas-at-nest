@@ -1,0 +1,97 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const STATE_FILE = path.join(DATA_DIR, 'nest-state.json');
+
+const DEFAULT_STATE = {
+  version: 1,
+  claims: {},
+  wishes: [],
+  wishedHashes: [],
+};
+
+export function createStore() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+
+  let state = structuredClone(DEFAULT_STATE);
+  if (fs.existsSync(STATE_FILE)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+      state = {
+        version: 1,
+        claims: parsed.claims && typeof parsed.claims === 'object' ? parsed.claims : {},
+        wishes: Array.isArray(parsed.wishes) ? parsed.wishes : [],
+        wishedHashes: Array.isArray(parsed.wishedHashes) ? parsed.wishedHashes : [],
+      };
+    } catch (err) {
+      console.error('[store] Failed to parse state file, starting fresh:', err);
+    }
+  }
+
+  let flushTimer = null;
+  function saveSync() {
+    const tmp = `${STATE_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
+    fs.renameSync(tmp, STATE_FILE);
+  }
+
+  function scheduleSave() {
+    if (flushTimer) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      try {
+        saveSync();
+      } catch (err) {
+        console.error('[store] Save failed:', err);
+      }
+    }, 80);
+  }
+
+  return {
+    getClaim(uid) {
+      return state.claims[uid] ?? null;
+    },
+    setClaim(uid, claim) {
+      state.claims[uid] = claim;
+      saveSync();
+    },
+    deleteClaim(uid) {
+      if (state.claims[uid]) {
+        delete state.claims[uid];
+        saveSync();
+        return true;
+      }
+      return false;
+    },
+    getAllClaimsSummary() {
+      return Object.entries(state.claims).map(([uid, c]) => ({
+        uid,
+        characterId: c.characterId,
+        displayName: c.displayName,
+        claimedAt: c.claimedAt,
+      }));
+    },
+    getWishes() {
+      return state.wishes;
+    },
+    hasWished(voterHash) {
+      return state.wishedHashes.includes(voterHash);
+    },
+    addWish(wish, voterHash) {
+      state.wishes.push(wish);
+      state.wishedHashes.push(voterHash);
+      saveSync();
+    },
+    flush() {
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      saveSync();
+    },
+    scheduleSave,
+  };
+}

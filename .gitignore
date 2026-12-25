@@ -1,0 +1,28 @@
+# Dependencies & build output
+node_modules
+server/node_modules
+dist
+.vercel
+
+# Local secrets & runtime state
+.env
+.env.*
+!.env.example
+server/data/*.json
+
+# Local verification, raw captures, and large source archives
+.stageblock
+.world-check
+.agents
+trellis2_models
+christmas_pack_free_glb
+source
+refs
+/*.mp4
+/*.zip
+/*.blend
+/*.jpg
+/*.png
+
+# OS artifacts
+.DS_Store

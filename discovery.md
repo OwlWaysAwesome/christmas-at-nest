@@ -1,0 +1,26 @@
+# Christmas at Nest
+
+A miniature Christmas for people who want to wander, meet a kitten and find five ribboned gifts. Walk into the yard straight away. The final gift brings the lights and stars to life. Keep the floor and loft cutaways as visits.
+
+The existing cottage studies in refs/observations.md and the opening 15 seconds of rough reference video.mp4 set the direction. In the first cottage close-up, soft gold points hang under heavy snowy eaves. In the tree shot the light wraps around the branches with small bright cores and much wider faint halos. Use ice, layered conifers and low drifting flakes for depth. Compare the supplied character turnarounds to orthographic rest poses before skinning.
+
+A distant globe silhouette would hide the faces. An eye-level chase view would obscure the path. Use the middle distance of a tabletop game with a low tilted camera, closer tracking on movement and zoom for faces. Place the gift counter at the upper left and sound and play controls opposite it. Keep the center free for the cast. Touch controls sit at the thumbs. Use a compact keyboard legend on desktop.
+
+    gifts                            sound  pause
+           lit fir    cottage    friends
+                      player
+     stick         actions                jump
+
+Use deep spruce #143d38, candlelight #ffcc65, berry #b62e3e, biscuit #fff4d9, twilight #243b64. Rounded heavy lettering, 15px play text, 22px counter and 32px menus. 24px outer margin, 14px on phones, 8px spacing rhythm. 160ms button motion and a damped follow camera. Reduced motion keeps direct player feedback and stops drifting scenery.
+
+Keep Vite, TypeScript, Three.js, Stageblock's single game clock and the existing sound graph. Preload the skinned assets, share prop textures, instance scenery, cap pixel density and lighten samples on phones. Target 60 fps desktop, measure browser frames and check the same actions and camera at phone width. Preserve HUD-free capture.
+
+## Astra village revision
+
+The watercolor map is the layout reference. Use its central peaked lodge, twin dormers, sparse path lights and open meadows. Preserve the blue hour snow and candlelight from refs/hero and the hearth, tree and soft seating from refs/interior. Make the roof reveal the signature moment. A continuous walk leads from the village lane to the fire and up to the photo gallery.
+
+    [presence · wishes]                            [map] [sound] [controls]
+                          playable scene
+                       [F action, when near]
+
+Twilight glass #142941, powder #e1efff, spruce #23544c, candle #ffd387, parchment #fff2ce. Use Nunito for controls, Fredoka for titles and the original painted lettering on the map. Keep the six destination names on the illustration. Use six small brass-edged pins, with a narrow-screen legend for touch. Preserve native dialogs and reduced motion. Use the existing Three.js stage loop, shared materials, baked static batches and density caps for touch. Test with real browser inputs and the local Nest server.

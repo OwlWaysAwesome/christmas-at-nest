@@ -1,0 +1,34 @@
+{
+  "name": "nest-christmas-surprise",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "rig": "node tools/rig.mjs",
+    "server": "node server/index.mjs",
+    "invites": "node server/invites.mjs",
+    "test:play": "node tools/village.cjs friends-tour http://127.0.0.1:5180/ --friends --play --cross --activities"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/dancing-script": "^6.0.0",
+    "@fontsource/fredoka": "^5.3.1",
+    "@stageblock/layout": "^2.0.0",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@types/three": "^0.174.0",
+    "meshoptimizer": "^1.3.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.9.6",
+    "sharp": "^0.35.6",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2"
+  }
+}

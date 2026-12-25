@@ -1,0 +1,17 @@
+{
+  "id": "snow_02",
+  "source": "polyhaven",
+  "type": "texture",
+  "license": "CC0",
+  "profile": "showcase",
+  "files": {
+    "diffuse": "snow_02_diff.webp",
+    "normal": "snow_02_nor_gl.webp",
+    "arm": "snow_02_arm.webp"
+  },
+  "metrics": {
+    "totalBytes": 409360,
+    "textures": 3,
+    "resolution": "1k"
+  }
+}

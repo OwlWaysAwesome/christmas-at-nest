@@ -1,0 +1,17 @@
+{
+  "id": "wooden_planks",
+  "source": "polyhaven",
+  "type": "texture",
+  "license": "CC0",
+  "profile": "showcase",
+  "files": {
+    "diffuse": "wooden_planks_diff.webp",
+    "normal": "wooden_planks_nor_gl.webp",
+    "arm": "wooden_planks_arm.webp"
+  },
+  "metrics": {
+    "totalBytes": 174748,
+    "textures": 3,
+    "resolution": "1k"
+  }
+}

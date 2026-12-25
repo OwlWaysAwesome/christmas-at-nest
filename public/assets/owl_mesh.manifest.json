@@ -1,0 +1,54 @@
+{
+  "id": "owl_mesh",
+  "source": "local",
+  "type": "model",
+  "license": "custom",
+  "profile": "web",
+  "files": {
+    "glb": "owl_mesh.glb"
+  },
+  "metrics": {
+    "totalBytes": 58444,
+    "triangles": 15986,
+    "textures": 0
+  },
+  "bounds": {
+    "size": [
+      1.49,
+      1.8,
+      1.2664
+    ],
+    "min": [
+      -0.745,
+      0,
+      -0.6332
+    ],
+    "max": [
+      0.745,
+      1.8,
+      0.6332
+    ]
+  },
+  "anchors": {
+    "bottomCenter": [
+      0,
+      0,
+      0
+    ],
+    "topCenter": [
+      0,
+      1.8,
+      0
+    ],
+    "front": [
+      0,
+      0.9,
+      0.6332
+    ],
+    "back": [
+      0,
+      0.9,
+      -0.6332
+    ]
+  }
+}

@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en" data-village="friends">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#172d43" />
+    <link rel="icon" href="./gift.svg" />
+    <title>Christmas at Nest</title>
+    <link rel="stylesheet" href="/src/game/play.css" />
+  </head>
+  <body>
+    <main id="world" aria-label="Christmas at Nest, an open-world winter sanctuary for friends"></main>
+    <div id="loading" role="status">
+      <img src="./gift.svg" width="82" alt="" />
+      <h1>Christmas at Nest</h1>
+      <p id="status">Lighting the winter valley…</p>
+      <progress max="10" value="0"></progress>
+      <button id="reload" hidden>Try again</button>
+    </div>
+
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <defs>
+        <symbol id="mapIcon" viewBox="0 0 24 24">
+          <path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15" />
+        </symbol>
+        <symbol id="guideIcon" viewBox="0 0 24 24">
+          <path
+            d="M7 6h10a4 4 0 0 1 4 3.3l1.3 7.5a2.6 2.6 0 0 1-4.5 2.1L15 16H9l-2.8 2.9a2.6 2.6 0 0 1-4.5-2.1L3 9.3A4 4 0 0 1 7 6ZM6 11h4m-2-2v4m7-1h.2M18 10h.2"
+          />
+        </symbol>
+        <symbol id="volume" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14" />
+        </symbol>
+        <symbol id="mute" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3zM16 10l5 5m0-5-5 5" />
+        </symbol>
+        <symbol id="hand" viewBox="0 0 32 32">
+          <path
+            d="M9.4 19 6.2 11q-.9-2.8 1.6-3.3 1.4-.2 2.1 1.5l3 6.1-2.8-9q-.5-2.3 1.7-2.7 1.8-.4 2.4 1.8l2.7 8.5-1.3-8.6q-.1-2 2-2.1 1.8 0 2.1 2.2l1.2 8.4.1-5.3q0-2.5 2.2-2.2 1.6.2 1.7 2.1l.5 8.7q.6 7.2-5.4 10.3-5.7 3-10.9-1.7l-6-6.2q-1.7-2.4.9-3.4 2.1-.7 5.4 2.9Z"
+            fill="currentColor"
+            stroke-width="1"
+          />
+          <path d="M2.1 11.9Q.6 7.6 4.6 4.2M26 27q4.2-2.9 3.5-8" />
+        </symbol>
+        <symbol id="jumpIcon" viewBox="0 0 32 32">
+          <path stroke-width="3.5" d="M16 20V4m-8 8 8-8 8 8M5 23l-2 4q13 3 26 0l-2-4M10 18v2m12-2v2" />
+        </symbol>
+        <symbol id="lanternIcon" viewBox="0 0 24 24">
+          <path d="M8 6h8l2 5-2 7H8l-2-7 2-5ZM10 18h4M12 3v3M12 10v3" />
+        </symbol>
+        <symbol id="sparkleIcon" viewBox="0 0 24 24">
+          <path d="m12 3 2.1 6.3L20 11.5l-5.9 2.2L12 20l-2.1-6.3L4 11.5l5.9-2.2Z" />
+        </symbol>
+        <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M4 12h17" /></symbol>
+      </defs>
+    </svg>
+
+    <section id="hud" hidden aria-label="Nest open-world controls">
+      <div class="top">
+        <div class="top-left">
+          <button id="wishBtn" class="status-cluster" title="Open the Wishing Tree">
+            <i id="onlineDot" class="dot"></i><span id="onlineText">1 in Nest</span>
+            <span class="divider">·</span>
+            <span class="star-glyph">✦</span
+            ><span><b id="wishCount">0</b> <span id="wishNoun">Wishes</span></span>
+          </button>
+          <button id="questJournalBtn" class="quest-chip" title="Quests (Q)" aria-label="Quests">
+            <span class="star-glyph">✦</span><span><b id="questCountText">0/25</b> Quests</span>
+          </button>
+        </div>
+        <div class="actions">
+          <button id="mapBtn" title="Village map (Tab)" aria-label="Map">
+            <svg><use href="#mapIcon" /></svg>
+          </button>
+          <button id="sound" title="Sound (M)" aria-label="Sound" aria-pressed="false">
+            <svg><use href="#mute" /></svg>
+          </button>
+          <button id="pause" title="Controls (Esc)" aria-label="Controls">
+            <svg><use href="#guideIcon" /></svg>
+          </button>
+        </div>
+      </div>
+      <button id="questTracker" class="quest-tracker" hidden title="Open Christmas Quests">
+        <span class="quest-tracker-star">✦</span>
+        <span id="questTrackerText"></span>
+      </button>
+      <div id="play">
+        <div id="stick" role="group" aria-label="Move with joystick or WASD">
+          <span>W</span><span>A</span><span>S</span><span>D</span>
+          <div id="thumb"></div>
+        </div>
+
+        <button id="interactBtn" class="interact-pill" hidden>
+          <kbd>F</kbd> <span id="interactLabel">Interact</span>
+        </button>
+
+        <div id="npcActions" class="npc-actions" hidden role="group" aria-label="Character actions">
+          <span id="npcNameTag" class="npc-name-tag"></span>
+          <button id="npcWaveBtn" type="button" class="interact-pill npc-btn">
+            <kbd>F</kbd> <span>Wave</span>
+          </button>
+          <button id="npcHugBtn" type="button" class="interact-pill npc-btn">
+            <kbd>G</kbd> <span>Hug</span>
+          </button>
+          <button id="npcSpecialBtn" type="button" class="interact-pill npc-btn npc-special" hidden>
+            <kbd>H</kbd> <span id="npcSpecialLabel">Special</span>
+          </button>
+        </div>
+
+        <div class="buttons">
+          <button
+            id="lanternBtn"
+            class="act-lantern"
+            title="Release Sky Lantern (L)"
+            aria-label="Release Sky Lantern"
+          >
+            <svg><use href="#lanternIcon" /></svg><kbd>L</kbd>
+          </button>
+          <button
+            id="cheerBtn"
+            class="act-cheer"
+            title="Warm Hands / Cheer (R)"
+            aria-label="Warm hands or cheer"
+          >
+            <svg><use href="#sparkleIcon" /></svg><kbd>R</kbd>
+          </button>
+          <button id="wave" title="Wave (E)" aria-label="Wave">
+            <svg><use href="#hand" /></svg><kbd>E</kbd>
+          </button>
+          <button id="jump" title="Jump / Stand (Space)" aria-label="Jump">
+            <svg><use href="#jumpIcon" /></svg><kbd>Space</kbd>
+          </button>
+        </div>
+      </div>
+
+      <div id="activity" hidden>
+        <span id="activityLabel"></span
+        ><button type="button" id="stopActivity" title="End activity" aria-label="End activity">
+          <svg><use href="#close" /></svg>
+        </button>
+      </div>
+      <div id="toast" hidden role="status"></div>
+    </section>
+
+    <!-- Anonymous Wishing Tree Modal -->
+    <dialog id="mapModal" aria-label="Travel around Nest">
+      <div class="atlas">
+        <img src="./assets/nest_village_map.jpg" alt="Illustrated winter village, north at the top" />
+        <button id="closeMap" class="modal-close" aria-label="Close map">
+          <svg><use href="#close" /></svg>
+        </button>
+        <button
+          data-waypoint="cottage"
+          class="pin"
+          style="left: 50%; top: 33%"
+          aria-label="Grand Nest Lodge"
+          title="Travel to Grand Nest Lodge"
+        >
+          <span>✦</span>
+        </button>
+        <button
+          data-waypoint="village"
+          class="pin"
+          style="left: 24.6%; top: 40%"
+          aria-label="Cozy Village Cottages"
+          title="Travel to Cozy Village Cottages"
+        >
+          <span>✦</span>
+        </button>
+        <button
+          data-waypoint="lake"
+          class="pin"
+          style="left: 74.5%; top: 47%"
+          aria-label="Frozen Mirror Lake"
+          title="Travel to Frozen Mirror Lake"
+        >
+          <span>✦</span>
+        </button>
+        <button
+          data-waypoint="wishing"
+          class="pin"
+          style="left: 23%; top: 74%"
+          aria-label="Wishing Tree Sanctuary"
+          title="Travel to Wishing Tree Sanctuary"
+        >
+          <span>✦</span>
+        </button>
+        <button
+          data-waypoint="bonfire"
+          class="pin"
+          style="left: 81%; top: 77%"
+          aria-label="Bonfire Camp"
+          title="Travel to Bonfire Camp"
+        >
+          <span>✦</span>
+        </button>
+        <button
+          data-waypoint="overlook"
+          class="pin"
+          style="left: 50%; top: 85%"
+          aria-label="Aurora Overlook"
+          title="Travel to Aurora Overlook"
+        >
+          <span>✦</span>
+        </button>
+      </div>
+      <nav aria-label="Travel destinations">
+        <button data-waypoint="cottage">Grand Nest Lodge</button
+        ><button data-waypoint="village">Cozy Village Cottages</button
+        ><button data-waypoint="lake">Frozen Mirror Lake</button
+        ><button data-waypoint="wishing">Wishing Tree Sanctuary</button
+        ><button data-waypoint="bonfire">Bonfire Camp</button
+        ><button data-waypoint="overlook">Aurora Overlook</button>
+      </nav>
+    </dialog>
+    <dialog id="wishModal" class="glass-modal wish-modal" aria-labelledby="wishTitle">
+      <button id="closeWish" class="modal-close" aria-label="Close">
+        <svg><use href="#close" /></svg>
+      </button>
+      <div class="modal-badge">✦ THE WISHING TREE ✦</div>
+      <h2 id="wishTitle">Stars for the Coming Year</h2>
+      <p class="modal-sub">
+        Leave one anonymous wish for your friends in Nest. Everyone can read it and watch your star rise
+        into the aurora.
+      </p>
+
+      <div id="wishFormWrap">
+        <form id="wishForm" class="nest-form">
+          <textarea
+            id="wishInput"
+            rows="3"
+            maxlength="220"
+            placeholder="Write something warm, hopeful, or kind for your friends in the new year…"
+          ></textarea>
+          <div class="wish-controls">
+            <div class="gem-row" role="group" aria-label="Choose starlight color">
+              <button
+                type="button"
+                class="wish-gem active"
+                data-color="#ffd875"
+                style="--c: #ffd875"
+                aria-label="Warm Gold"
+              ></button>
+              <button
+                type="button"
+                class="wish-gem"
+                data-color="#ff9eb5"
+                style="--c: #ff9eb5"
+                aria-label="Rose Quartz"
+              ></button>
+              <button
+                type="button"
+                class="wish-gem"
+                data-color="#9ee6ff"
+                style="--c: #9ee6ff"
+                aria-label="Frost Blue"
+              ></button>
+              <button
+                type="button"
+                class="wish-gem"
+                data-color="#c9ff9e"
+                style="--c: #c9ff9e"
+                aria-label="Aurora Mint"
+              ></button>
+              <button
+                type="button"
+                class="wish-gem"
+                data-color="#e1b8ff"
+                style="--c: #e1b8ff"
+                aria-label="Starlight Lavender"
+              ></button>
+              <button
+                type="button"
+                class="wish-gem"
+                data-color="#ffb870"
+                style="--c: #ffb870"
+                aria-label="Hearth Amber"
+              ></button>
+            </div>
+            <button id="wishSubmit" type="submit" class="primary">Send Wish to the Stars ✨</button>
+          </div>
+          <p id="wishError" class="form-error" role="alert"></p>
+        </form>
+      </div>
+
+      <p id="wishDoneNote" class="wish-done" hidden>
+        ✦ Your anonymous star is already shining on the Wishing Tree this year.
+      </p>
+
+      <div class="wish-gallery-head">Anonymous Wishes from the Nest</div>
+      <div id="wishList" class="wish-list"></div>
+    </dialog>
+
+    <!-- Open Nano Banana Watercolor Holiday Greeting Card -->
+    <dialog id="cardModal" class="card-modal" aria-label="Christmas at Nest Greeting Card">
+      <button id="closeCard" class="modal-close" aria-label="Close card">
+        <svg><use href="#close" /></svg>
+      </button>
+      <div class="card-spread">
+        <img id="cardLeftImg" class="card-page left" alt="Watercolor gingerbread cottage illustration" />
+        <img
+          id="cardRightImg"
+          class="card-page right"
+          alt="Holiday message to the Nest Discord server"
+        />
+      </div>
+    </dialog>
+
+    <!-- Framed Cottage Photo Memory Viewer -->
+    <dialog id="photoModal" class="glass-modal photo-modal" aria-labelledby="photoViewerTitle">
+      <button id="closePhoto" class="modal-close" aria-label="Close photo">
+        <svg><use href="#close" /></svg>
+      </button>
+      <div class="gingerbread-frame-ui">
+        <img id="photoViewerImg" alt="Nest holiday memory" />
+      </div>
+      <h2 id="photoViewerTitle">Nest Memory</h2>
+      <p id="photoViewerCaption" class="modal-sub"></p>
+    </dialog>
+
+    <!-- Quests Journal -->
+    <dialog id="questModal" class="glass-modal quest-modal" aria-labelledby="questModalTitle">
+      <button id="closeQuests" class="modal-close" aria-label="Close quests">
+        <svg><use href="#close" /></svg>
+      </button>
+      <div class="modal-badge">✦ QUESTS ✦</div>
+      <h2 id="questModalTitle">Village Quests</h2>
+      <p id="questModalSub" class="modal-sub">
+        Walk near any friend to wave (F), hug (G), or do their special action (H).
+      </p>
+      <div id="questJournalBody" class="quest-journal-body"></div>
+    </dialog>
+
+    <!-- Pause & Controls Guide -->
+    <dialog id="menu" aria-labelledby="title">
+      <button id="x" aria-label="Close">
+        <svg><use href="#close" /></svg>
+      </button>
+      <h2 id="title">Controls</h2>
+      <p id="goal">Hold a direction for two seconds to run. Drag to look around and scroll to zoom.</p>
+      <div id="tips">
+        <dl>
+          <div>
+            <dt>Move / Skate</dt>
+            <dd>WASD or arrows (Shift to sprint)</dd>
+          </div>
+          <div>
+            <dt>Friend Actions</dt>
+            <dd>F wave · G hug · H special action</dd>
+          </div>
+          <div>
+            <dt>Interact</dt>
+            <dd>F (landmarks, seats & photos)</dd>
+          </div>
+          <div>
+            <dt>Christmas Quests</dt>
+            <dd>Q (view active & completed quests)</dd>
+          </div>
+          <div>
+            <dt>Wave</dt>
+            <dd>E</dd>
+          </div>
+          <div>
+            <dt>Warm Hands / Cheer</dt>
+            <dd>R</dd>
+          </div>
+          <div>
+            <dt>Sky Lantern</dt>
+            <dd>L</dd>
+          </div>
+          <div>
+            <dt>Jump / Stand</dt>
+            <dd>Space</dd>
+          </div>
+          <div>
+            <dt>Village map</dt>
+            <dd>Tab</dd>
+          </div>
+          <div>
+            <dt>Orbit & Zoom</dt>
+            <dd>Drag & scroll</dd>
+          </div>
+        </dl>
+        <section class="outing">
+          <h3>Village activities</h3>
+          <p>
+            Turn left at the top of the lodge stairs to wind the toy train and wrap gifts.
+            Give Dori a push beside the lodge. Skate from the pier or fish by the red flag on the lake.
+            Build a snowman, deliver gifts to West Lane or ring the hilltop bell for Santa.
+          </p>
+        </section>
+        <p id="padInfo" hidden>
+          Left stick move · Right stick look · A jump · B interact · X wave · Y lodge.
+        </p>
+        <label><input type="checkbox" id="reduce" /> Reduce motion</label>
+        <button id="center">Reset camera</button><button id="swapCharBtn">Switch character</button>
+      </div>
+      <button id="resume" class="primary">Resume</button>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "nest-christmas-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs",
+    "invites": "node invites.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

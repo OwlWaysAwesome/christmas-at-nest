@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: christmas-at-nest-server
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NEST_SECRET
+        generateValue: true
+      - key: ADMIN_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      - key: DATA_DIR
+        value: /var/data
+    disk:
+      name: nest-data
+      mountPath: /var/data
+      sizeGB: 1
