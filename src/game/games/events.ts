@@ -1,3 +1,4 @@
+import type { Matches } from './matches';
 import * as T from 'three';
 import type { Actor } from '../cast';
 import type { AudioModule, WorldBuildContext } from '../../world/types';
@@ -13,12 +14,12 @@ export interface VenueInput {
 }
 
 export interface VenueContext {
+  matches: Matches;
   world: WorldBuildContext;
   shadowMap: T.Texture;
   camera: T.PerspectiveCamera;
   audio: AudioModule;
   player: Actor;
-  reduced: boolean;
   view(eye: T.Vector3, focus: T.Vector3, fov: number): void;
   hud(opts: {
     badge?: string;
@@ -52,7 +53,7 @@ export interface Venue {
   readonly root: T.Group;
   readonly indoors: boolean;
   readonly exitDoor: ExitDoorHandle;
-  enter(player: Actor, reduced: boolean): void;
+  enter(player: Actor): void;
   leave(): void;
   isPlaying(): boolean;
   stepBack(): void;

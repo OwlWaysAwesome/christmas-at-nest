@@ -71,10 +71,10 @@ export function actionLight(parent: T.Object3D) {
       flecks.count = kind === 'heart' ? 3 : kind === 'warmth' ? 4 : 7;
       flecks.visible = true;
     },
-    update(dt: number, reduced: boolean) {
+    update(dt: number) {
       if (!flecks.visible) return;
       material.uniforms.age.value += dt;
-      if (reduced || material.uniforms.age.value > 1.42) flecks.visible = false;
+      if (material.uniforms.age.value > 1.42) flecks.visible = false;
     },
   };
 }

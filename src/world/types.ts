@@ -69,13 +69,7 @@ export const WORLD_LAYOUT = {
   },
 } as const;
 
-export type CameraPresetName =
-  | 'hero'
-  | 'lawn'
-  | 'door'
-  | 'interior'
-  | 'loft'
-  | 'hearth';
+export type CameraPresetName = 'hero' | 'lawn' | 'door' | 'interior' | 'loft' | 'hearth';
 
 export interface CameraPreset {
   name: CameraPresetName;
@@ -125,6 +119,13 @@ export interface EnvModule {
 }
 
 export type AudioCueName =
+  | 'robin'
+  | 'cup'
+  | 'snowThrow'
+  | 'snowLand'
+  | 'axe'
+  | 'timber'
+  | 'craft'
   | 'bowshot'
   | 'targetHit'
   | 'pinHit'
@@ -209,6 +210,4 @@ export type CreateYardPropsFn = (
   textures: CottageTextures,
   heightAt: (x: number, z: number) => number,
 ) => Promise<YardPropsModule>;
-export type CreateCottageInteriorFn = (
-  ctx: WorldBuildContext,
-) => Promise<CottageInteriorModule>;
+export type CreateCottageInteriorFn = (ctx: WorldBuildContext) => Promise<CottageInteriorModule>;

@@ -1,3 +1,4 @@
+import { computeBowlingScore } from '../../../server/bowling.mjs';
 import * as T from 'three';
 import * as C from 'cannon-es';
 import {
@@ -69,63 +70,6 @@ interface FrameState {
   rolls: number[];
 }
 
-function computeBowlingScore(frames: FrameState[]) {
-  const flat: number[] = [];
-  for (const f of frames) for (const r of f.rolls) flat.push(r);
-
-  const frameTotals: Array<number | null> = [];
-  let running = 0;
-  let idx = 0;
-  for (let i = 0; i < TOTAL_ROUNDS; i++) {
-    const f = frames[i];
-    if (!f || f.rolls.length === 0) {
-      frameTotals.push(null);
-      continue;
-    }
-    if (i < TOTAL_ROUNDS - 1) {
-      const r0 = f.rolls[0];
-      if (r0 === 10) {
-        if (idx + 2 < flat.length) {
-          running += 10 + flat[idx + 1] + flat[idx + 2];
-          frameTotals.push(running);
-        } else {
-          frameTotals.push(null);
-        }
-        idx += 1;
-      } else if (f.rolls.length >= 2) {
-        const sum = r0 + f.rolls[1];
-        if (sum === 10) {
-          if (idx + 2 < flat.length) {
-            running += 10 + flat[idx + 2];
-            frameTotals.push(running);
-          } else {
-            frameTotals.push(null);
-          }
-        } else {
-          running += sum;
-          frameTotals.push(running);
-        }
-        idx += 2;
-      } else {
-        frameTotals.push(null);
-        idx += 1;
-      }
-    } else {
-      // Final round (Round 5): 2 rolls normally, or 3 rolls if Strike or Spare!
-      const r0 = f.rolls[0] ?? 0;
-      const r1 = f.rolls[1] ?? 0;
-      const needsThird = r0 === 10 || (f.rolls.length >= 2 && r0 + r1 === 10);
-      if ((needsThird && f.rolls.length === 3) || (!needsThird && f.rolls.length === 2)) {
-        running += f.rolls.reduce((a, b) => a + b, 0);
-        frameTotals.push(running);
-      } else {
-        frameTotals.push(null);
-      }
-    }
-  }
-  const latest = [...frameTotals].reverse().find((v) => v !== null) ?? 0;
-  return { frameTotals, total: latest };
-}
 
 function createMapleLaneMaterial() {
   const mat = new T.MeshStandardMaterial({
@@ -501,6 +445,45 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   let rollTime = -1;
   let tallied = false;
   let inGutter = false;
+  let lastBowler = '';
+  const match = ctx.matches;
+  function sendLane() {
+    if (!match.playing) return;
+    const data = [
+      stanceX,
+      aimAngle,
+      charge,
+      power,
+      rollTime,
+      ...ballMesh.position.toArray(),
+      Number(ballMesh.visible),
+    ];
+    for (const p of pins)
+      data.push(
+        Number(p.model.visible),
+        ...p.model.position.toArray(),
+        ...p.model.quaternion.toArray(),
+      );
+    match.sample(data);
+  }
+  function watchLane(data: number[], dt: number) {
+    const previous = rollTime;
+    [stanceX, aimAngle, charge, power, rollTime] = data;
+    if (previous < 0.62 && rollTime >= 0.62) ctx.audio.cue('roll');
+    const weight = previous > rollTime ? 1 : 1 - Math.exp(-dt * 28);
+    const point = V().fromArray(data, 5);
+    if (ballMesh.position.z > -14 && point.z <= -14) ctx.audio.cue('pinHit');
+    ballMesh.position.lerp(point, weight);
+    ballMesh.visible = ballShade.visible = !!data[8];
+    const rotation = new T.Quaternion();
+    pins.forEach((p, i) => {
+      const j = 9 + i * 8;
+      p.model.visible = p.shade.visible = !!data[j];
+      p.model.position.lerp(point.fromArray(data, j + 1), weight);
+      p.model.quaternion.slerp(rotation.fromArray(data, j + 4).normalize(), weight);
+      p.shade.position.set(p.model.position.x, DECK + 0.012, p.model.position.z);
+    });
+  }
 
   function drawChalkboard() {
     const { ctx: c, tex } = boardTex;
@@ -713,7 +696,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         const earnedBonus = r0 === 10 || r0 + r1 === 10;
         if (earnedBonus) {
           rollInRound = 2;
-          const allDown = r0 + r1 === 10 || r1 === 10;
+          const allDown = (r0 !== 10 && r0 + r1 === 10) || r1 === 10;
           resetRack(allDown);
           ctx.note('Bonus roll!', 'mint');
         } else {
@@ -727,6 +710,10 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   }
 
   function finishMatch() {
+    if (match.playing) {
+      rollTime = -1;
+      return;
+    }
     const { total } = computeBowlingScore(frames);
     mode = 'roam';
     ballMesh.visible = ballShade.visible = aimGroup.visible = false;
@@ -737,6 +724,8 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   }
 
   function startActivity() {
+    lastBowler = '';
+    ctx.player.setVisible(true);
     mode = 'play';
     frames = [{ rolls: [] }];
     roundIdx = 0;
@@ -751,6 +740,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   }
 
   function stepBack() {
+    ctx.player.setVisible(true);
     if (mode === 'roam') return;
     mode = 'roam';
     holding = false;
@@ -760,10 +750,14 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     playerX = 0;
     playerZ = 2.7;
     playerYaw = 0; // face toward the Exit Door so leaving feels effortless
-    ctx.hud({ badge: '', primary: '', hint: 'Walk to the lane to bowl, or step out the Exit Door' });
+    ctx.hud({
+      badge: '',
+      primary: '',
+      hint: 'Walk to the lane to bowl, or step out the Exit Door',
+    });
   }
 
-  function enter(player: Actor, _reduced: boolean) {
+  function enter(player: Actor) {
     mode = 'roam';
     playerX = 0;
     playerZ = 3.1;
@@ -818,14 +812,15 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
       if (ray.intersectObject(exitDoor.interactive, true).length > 0) return 'exit';
       if (
         mode === 'roam' &&
-        (ray.intersectObject(ballRack, true).length > 0 || ray.intersectObject(laneMesh, true).length > 0)
+        (ray.intersectObject(ballRack, true).length > 0 ||
+          ray.intersectObject(laneMesh, true).length > 0)
       ) {
         return 'start';
       }
       return null;
     },
     update(dt: number, elapsed: number, input: VenueInput) {
-      const a = ctx.player;
+      let a = ctx.player;
       fire.material.uniforms.uTime.value = elapsed;
       fireLight.intensity = 15 + sin(elapsed * 6.5) * 1.8 + cos(elapsed * 11.2) * 1.1;
       atmo.update(elapsed, ctx.camera);
@@ -878,11 +873,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
           2.25,
           clamp(lerp(playerZ + 3.05, playerZ - 2.6, backing), -1.0, backZ - 0.65),
         );
-        const camFocus = V(
-          playerX * 0.3,
-          1.25,
-          lerp(playerZ - 5.5, backZ - 0.2, backing),
-        );
+        const camFocus = V(playerX * 0.3, 1.25, lerp(playerZ - 5.5, backZ - 0.2, backing));
         ctx.view(camEye, camFocus, ctx.camera.aspect < 0.85 ? 60 : 48);
 
         ctx.hud({
@@ -894,9 +885,22 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         return;
       }
 
-      // Active 5-Round Bowling Match
+      const turn = match.table?.turn ?? '';
+      const watching = match.playing && turn !== match.self?.id;
+      if (lastBowler !== turn) {
+        lastBowler = turn;
+        resetRack(true);
+        for (const [id, actor] of match.guests) actor.setVisible(id === turn);
+        ctx.player.setVisible(!watching);
+      }
+      const bowler = match.table?.entries.find((e) => e.id === turn);
+      if (watching) {
+        a = match.guests.get(turn) ?? a;
+        const sample = match.samples.get(turn);
+        if (sample) watchLane(sample.data, dt);
+      }
       const pose = a.pose;
-      if (rollTime < 0) {
+      if (!watching && rollTime < 0) {
         if (input.pointer) {
           stanceX = clamp(input.pointer.x * 0.92, -0.82, 0.82);
           aimAngle = clamp(input.pointer.x * 0.135, -0.145, 0.145);
@@ -939,8 +943,8 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         ballMesh.position.copy(pose.palm(-1));
         ballMesh.position.y -= 0.12;
         ballMesh.position.lerp(V(stanceX, DECK + BALL_R, FOUL_Z), smooth(u, 0.6, 1));
-        if (rollTime >= 0 && rollTime + dt >= releaseAt) launchBall();
-      } else {
+        if (!watching && rollTime >= 0 && rollTime + dt >= releaseAt) launchBall();
+      } else if (!watching) {
         // Apply subtle realistic oil-to-dry lane hook on the back half of the lane
         if (!inGutter && ballBody.position.z < -7.5 && ballBody.position.z > -16.8) {
           ballBody.velocity.x += spinBias * dt * 2.1;
@@ -953,7 +957,8 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
           inGutter = true;
           ballBody.velocity.x *= 0.72;
           ballBody.position.x =
-            Math.sign(ballBody.position.x) * clamp(Math.abs(ballBody.position.x), LANE_HALF_W + 0.18, LANE_HALF_W + 0.26);
+            Math.sign(ballBody.position.x) *
+            clamp(Math.abs(ballBody.position.x), LANE_HALF_W + 0.18, LANE_HALF_W + 0.26);
         }
 
         ballMesh.visible = ballBody.position.z > -19.0;
@@ -973,7 +978,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
       aimGroup.position.set(stanceX, 0, FOUL_Z);
       aimGroup.rotation.y = -aimAngle;
 
-      const camFollow = ctx.reduced ? 0 : smooth(FOUL_Z - ballMesh.position.z, 0, 14.5);
+      const camFollow = smooth(FOUL_Z - ballMesh.position.z, 0, 14.5);
       const narrow = ctx.camera.aspect < 0.85;
       ctx.view(
         V(
@@ -987,15 +992,21 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
 
       const { total } = computeBowlingScore(frames);
       ctx.hud({
-        badge: `Round ${roundIdx + 1} / ${TOTAL_ROUNDS} · Roll ${rollInRound + 1}`,
-        primary: `${total} pts`,
+        badge: watching
+          ? `Frame ${bowler?.frame} / 5`
+          : `Round ${roundIdx + 1} / ${TOTAL_ROUNDS} · Roll ${rollInRound + 1}`,
+        primary: `${watching ? bowler?.score : total} pts`,
         hint: rollTime < 0 ? (holding ? 'Release at peak power to bowl' : aimHint) : '',
         power: rollTime < 0 ? power : undefined,
       });
 
+      if (watching || match.paused) return;
+      sendLane();
       if (rollTime >= 0) rollTime += dt;
       if (rollTime > 4.25) {
+        const pins = frames[roundIdx].rolls.at(-1)!;
         advanceAfterRoll();
+        if (match.playing) match.report({ pins });
       }
     },
     getStatus() {
@@ -1004,6 +1015,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         mode,
         round: roundIdx + 1,
         roll: rollInRound + 1,
+        rollTime,
         score: computeBowlingScore(frames).total,
         player: [playerX, playerZ],
       };

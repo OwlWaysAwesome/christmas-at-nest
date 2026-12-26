@@ -197,14 +197,14 @@ export function createActivities(ctx: WorldBuildContext) {
     time: number,
     p: Spot,
     inside: boolean,
-    reduced: boolean,
     onStar: (pos: T.Vector3, win: string) => void,
   ) {
     root.visible = !inside;
     bounce = Math.min(1, bounce + dt * 3.4);
-    companion.update(step, reduced ? 1 : 1 - 0.86 * Math.cos(4.85 * bounce) * (1 - bounce) ** 2);
-    pickup.visible = !delivery && distance(gifts, p) < 9;
-    pickup.scale.setScalar(0.5);
+    companion.update(step, 1 - 0.86 * Math.cos(4.85 * bounce) * (1 - bounce) ** 2);
+    const brightness = 1 - T.MathUtils.smoothstep(distance(gifts, p), 7, 10);
+    pickup.visible = !delivery && brightness > 0;
+    pickup.scale.setScalar(0.5 * brightness);
     pickup.position.y = 1.18 + 0.11 * Math.sin(time * 2);
     pickup.quaternion.copy(ctx.camera.quaternion);
     notice = '';

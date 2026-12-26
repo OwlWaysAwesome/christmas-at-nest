@@ -1,3 +1,4 @@
+import { colors } from './matches';
 import * as T from 'three';
 import {
   at,
@@ -434,6 +435,41 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
   const arrowVel = V();
   let lastImpactPos = V();
 
+  const match = ctx.matches;
+  // Attach each rival's fletched shaft to the moving board. Cant them outward
+  // so simultaneous bullseyes leave the center of the sight readable.
+  const markers = colors.map((color, i) => {
+    const mat = new T.MeshBasicMaterial({ color });
+    const prototype = createArrowMesh(m.cedar, ironMat, mat, mat);
+    return Array.from({ length: 3 }, (_, j) => {
+      const arrow = prototype.clone();
+      arrow.visible = false;
+      arrow.scale.setScalar(0.78);
+      arrow.rotation.set(0.16 + 0.07 * j, PI + [-0.42, -0.2, 0.2, 0.42][i], 0, 'YXZ');
+      targetBoard.add(arrow);
+      return { arrow, age: 0 };
+    });
+  });
+  function updateMarks(dt: number) {
+    markers.forEach((row, i) => {
+      const entry = match.table?.entries[i];
+      row.forEach((mark, j) => {
+        const hit = entry?.hits[roundIdx * 3 + j];
+        const { arrow } = mark;
+        if (!hit || entry === match.self || Math.hypot(...hit) > 1) {
+          arrow.visible = false;
+          return;
+        }
+        if (!arrow.visible) mark.age = 0;
+        arrow.visible = true;
+        mark.age += dt;
+        const travel = Math.max(0, 0.31 - mark.age);
+        arrow.position.set(hit[0] * TARGET_RADIUS, hit[1] * TARGET_RADIUS, 0.01);
+        arrow.translateZ(-travel * 26);
+        arrow.position.y += 4.905 * travel * travel;
+      });
+    });
+  }
   function setupRound(idx: number) {
     roundIdx = idx;
     arrowInRound = 0;
@@ -451,7 +487,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
 
     // Roll natural alpine crosswind for this round
     const mag = lerp(cfg.windMin, cfg.windMax, Math.random());
-    wind = mag * (Math.random() < 0.5 ? -1 : 1);
+    wind = match.table?.wind[idx] ?? mag * (Math.random() < 0.5 ? -1 : 1);
     if (idx === 0) wind = 0;
 
     const isPendulum = cfg.pendulumAmp > 0;
@@ -499,6 +535,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     const activeArrow = arrows[totalArrowsShot];
 
     if (missedGround) {
+      if(match.playing)match.report({x:2,y:2});
       ctx.note('Short · Snowbank', 'rose');
       ctx.audio.cue('step');
       ctx.burst(hitPos, 0xdcecff, 26);
@@ -511,6 +548,14 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     const dy = hitPos.y - boardWorldCenter.y;
     const r = Math.hypot(dx, dy);
 
+    if (match.playing) {
+      const local = targetBoard.worldToLocal(hitPos.clone());
+      match.report(
+        r <= TARGET_RADIUS
+          ? { x: local.x / TARGET_RADIUS, y: local.y / TARGET_RADIUS }
+          : { x: 2, y: 2 },
+      );
+    }
     if (r <= TARGET_RADIUS) {
       const pts = clamp(10 - Math.floor((r / TARGET_RADIUS) * 10), 1, 10);
       score += pts;
@@ -554,7 +599,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     ctx.hud({ wind: null, hint: 'Step up to the rail to shoot, or walk out the Exit Door' });
   }
 
-  function enter(player: Actor, _reduced: boolean) {
+  function enter(player: Actor) {
     mode = 'roam';
     playerX = 0;
     playerZ = 1.95;
@@ -643,10 +688,11 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
       fp.needsUpdate = true;
       flagGeo.computeVertexNormals();
 
+      updateMarks(dt);
       // Update Round 3 physical rope-pendulum sway
       const cfg = ROUNDS[roundIdx];
       if (mode === 'play' && cfg.pendulumAmp > 0) {
-        pendulumPhase += dt * cfg.pendulumFreq;
+        pendulumPhase = match.playing ? match.time*cfg.pendulumFreq : pendulumPhase+dt*cfg.pendulumFreq;
         pendulumPivot.rotation.z = sin(pendulumPhase) * cfg.pendulumAmp;
       } else {
         pendulumPivot.rotation.z = 0;
@@ -716,9 +762,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
       const zoomBlend =
         !flying && postHitTimer < 0
           ? 0
-          : ctx.reduced
-            ? 0
-            : smooth(flying ? flightTime / Math.max(0.28, cfg.distance / 36) : 1, 0.15, 1);
+          : smooth(flying ? flightTime / Math.max(0.28, cfg.distance / 36) : 1, 0.15, 1);
 
       const restEye = V(narrow ? 0.55 : 0.92, 1.72, 2.38);
       const restFocus = V(-0.15, 1.78, targetZ);
@@ -731,6 +775,11 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
         lerp(narrow ? 50 : 34, 30, zoomBlend),
       );
 
+      if (match.self?.done) {
+        sightGroup.visible = false;
+        ctx.hud({ badge: '9 arrows', primary: match.self.score + ' pts' });
+        return;
+      }
       if (!flying && postHitTimer < 0) {
         if (holding) {
           drawPower = Math.min(1, drawPower + dt * 1.15);
@@ -823,7 +872,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
         }
       } else if (postHitTimer >= 0) {
         postHitTimer += dt;
-        if (postHitTimer > 1.05) {
+        if (postHitTimer > 1.05 && !match.paused) {
           postHitTimer = -1;
           drawPower = 0;
           holdDuration = 0;
@@ -869,6 +918,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
         mode,
         round: roundIdx + 1,
         arrow: arrowInRound + 1,
+        canShoot:!flying&&postHitTimer<0,drawPower,
         score,
         wind: Number(wind.toFixed(2)),
         player: [playerX, playerZ],

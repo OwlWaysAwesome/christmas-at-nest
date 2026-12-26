@@ -120,16 +120,21 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   box(chalet, m.stone, 0, -0.32, midZ, deckW + 0.5, 0.72, deckD + 0.5, 0.08);
   box(chalet, m.oak, 0, 0.04, midZ, deckW, 0.1, deckD, 0.02);
 
+  // The downhill camera starts behind the porch. Cut away only the wall
+  // and eaves for the run, leaving the deck, rails and starting arch intact.
+  const rearWall = part(summitAnchor);
   // Back ski lodge cabin wall (split around the Exit Door)
-  box(chalet, m.cedar, -2.75, 1.95, backZ, 3.7, 3.9, 0.32);
-  box(chalet, m.cedar, 2.75, 1.95, backZ, 3.7, 3.9, 0.32);
-  box(chalet, m.cedar, 0, 3.18, backZ, 2.0, 1.5, 0.32);
+  box(rearWall, m.cedar, -2.75, 1.95, backZ, 3.7, 3.9, 0.32);
+  box(rearWall, m.cedar, 2.75, 1.95, backZ, 3.7, 3.9, 0.32);
+  box(rearWall, m.cedar, 0, 3.18, backZ, 2.0, 1.5, 0.32);
   // Snow-draped porch overhang above Exit Door
-  const eave = part(chalet, 0, 3.62, backZ - 1.15);
+  const eave = part(rearWall, 0, 3.62, backZ - 1.15);
   eave.rotation.x = -0.24;
   box(eave, m.trim, 0, 0, 0, deckW + 0.4, 0.2, 2.6, 0.05);
   box(eave, m.snow, 0, 0.2, 0, deckW + 0.6, 0.3, 2.75, 0.12);
-  buildGarland(chalet, m, 0, 3.15, backZ - 2.35, deckW - 0.6);
+  buildGarland(rearWall, m, 0, 3.15, backZ - 2.35, deckW - 0.6);
+
+  bake(rearWall);
 
   // Side terrace railings & vintage wooden ski rack beside the trailhead
   for (const s of [-1, 1]) {
@@ -148,26 +153,23 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   }
   box(startGate, m.oak, 0, 3.12, 0, 6.2, 0.26, 0.26);
   box(startGate, m.snow, 0, 3.32, 0, 6.3, 0.16, 0.32, 0.05);
-  const { tex: startSignTex } = makeCanvasTexture(640, 144, (c) => {
-    c.fillStyle = '#1b354b';
-    c.fillRect(0, 0, 640, 144);
-    c.strokeStyle = '#e0b060';
-    c.lineWidth = 6;
-    c.strokeRect(8, 8, 624, 128);
-    c.fillStyle = '#fff2ce';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.font = '600 48px Fredoka, sans-serif';
-    c.fillText('ENDLESS ALPINE RUN', 320, 74, 580);
-  });
-  mesh(
-    startGate,
-    new T.PlaneGeometry(3.8, 0.85),
-    new T.MeshStandardMaterial({ map: startSignTex, roughness: 0.74 }),
-    0,
-    3.12,
-    0.15,
-  );
+  const gateSign = (title: string) =>
+    makeCanvasTexture(640, 144, (c) => {
+      c.fillStyle = '#1b354b';
+      c.fillRect(0, 0, 640, 144);
+      c.strokeStyle = '#e0b060';
+      c.lineWidth = 6;
+      c.strokeRect(8, 8, 624, 128);
+      c.fillStyle = '#fff2ce';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.font = '600 48px Fredoka, sans-serif';
+      c.fillText(title, 320, 74, 580);
+    }).tex;
+  const soloSign = gateSign('ENDLESS ALPINE RUN');
+  const raceSign = gateSign('NORTHSTAR  ·  450 m');
+  const signMaterial = new T.MeshStandardMaterial({ map: soloSign, roughness: 0.74 });
+  mesh(startGate, new T.PlaneGeometry(3.8, 0.85), signMaterial, 0, 3.12, 0.15);
   at(summitAnchor, new T.PointLight('#ffbb66', 18, 14, 1.5), 0, 3.2, 1.6);
 
   // Leaning wooden skis beside the launch gate
@@ -178,7 +180,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   bake(chalet);
 
   const exitDoor = buildExitDoor(
-    summitAnchor,
+    rearWall,
     m,
     halo,
     shadowTex,
@@ -540,7 +542,120 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   let lastMilestone = 0;
   let nextChunkIndex = NUM_CHUNKS;
 
+  const match = ctx.matches;
+  const finishGate = part(chunksGroup);
+  finishGate.visible = false;
+  const { tex: finishSign } = makeCanvasTexture(768, 128, (c) => {
+    c.fillStyle = '#173850';
+    c.fillRect(0, 0, 768, 128);
+    c.fillStyle = '#ffdc8a';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = '600 76px Fredoka, sans-serif';
+    c.fillText('FINISH', 384, 64);
+    for (const x of [0, 640])
+      for (let i = 0; i < 16; i++) {
+        c.fillStyle = (i + Math.floor(i / 4)) % 2 ? '#fff5d9' : '#b92f43';
+        c.fillRect(x + (i % 4) * 32, Math.floor(i / 4) * 32, 32, 32);
+      }
+  });
+  mesh(
+    finishGate,
+    new T.PlaneGeometry(9, 1.5),
+    new T.MeshBasicMaterial({ map: finishSign }),
+    0,
+    4.3,
+    0.21,
+  );
+  for (const side of [-1, 1]) {
+    box(finishGate, m.trim, side * 10, 1.95, 0, 0.32, 5.2, 0.32);
+    lamp(finishGate, m, side * 10, 4.9, 0, 1.2);
+    haze(finishGate, halo, side * 10, 4.9, 0, 3, 3, 0.85);
+    for (let i = 0; i < 6; i++) {
+      box(finishGate, i % 2 ? m.red : m.snow, side * (5 + i * 0.88), 4.25, 0, 0.89, 0.74, 0.16);
+    }
+  }
+  box(finishGate, m.trim, 0, 4.65, 0, 20.4, 0.34, 0.28);
+  box(finishGate, m.snow, 0, 4.89, 0, 20.7, 0.18, 0.42, 0.05);
+  box(finishGate, m.red, 0, 0.065, 0, 20, 0.032, 0.38).rotation.x = -SLOPE_ANGLE;
+
+  const rivals = Array.from({ length: 3 }, () => {
+    const gear = part(root);
+    const runners = skis.clone();
+    const sticks = poles.map((p) => p.clone());
+    gear.add(runners, ...sticks);
+    runners.visible = true;
+    sticks.forEach((p) => (p.visible = true));
+    gear.visible = false;
+    return { gear, runners, sticks, x: 0, d: 0, y: 0, steer: 0 };
+  });
+  let graceUntil = 0;
+  let crossed = false;
+  function hideRace() {
+    finishGate.visible = false;
+    signMaterial.map = soloSign;
+    for (const { gear } of rivals) gear.visible = false;
+  }
+  function grid(index: number) {
+    return (index - ((match.table?.entries.length ?? 1) - 1) / 2) * 1.32;
+  }
+  function showRacers(dt: number) {
+    const table = match.table!;
+    let i = 0;
+    for (const [id, rider] of match.guests) {
+      const slot = table.entries.findIndex((e) => e.id === id);
+      const entry = table.entries[slot];
+      const r = rivals[i++];
+      const sample = match.samples.get(id);
+      const [d, x, y, steer, speed, fallen] = sample?.data ?? [0, grid(slot), 0, 0, 14, 0];
+      const age = match.time - ((sample?.at ?? table.start) - table.start) / 1000;
+      const predicted = entry.done
+        ? table.length
+        : Math.min(table.length, d + (fallen ? 0 : speed) * clamp(age, 0, 0.18));
+      const blend = 1 - Math.exp(-dt * 22);
+      r.d = lerp(r.d, predicted, blend);
+      r.x = lerp(r.x, x, blend);
+      r.y = lerp(r.y, y, blend);
+      r.steer = lerp(r.steer, steer, blend);
+      const gap = r.d - distance;
+      const visible =
+        !entry.left &&
+        gap > -4 &&
+        gap < 88 &&
+        (Math.abs(gap) > 0.72 || Math.abs(skiX - r.x) > 0.52);
+      rider.setVisible(visible);
+      r.gear.visible = visible;
+      if (!visible) continue;
+      const ground = -gap * SLOPE + rollerHeight(r.d) - rollerHeight(distance);
+      const turn = -r.steer * 0.44;
+      rider.play(fallen ? 'Sit' : 'Idle');
+      rider.step(dt, r.x, -gap, PI + turn, r.y, true, ground + 0.12);
+      rider.root.rotation.order = 'YXZ';
+      rider.root.rotation.x = fallen ? -0.35 : -SLOPE_ANGLE;
+      rider.root.rotation.z = -r.steer * 0.32;
+      const pose = rider.pose;
+      if (!fallen) {
+        const tuck = clamp(speed * 0.007, 0.11, 0.28);
+        pose.crouch(tuck);
+        pose.tilt('Chest', tuck * 2.2, 0, -r.steer * 0.25);
+        pose.tilt('Head', -tuck * 1.4);
+      }
+      r.runners.position.set(r.x, ground + 0.02 + r.y, -gap);
+      r.runners.rotation.set(r.y > 0.12 ? 0.15 : -SLOPE_ANGLE, turn, -r.steer * 0.26, 'YXZ');
+      r.sticks.forEach((stick, k) => {
+        const side = k ? 1 : -1;
+        pose.reach(side, pose.point(0.36 * side, 0.54, 0.26), 1);
+        linkPole(stick, pose.palm(side), pose.point(side * 0.5, -0.05, -0.56), 0.014);
+      });
+      rider.showName(ctx.player.root.position, ctx.camera, 5);
+    }
+  }
+
   function resetWorldToSummit() {
+    hideRace();
+    graceUntil = 0;
+    crossed = false;
+    summitAnchor.visible = true;
     distance = 0;
     skiX = 0;
     skiVx = 0;
@@ -559,7 +674,8 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
 
     // Repopulate chunks 0..NUM_CHUNKS-1 fresh from the summit
     for (let i = 0; i < NUM_CHUNKS; i++) {
-      populateChunk(chunks[i], i);
+      if (chunks[i].index !== i) populateChunk(chunks[i], i);
+      else for (const hazard of chunks[i].hazards) hazard.nearMissed = false;
     }
     summitAnchor.position.set(0, 0, 0);
     chunksGroup.position.set(0, 0, 0);
@@ -571,8 +687,22 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     skis.visible = true;
     poles.forEach((pl) => (pl.visible = true));
     trackLineL.visible = trackLineR.visible = true;
-    ctx.audio.cue('bell');
-    ctx.note('Lantern Trail · Endless Run', 'gold');
+    if (!match.staging) ctx.audio.cue('bell');
+    if (match.playing) {
+      const table = match.table!;
+      skiX = grid(table.entries.indexOf(match.self!));
+      let i = 0;
+      for (const [id] of match.guests) {
+        const r = rivals[i++];
+        r.d = r.y = r.steer = 0;
+        r.x = grid(table.entries.findIndex((e) => e.id === id));
+      }
+      finishGate.visible = true;
+      signMaterial.map = raceSign;
+      const d = table.length;
+      finishGate.position.set(trailCenter(d), -d * SLOPE + rollerHeight(d), -d);
+      if (!match.staging) ctx.note('Go! · 450 m', 'mint');
+    } else ctx.note('Lantern Trail · Endless Run', 'gold');
   }
 
   function stepBack() {
@@ -591,7 +721,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     ctx.hud({ badge: '', primary: '', secondary: '', showJump: false });
   }
 
-  function enter(player: Actor, _reduced: boolean) {
+  function enter(player: Actor) {
     mode = 'roam';
     resetWorldToSummit();
     roamX = 0;
@@ -626,6 +756,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   function triggerWipeout(reason: string) {
     if (mode !== 'ski') return;
     mode = 'crashed';
+    poles.forEach(p=>p.visible=false);
     crashTimer = 0;
     crashYaw = steerSmoothed * 1.4;
     ctx.audio.cue('pinHit');
@@ -666,6 +797,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       const intensity = mode === 'ski' ? clamp(distance / 900, 0.3, 2.2) : 0.45;
       atmo.update(elapsed, ctx.camera, sin(elapsed * 0.35) * intensity, intensity);
 
+      rearWall.visible = mode === 'roam';
       if (mode === 'roam') {
         const move = input.axes;
         const moving = move.lengthSq() > 0.01;
@@ -735,6 +867,11 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       chunksGroup.position.set(0, shiftY, distance);
       summitAnchor.visible = distance < 75;
 
+      if (match.playing) {
+        showRacers(dt);
+        if (crossed) return;
+        match.sample([distance, skiX, jumpY, steerSmoothed, skiSpeed, Number(mode === 'crashed')]);
+      }
       if (mode === 'crashed') {
         crashTimer += dt;
         a.play('Sit');
@@ -745,12 +882,18 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         skis.rotation.set(SLOPE_ANGLE, crashYaw + 0.8, 0.35);
         sprayPoints.visible = false;
 
-        ctx.view(
-          V(skiX + 1.4, 2.4, 5.2),
-          V(skiX, 0.5, -1.5),
-          ctx.camera.aspect < 0.85 ? 58 : 48,
-        );
+        ctx.view(V(skiX + 1.4, 2.4, 5.2), V(skiX, 0.5, -1.5), ctx.camera.aspect < 0.85 ? 58 : 48);
         if (crashTimer > 1.05) {
+          if (match.playing) {
+            // Get back up in place and allow a short stretch to clear the hazard.
+            mode = 'ski';
+            poles.forEach((p) => (p.visible = true));
+            graceUntil = distance + 5;
+            skiVx = jumpY = jumpVy = 0;
+            skiSpeed = 9.5;
+            ctx.note('Back on your skis!', 'mint');
+            return;
+          }
           const finalDist = Math.round(distance);
           mode = 'roam';
           skis.visible = false;
@@ -794,9 +937,19 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
 
       skiX += skiVx * dt;
       distance += skiSpeed * dt;
+      if (match.playing && distance >= match.table!.length) {
+        crossed = true;
+        distance = match.table!.length;
+        sprayPoints.visible = false;
+        match.report({});
+        ctx.hud({ badge: 'Finish', primary: distance + ' m' });
+        ctx.audio.cue('win');
+        ctx.burst(V(skiX, 1, 0), 0xffcb77, 92);
+        return;
+      }
 
       // Vertical jump & gravity physics
-      if (airborne || jumpVy > 0) {
+      if (jumpY > 0 || jumpVy > 0) {
         jumpY += jumpVy * dt;
         jumpVy -= 21.5 * dt;
         if (jumpY <= 0) {
@@ -831,7 +984,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         if (ch.startD > distance + 8 || ch.startD + CHUNK_LEN < distance - 8) continue;
         for (const hz of ch.hazards) {
           const dz = hz.d - distance;
-          if (Math.abs(dz) > 3.2) continue;
+          if (Math.abs(dz) > 3.2 || distance<graceUntil) continue;
           const dx = skiX - hz.x;
 
           if (hz.kind === 'ice') {
@@ -944,7 +1097,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       trackGeoR.attributes.position.needsUpdate = true;
 
       // Rooster-tail snow spray bursting from the outside edge of the skis!
-      sprayPoints.visible = !ctx.reduced && !airborne && skiSpeed > 6;
+      sprayPoints.visible = !match.staging && !airborne && skiSpeed > 6;
       if (sprayPoints.visible) {
         const sprayBoost = 0.65 + Math.abs(steerSmoothed) * 1.4 + (isBrake ? 0.9 : 0);
         for (let i = 0; i < sprayCount; i++) {
@@ -962,26 +1115,27 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       // 7. Dynamic Alpine Chase Camera looking downhill along -Z
       camRoll += (-steerSmoothed * 0.045 - camRoll) * (1 - Math.exp(-dt * 6));
       const narrow = ctx.camera.aspect < 0.85;
+      const lineup = match.playing && narrow ? 1 - smooth(distance, 4, 35) : 0;
       const eye = V(
-        skiX - steerSmoothed * 0.72,
-        3.25 + jumpY * 0.55,
-        6.15 + (isTuck ? -0.4 : 0),
+        skiX * (1 - lineup * 0.8) - steerSmoothed * 0.72,
+        lerp(2.55, 3.25, smooth(distance, 3, 15)) + jumpY * 0.55,
+        6.15 + lineup * 1.55 + (isTuck ? -0.4 : 0),
       );
       const focus = V(
-        skiX + steerSmoothed * 1.15,
+        skiX * (1 - lineup) + steerSmoothed * 1.15,
         -1.35 + jumpY * 0.25,
         -9.5,
       );
-      const fov = narrow ? 68 : 52 + (ctx.reduced ? 0 : clamp((skiSpeed - 14) * 0.55, 0, 14));
+      const fov = narrow ? 68 : 52 + (clamp((skiSpeed - 14) * 0.55, 0, 14));
       ctx.view(eye, focus, fov);
-      if (!ctx.reduced) ctx.camera.rotation.z += camRoll;
+      ctx.camera.rotation.z += camRoll;
 
       const kmh = Math.round(skiSpeed * 3.6);
       ctx.hud({
-        badge: `${curZone} · ${kmh} km/h`,
-        primary: `${Math.round(distance).toLocaleString()} m`,
+        badge: match.staging ? 'Northstar' : `${curZone} · ${kmh} km/h`,
+        primary: match.staging ? '450 m' : `${Math.round(distance).toLocaleString()} m`,
         secondary: onIce ? 'Glazed Ice!' : isTuck ? 'Tucking' : isBrake ? 'Braking' : '',
-        hint: skiHint,
+        hint: match.playing && touch ? 'Drag to carve · Drag up to tuck' : skiHint,
         showJump: touch,
       });
     },

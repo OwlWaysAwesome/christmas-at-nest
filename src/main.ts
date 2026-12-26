@@ -1,5 +1,6 @@
 import { createFriends } from './game/friends';
 import { createActivities } from './game/activities';
+import { createWorldBuilder } from './game/builder';
 import { createQuestManager } from './game/quests';
 import { makeSleigh } from './game/sleigh';
 import { batchRepeats } from './game/details';
@@ -97,9 +98,10 @@ async function main(): Promise<void> {
   };
 
   const env = await createWinterEnvironment(ctx);
-  const [cottage, friends] = await Promise.all([
+  const [cottage, friends, builder] = await Promise.all([
     buildLodge(ctx, shadow),
     createFriends(ctx, cast, shadow),
+    createWorldBuilder(ctx, shadow),
   ]);
 
   cottage.root.userData.stageblock = { role: 'hero' };
@@ -113,7 +115,7 @@ async function main(): Promise<void> {
   const quests = createQuestManager(ctx);
   const yard = buildYard(ctx);
   const valley = buildValley(ctx, shadow);
-  setBridgeHeightProvider((x, z) => valley.bridgeDeckHeight(x, z));
+  setBridgeHeightProvider((x, z) => builder.floor(x, z) ?? valley.bridgeDeckHeight(x, z));
   const ceremony = createWishCeremony(scene, pbr.warmHaloMap);
 
   for (const key of ['FrozenMirrorLake']) {
@@ -142,7 +144,8 @@ async function main(): Promise<void> {
 
   // Orbit a virtual camera so a wall can shorten the rendered boom without
   // ever changing the user's zoom or the heading used for movement.
-  const rig = params.has('lens') || params.has('cam') || params.has('view') ? camera : camera.clone();
+  const rig =
+    params.has('lens') || params.has('cam') || params.has('view') ? camera : camera.clone();
   const director = createSceneDirector({
     camera: rig,
     domElement: renderer.domElement,
@@ -202,6 +205,7 @@ async function main(): Promise<void> {
     quests,
     ctx,
     shadow,
+    builder,
   );
   let elapsed = 0,
     frames = 0;
@@ -212,10 +216,9 @@ async function main(): Promise<void> {
     const villageRunning = game?.update(dt);
     renderer.shadowMap.needsUpdate = true;
     if (!villageRunning) return;
-    const ambient = game.reduced() ? 0 : dt;
-    elapsed += ambient;
-    env.update(ambient, elapsed);
-    cottage.update(ambient, elapsed);
+    elapsed += dt;
+    env.update(dt, elapsed);
+    cottage.update(dt, elapsed);
     if (director.controls.enabled) {
       director.update(dt);
       game.present(dt);
@@ -238,7 +241,8 @@ async function main(): Promise<void> {
 
 void main().catch((err) => {
   console.error(err);
-  el('status').textContent = 'The village could not load. Check your connection and WebGL settings.';
+  el('status').textContent =
+    'The village could not load. Check your connection and WebGL settings.';
   progress.hidden = true;
   el('reload').hidden = false;
   el('reload').onclick = () => location.reload();

@@ -3,7 +3,7 @@ import * as T from 'three';
 import { at, part, palette, mesh, box, puff, bake, lamp, haze } from './timber';
 import type { WorldBuildContext } from './types';
 import type { CottagePhotoFrame, CottageViewMode } from './christmasCottage';
-import { cottages, cottageDoorPose, landmarks, type CottageActivity } from '../game/layout';
+import { villageBuildings, cottageDoorPose, landmarks, type CottageActivity } from '../game/layout';
 import { contact } from '../game/yard';
 import { terrainHeightAt } from './env';
 
@@ -67,7 +67,16 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     const cap = part(g, x, y, z);
     box(cap, m.stone, 0, -1.52, 0, 0.8, 3, 0.77, 0.072);
     for (let i = 0; i < 5; i++)
-      box(cap, i % 2 ? m.trim : m.oak, 0.15 * ((i % 3) - 1), -0.28 - i * 0.27, 0.383, 0.38, 0.22, 0.06);
+      box(
+        cap,
+        i % 2 ? m.trim : m.oak,
+        0.15 * ((i % 3) - 1),
+        -0.28 - i * 0.27,
+        0.383,
+        0.38,
+        0.22,
+        0.06,
+      );
     box(cap, m.oak, 0, 0, 0, 1.03, 0.22, 0.98, 0.05);
     box(cap, m.snow, 0, 0.15, 0, 1.04, 0.15, 1, 0.07);
     for (let i = 0; i < 6; i++)
@@ -75,7 +84,12 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
         at(
           cap,
           new T.Sprite(
-            new T.SpriteMaterial({ map: mist, transparent: true, depthWrite: false, color: '#d6ddf1' }),
+            new T.SpriteMaterial({
+              map: mist,
+              transparent: true,
+              depthWrite: false,
+              color: '#d6ddf1',
+            }),
           ),
           0,
           0,
@@ -95,7 +109,14 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     haze(g, halo, 0, 0, 0.33, w * 2.4, h * 2.35, 0.48);
   }
   // Local +Z faces the gable. The eaves include the rolled edge of the snow.
-  function gable(g: T.Group, width: number, depth: number, rise: number, wall: T.Material, lit = false) {
+  function gable(
+    g: T.Group,
+    width: number,
+    depth: number,
+    rise: number,
+    wall: T.Material,
+    lit = false,
+  ) {
     const a = Math.atan2(rise, width / 2),
       r = width / 2 + 0.34;
     const shape = new T.Shape();
@@ -128,12 +149,21 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     }
     mesh(g, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 16, 0.105, 7), m.pine, 0, 0, 0);
   }
-  function door(g: T.Group, x: number, y: number, z: number, w: number, h: number, mat: T.Material) {
+  function door(
+    g: T.Group,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    mat: T.Material,
+  ) {
     const d = part(g, x, y, z);
     box(d, m.trim, 0, h / 2, 0, w + 0.35, h + 0.35, 0.26, 0.09);
     box(d, mat, 0, h / 2, 0.1, w, h, 0.22, 0.08);
     for (const side of sig) box(d, m.oak, side * w * 0.52, h / 2, 0.18, 0.13, h + 0.23, 0.21);
-    for (const side of sig) box(d, m.trim, w * 0.23 * side, h * 0.24, 0.2, w * 0.4, h * 0.35, 0.066);
+    for (const side of sig)
+      box(d, m.trim, w * 0.23 * side, h * 0.24, 0.2, w * 0.4, h * 0.35, 0.066);
     const wreath = part(d, 0, h * 0.68, 0.25);
     wreath.scale.setScalar(w * 0.175);
     mesh(wreath, new T.TorusGeometry(1, 0.29, 9, 32), m.pine, 0, 0, 0);
@@ -179,7 +209,8 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
         ribbon(shell, s * (x - 1.45), 3.45, 7.59, 2.9);
         box(shell, m.oak, s * (x - 1.45), 1.23, 7.18, 2.9, 0.13, 0.21);
         box(shell, m.snow, s * (x - 1.45), 1.32, 7.18, 2.88, 0.11, 0.2);
-        for (let i = 1; i <= 7; i++) box(shell, m.oak, s * (x - 0.36 * i), 0.78, 7.18, 0.1, 0.88, 0.1);
+        for (let i = 1; i <= 7; i++)
+          box(shell, m.oak, s * (x - 0.36 * i), 0.78, 7.18, 0.1, 0.88, 0.1);
       }
     }
     lamp(shell, m, s * 1.91, 2.63, 7.48, 1.1);
@@ -200,7 +231,8 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
   const doorInteractive = door(shell, 0, 0.4, 5.84, 2.22, 2.91, m.red);
   box(porch, m.trim, 0, 0.17, 0.91, 16.04, 0.36, 12.99);
   box(porch, m.cedar, 0, 0.34, 0.91, 16.1, 0.12, 13.1);
-  for (let i = 0; i < 4; i++) box(porch, m.oak, 0, 0.34 - 0.1 * i, 7.61 + i * 0.37, 3.55, 0.12, 0.4);
+  for (let i = 0; i < 4; i++)
+    box(porch, m.oak, 0, 0.34 - 0.1 * i, 7.61 + i * 0.37, 3.55, 0.12, 0.4);
   for (const side of sig) {
     // Fresh snow, softly piled up on the long eaves.
     for (let i = 0; i < 13; i++) {
@@ -275,7 +307,8 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
   for (const s of sig) {
     box(structure, m.cedar, 7.92 * s, 3.96, 0, 0.24, 7.25, 11);
     for (const z of [-3.58, 0, 3.58]) {
-      for (const y of [2.34, 5.67]) windowAt(structure, 8.06 * s, y, z, 1.42, 1.69, (s * Math.PI) / 2);
+      for (const y of [2.34, 5.67])
+        windowAt(structure, 8.06 * s, y, z, 1.42, 1.69, (s * Math.PI) / 2);
       box(structure, m.trim, s * 8.09, 3.98, z + 1.5, 0.18, 7.05, 0.21);
     }
     box(structure, m.oak, s * 8.08, 3.99, 0, 0.24, 0.26, 11.04);
@@ -286,7 +319,8 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     for (const y of [0.62, 3.63, 6.99]) box(room, m.oak, s * 7.73, y, 0, 0.23, 0.27, 11);
   }
   for (const y of [0.62, 3.63, 6.99]) box(room, m.oak, 0, y, -5.2, 15.8, 0.27, 0.24);
-  for (const x of [-7.6, -5.35, -1.11, 3.31, 7.6]) box(room, m.trim, x, 3.92, -5.22, 0.22, 7.27, 0.22);
+  for (const x of [-7.6, -5.35, -1.11, 3.31, 7.6])
+    box(room, m.trim, x, 3.92, -5.22, 0.22, 7.27, 0.22);
   for (const x of [-6.45, 1.1]) windowAt(room, x, 5.33, -5.19, 1.17, 1.85);
   box(room, m.oak, 5.6, 3.54, -3.92, 4.36, 0.32, 2.88);
   const guard = part(hall);
@@ -305,7 +339,8 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
   const hearth = part(room, -3.26, 0.4, -4.78);
   box(hearth, m.trim, 0, 1, 0, 3.1, 2, 0.64);
   for (let j = 0; j < 6; j++) {
-    for (const s of sig) box(hearth, m.stone, s * 1.25, j * 0.34 + 0.17, 0.21, 0.69, 0.345, 0.87, 0.079);
+    for (const s of sig)
+      box(hearth, m.stone, s * 1.25, j * 0.34 + 0.17, 0.21, 0.69, 0.345, 0.87, 0.079);
   }
   box(hearth, m.oak, 0, 2.11, 0.12, 3.5, 0.26, 1.28, 0.075);
   box(hearth, m.stone, 0, 0.11, 0.43, 3.46, 0.22, 1.36, 0.06);
@@ -416,7 +451,15 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
   bake(guard);
   const workshop = makeWorkshop(hall, m, shadow);
   // Subtle handcrafted carved-timber village plaques for the three West Lane cottages.
-  function cottagePlaque(parent: T.Group, title: string, accentHex: string, x: number, y: number, z: number) {
+  function cottagePlaque(
+    parent: T.Group,
+    title: string,
+    accentHex: string,
+    x: number,
+    y: number,
+    z: number,
+    large = false,
+  ) {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 144;
@@ -440,9 +483,17 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     tex.colorSpace = T.SRGBColorSpace;
     tex.anisotropy = 4;
     const board = part(parent, x, y, z);
+    if (large) board.scale.setScalar(1.69);
     box(board, m.trim, 0, 0, -0.04, 1.88, 0.56, 0.1, 0.025);
     box(board, m.snow, 0, 0.3, -0.02, 1.94, 0.1, 0.14, 0.04);
-    mesh(board, new T.PlaneGeometry(1.76, 0.48), new T.MeshStandardMaterial({ map: tex, roughness: 0.72 }), 0, 0, 0.018);
+    mesh(
+      board,
+      new T.PlaneGeometry(1.76, 0.48),
+      new T.MeshBasicMaterial({ map: tex }),
+      0,
+      0,
+      0.018,
+    );
   }
 
   // Three village activity cottages along West Lane — each with a real hinged entrance door.
@@ -461,7 +512,8 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     approach: boolean;
   }> = [];
 
-  cottages.forEach((cottageSpec, i) => {
+  villageBuildings.forEach((cottageSpec, index) => {
+    const i = index % 3;
     const { x, z, w, d, angle, name, activity, doorLabel, doorSide } = cottageSpec;
     const g = part(west, x, terrainHeightAt(x, z), z, angle);
     g.name = name;
@@ -534,10 +586,38 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
       ribbon(g, 0, 3.3, face + 0.28, w - 0.45);
       const tStand = part(g, -1.65, 0.82, face + 0.72, 0.22);
       tStand.rotation.x = -0.18;
-      mesh(tStand, new T.CylinderGeometry(0.62, 0.62, 0.14, 22).rotateX(Math.PI / 2), m.cedar, 0, 0, 0);
-      mesh(tStand, new T.CylinderGeometry(0.46, 0.46, 0.15, 20).rotateX(Math.PI / 2), m.snow, 0, 0, 0.005);
-      mesh(tStand, new T.CylinderGeometry(0.3, 0.3, 0.16, 18).rotateX(Math.PI / 2), m.red, 0, 0, 0.01);
-      mesh(tStand, new T.CylinderGeometry(0.14, 0.14, 0.17, 16).rotateX(Math.PI / 2), m.gold, 0, 0, 0.015);
+      mesh(
+        tStand,
+        new T.CylinderGeometry(0.62, 0.62, 0.14, 22).rotateX(Math.PI / 2),
+        m.cedar,
+        0,
+        0,
+        0,
+      );
+      mesh(
+        tStand,
+        new T.CylinderGeometry(0.46, 0.46, 0.15, 20).rotateX(Math.PI / 2),
+        m.snow,
+        0,
+        0,
+        0.005,
+      );
+      mesh(
+        tStand,
+        new T.CylinderGeometry(0.3, 0.3, 0.16, 18).rotateX(Math.PI / 2),
+        m.red,
+        0,
+        0,
+        0.01,
+      );
+      mesh(
+        tStand,
+        new T.CylinderGeometry(0.14, 0.14, 0.17, 16).rotateX(Math.PI / 2),
+        m.gold,
+        0,
+        0,
+        0.015,
+      );
       mesh(g, new T.CylinderGeometry(0.12, 0.1, 0.55, 10), m.trim, -0.78, 0.32, face + 0.56);
     } else {
       // Alpine Ski Lodge: firewood stack + leaning vintage wooden skis & bamboo poles
@@ -553,7 +633,17 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
         ).rotation.x = 1.57;
       }
       for (const sx of [-0.15, 0.04, 0.28, 0.46]) {
-        const ski = box(g, sx < 0.15 ? m.red : m.pine, sx, 0.96, face + 0.42, 0.1, 1.85, 0.04, 0.012);
+        const ski = box(
+          g,
+          sx < 0.15 ? m.red : m.pine,
+          sx,
+          0.96,
+          face + 0.42,
+          0.1,
+          1.85,
+          0.04,
+          0.012,
+        );
         ski.rotation.x = -0.22;
         ski.rotation.z = sx < 0.15 ? 0.06 : -0.05;
       }
@@ -564,6 +654,24 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     const pad = contact(shadow, w * 1.77, d * 1.81, 0.65);
     at(g, pad, 0, 0.035, 0);
 
+    // Lit lintels and moulded snow caps tie the two streets together.
+    for (const side of [-1, 1]) {
+      const col = side * (w / 2 - 0.36);
+      box(g, m.trim, col, 1.43, face + 0.18, 0.18, 2.9, 0.24);
+      for (const y of [0.34, 2.47]) box(g, m.gold, col, y, face + 0.18, 0.23, 0.096, 0.28);
+      if (index >= 3) {
+        windowAt(g, col * 0.81, 1.53, face + 0.035, 1.06, 1.45);
+        for (let j = 0; j < 6; j++)
+          box(g, wall, col * 0.83, 0.31 + j * 0.48, face + 0.024, 1.66, 0.064, 0.064);
+      }
+    }
+    if (index >= 3) {
+      for (let j = -9; j <= 9; j++)
+        puff(g, j % 4 === 0 ? m.red : m.light, j * 0.49, high + 0.04, face + 0.31, 0.072);
+      box(g, m.oak, 0, 0.07, face + 0.52, w - 0.36, 0.2, 1.16, 0.045);
+      for (let j = 0; j < 3; j++)
+        box(g, m.trim, 0, 0.173, face + 0.16 + j * 0.31, w - 0.46, 0.016, 0.033);
+    }
     // Detach the hinged door before baking the static cottage shell so it swings smoothly!
     g.remove(doorObj);
     bake(g);
@@ -572,8 +680,9 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
       ['Bowling', 'Archery', 'Skiing'][i],
       ['#5b242c', '#18443f', '#223d58'][i],
       1.31 * sign,
-      3.16,
-      face + 0.82,
+      index >= 3 ? 3.38 : 3.16,
+      face + 1.08,
+      index >= 3,
     );
     const cHinge = part(g, 1.31 * sign - 0.665, 0.18, face + 0.1);
     at(cHinge, doorObj, 0.665, 0, 0);
@@ -708,7 +817,9 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
           cd.hinge.rotation.y = nextOpen * 1.25;
         }
       }
-      flame.children.slice(0, 9).forEach((o, i) => (o.scale.y = 0.87 + 0.26 * Math.sin(t * 7 + i * 4)));
+      flame.children
+        .slice(0, 9)
+        .forEach((o, i) => (o.scale.y = 0.87 + 0.26 * Math.sin(t * 7 + i * 4)));
       flame.scale.y = 0.85 + 0.13 * Math.cos(t * 11) + 0.15 * Math.sin(t * 6);
       fireplaceLight.intensity = Math.max(doorOpen, reveal) * (21 + flame.scale.y * 6);
       smoke.forEach((obj, j) => {

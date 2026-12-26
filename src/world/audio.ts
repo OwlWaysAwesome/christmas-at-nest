@@ -97,7 +97,9 @@ export function createWinterAudio(): AudioModule {
     const now = ctx.currentTime;
     const targetMaster = muted ? 0.0001 : 0.84;
     const targetWind = inside ? 0.038 : 0.18 * (1 - bonfireProx * 0.35);
-    const fireLevel = inside ? 0.28 : 0.022 + bonfireProx * (0.28 + Math.min(bonfireFriends, 5) * 0.04);
+    const fireLevel = inside
+      ? 0.28
+      : 0.022 + bonfireProx * (0.28 + Math.min(bonfireFriends, 5) * 0.04);
     const targetWish = inside ? 0.0001 : wishProx * 0.055;
     const targetMusic = musicBoxEnabled ? 0.11 + Math.min(bonfireFriends, 4) * 0.012 : 0.0001;
 
@@ -315,6 +317,78 @@ export function createWinterAudio(): AudioModule {
       if (!ctx || !masterGain || !reverbBus || muted || disposed) return;
       const now = ctx.currentTime;
 
+      if (name === 'robin' || name === 'cup') {
+        const bird = name === 'robin';
+        for (let i = 0; i < 2; i++) {
+          const osc = ctx.createOscillator(),
+            gain = ctx.createGain(),
+            at = now + (bird ? 0.146 : 0) * i;
+          const hz = bird ? 2280 + 590 * i : 1180 * (1 + i * 1.43);
+          osc.frequency.setValueAtTime(hz, at);
+          if (bird) {
+            osc.frequency.linearRampToValueAtTime(hz * 1.37, at + 0.052);
+            osc.frequency.exponentialRampToValueAtTime(hz * 0.83, at + 0.123);
+          }
+          gain.gain.setValueAtTime(0.0001, at);
+          gain.gain.exponentialRampToValueAtTime((bird ? 0.014 : 0.039) / (i + 1), at + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0001, at + (bird ? 0.129 : 0.32));
+          osc.connect(gain).connect(masterGain);
+          osc.start(at);
+          osc.stop(at + 0.34);
+        }
+        return;
+      }
+      if (name === 'snowThrow' || name === 'snowLand') {
+        if (!whiteBuf) return;
+        const throwing = name === 'snowThrow';
+        const noise = ctx.createBufferSource(),
+          gain = ctx.createGain(),
+          filter = ctx.createBiquadFilter();
+        noise.buffer = whiteBuf;
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(throwing ? 540 : 1800, now);
+        filter.frequency.exponentialRampToValueAtTime(throwing ? 3900 : 170, now + 0.19);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(
+          throwing ? 0.095 : 0.23,
+          now + (throwing ? 0.085 : 0.008),
+        );
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.27);
+        noise.connect(filter).connect(gain).connect(masterGain);
+        noise.start(now, 0, 0.28);
+        return;
+      }
+      if (name === 'axe' || name === 'timber' || name === 'craft') {
+        if (!whiteBuf) return;
+        const fall = name === 'timber';
+        const count = fall ? 11 : name === 'craft' ? 3 : 2;
+        for (let i = 0; i < count; i++) {
+          const t = now + (fall ? 0.56 + i * 0.056 : name === 'craft' ? i * 0.145 : i * 0.017);
+          const src = ctx.createBufferSource();
+          src.buffer = whiteBuf;
+          const gain = ctx.createGain();
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.Q.value = fall ? 1.6 : 4;
+          filter.frequency.value = fall ? 90 + Math.random() * 700 : i % 2 ? 190 : 1450;
+          gain.gain.setValueAtTime(fall ? 0.087 : 0.24, t);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + (fall ? 0.32 : 0.13));
+          src.connect(filter).connect(gain).connect(masterGain);
+          src.start(t, Math.random() * 0.3, 0.35);
+          if (!fall || i === 6) {
+            const body = ctx.createOscillator(),
+              amp = ctx.createGain();
+            body.frequency.setValueAtTime((fall ? 114 : 267) + Math.random() * 24, t);
+            body.frequency.exponentialRampToValueAtTime(fall ? 34 : 84, t + 0.1);
+            amp.gain.setValueAtTime(0.073, t);
+            amp.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+            body.connect(amp).connect(masterGain);
+            body.start(t);
+            body.stop(t + 0.18);
+          }
+        }
+        return;
+      }
       if (name === 'bowshot' || name === 'targetHit' || name === 'pinHit' || name === 'roll') {
         if (!whiteBuf) return;
         const roll = name === 'roll';
@@ -453,7 +527,9 @@ export function createWinterAudio(): AudioModule {
           s.connect(bp).connect(g).connect(masterGain);
           s.start(now, 0.1, 0.18);
         }
-        [523.25, 659.25, 783.99].forEach((hz, i) => playBellVoice(hz, now + i * 0.07, 1.4, 0.075, reverbBus!, true));
+        [523.25, 659.25, 783.99].forEach((hz, i) =>
+          playBellVoice(hz, now + i * 0.07, 1.4, 0.075, reverbBus!, true),
+        );
         return;
       }
 
@@ -590,7 +666,14 @@ export function createWinterAudio(): AudioModule {
         void ctx.close().catch(() => {});
         ctx = null;
       }
-      masterGain = reverbBus = reverbGain = windGain = fireGain = wishShimmerGain = musicGain = null;
+      masterGain =
+        reverbBus =
+        reverbGain =
+        windGain =
+        fireGain =
+        wishShimmerGain =
+        musicGain =
+          null;
     },
   };
 }

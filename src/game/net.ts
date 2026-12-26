@@ -1,3 +1,4 @@
+import { type Plan, planError } from '../../server/plan.mjs';
 import type { WishRecord } from './valley';
 
 export type CharacterId =
@@ -33,7 +34,23 @@ export interface PlayerNetState {
   lift?: number;
   seat: number;
   inside: boolean;
+  room?: string;
+  busy?: boolean;
 }
+
+export type PairKind = 'hug' | 'five' | 'dance' | 'twirl';
+type Location = Pick<PlayerNetState, 'x' | 'y' | 'z' | 'yaw'>;
+type Pair = { token: number; kind: PairKind; from: string; to: string };
+export type SocialMessage =
+  | ({ phase: 'invite' } & Pair)
+  | ({ phase: 'start'; a: Location; b: Location } & Pair)
+  | { phase: 'wave'; from: string }
+  | { phase: 'snow'; from: string; to: string; a: Location; b: Location }
+  | { phase: 'end'; token: number; reason: string }
+  | { phase: 'unavailable' };
+type SocialRequest =
+  | { phase: 'offer'; kind: PairKind | 'wave' | 'snow'; to: string }
+  | { phase: 'accept' | 'done' | 'cancel'; token: number };
 
 export interface RemotePlayerRecord {
   id: string;
@@ -47,8 +64,10 @@ export interface NestSession {
   deviceToken: string;
   characterId: CharacterId;
   displayName: string;
+  nameChosen?: boolean;
   hasWished: boolean;
   offline?: boolean;
+  ownerId?: string;
 }
 
 export interface WorldNetEvent {
@@ -61,22 +80,111 @@ export interface WorldNetEvent {
   color?: string;
 }
 
+export interface RoomItem {
+  kind: string;
+  x: number;
+  z: number;
+  yaw: number;
+}
+export interface BuildRecord {
+  layout?: Plan;
+  room?: RoomItem[];
+  id: string;
+  kind: string;
+  x: number;
+  z: number;
+  yaw: number;
+  label?: string;
+  builderName: string;
+  ownerId: string;
+  accent?: string;
+  createdAt: string;
+}
+
 export interface NetCallbacks {
+  onSocial(message: SocialMessage): void;
+  onSpawn(position: Pick<Location, 'x' | 'z'>): void;
   onStatus(online: boolean, onlineCount: number): void;
-  onSnapshot(players: RemotePlayerRecord[], wishes: WishRecord[], bonfireCount: number): void;
+  onSnapshot(
+    players: RemotePlayerRecord[],
+    wishes: WishRecord[],
+    bonfireCount: number,
+    builds?: BuildRecord[],
+  ): void;
   onPlayerJoin(player: RemotePlayerRecord, bonfireCount: number): void;
+  onPlayerName(id: string, displayName: string): void;
   onPlayerLeave(id: string, bonfireCount: number): void;
   onPlayerState(id: string, state: PlayerNetState, bonfireCount: number): void;
   onWishCeremony(wish: WishRecord, origin: { x: number; y: number; z: number }): void;
   onEvent(ev: WorldNetEvent): void;
+  onBuildPlace?(build: BuildRecord): void;
+  onBuildRemove?(id: string): void;
 }
 
 const VISITOR_KEY = 'nest_open_visitor_v2';
 const LOCAL_WISHES_KEY = 'nest_christmas_local_wishes_v1';
 const LOCAL_SCORES_KEY = 'nest_village_leaderboards_v1';
+const LOCAL_BUILDS_KEY = 'nest_village_builds_v1';
+
+function loadLocalBuilds(): BuildRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_BUILDS_KEY);
+    return raw ? (JSON.parse(raw) as BuildRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalBuilds(builds: BuildRecord[]) {
+  try {
+    localStorage.setItem(LOCAL_BUILDS_KEY, JSON.stringify(builds));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type ActivitySport = 'Bowling' | 'Archery' | 'Skiing';
 
+export type Contender = {
+  id: string;
+  name: string;
+  avatar: 'boy_striped' | 'girl_pigtails';
+  score: number;
+  count: number;
+  last?: number;
+  frame: number;
+  done: boolean;
+  left: boolean;
+  timedOut?: boolean;
+  hits: number[][];
+};
+export type Contest = {
+  phase: 'state' | 'result';
+  id: number;
+  sport: ActivitySport;
+  entries: Contender[];
+  turn: string;
+  wind: number[];
+  start: number;
+  now: number;
+  length: number;
+};
+export type SportMessage =
+  | Contest
+  | { phase: 'clock'; sent: number; now: number }
+  | { phase: 'connection'; online: boolean }
+  | { phase: 'sample'; id: number; from: string; data: number[]; at: number }
+  | { phase: 'open'; sport: ActivitySport; count: number }
+  | { phase: 'closed'; id?: number; reason: string };
+type SportCommand =
+  | { phase: 'watch'; sport: ActivitySport }
+  | { phase: 'exit' }
+  | { phase: 'clock'; sent: number }
+  | { phase: 'join'; sport: ActivitySport; avatar: string; name: string }
+  | { phase: 'leave' | 'start'; id: number }
+  | { phase: 'sample'; id: number; data: number[] }
+  | { phase: 'score'; id: number; index: number; pins?: number; x?: number; y?: number };
 export interface LeaderboardEntry {
   id: string;
   name: string;
@@ -125,12 +233,22 @@ export function resolveServerUrl(): string {
   return '';
 }
 
+export const guestName = 'Nest Friend';
+
+export function cleanName(name: string) {
+  return name
+    .replace(/[\r\n\t<>]/g, '')
+    .trim()
+    .slice(0, 22);
+}
+
 function loadOrCreateVisitor(): NestSession {
   try {
     const raw = localStorage.getItem(VISITOR_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<NestSession>;
       if (parsed.uid && (parsed.deviceToken || parsed.offline) && parsed.characterId) {
+        parsed.displayName = cleanName(String(parsed.displayName || '')) || guestName;
         return parsed as NestSession;
       }
     }
@@ -147,7 +265,7 @@ function loadOrCreateVisitor(): NestSession {
     uid,
     deviceToken: '',
     characterId,
-    displayName: 'Nest Friend',
+    displayName: guestName,
     hasWished: false,
     offline: true,
   };
@@ -187,9 +305,11 @@ export function createNestNetwork(cb: NetCallbacks) {
   let reconnectTimer: number | null = null;
   let lastSentAt = 0;
   let onlineCount = 1;
+  let selfId = '';
   let disposed = false;
+  let connected = false;
+  let onSport: ((msg: SportMessage) => void) | undefined;
 
-  // Zero-friction silent auto-join! Drops friends straight into the open world with zero login wall.
   async function autoJoin(initialPos: {
     x: number;
     y: number;
@@ -210,6 +330,7 @@ export function createNestNetwork(cb: NetCallbacks) {
         });
         const data = (await res.json()) as {
           ok?: boolean;
+          ownerId?: string;
           deviceToken?: string;
           characterId?: CharacterId;
           hasWished?: boolean;
@@ -218,6 +339,7 @@ export function createNestNetwork(cb: NetCallbacks) {
           session = {
             ...session,
             deviceToken: data.deviceToken,
+            ownerId: data.ownerId,
             characterId: data.characterId || session.characterId,
             hasWished: Boolean(data.hasWished),
             offline: false,
@@ -233,7 +355,7 @@ export function createNestNetwork(cb: NetCallbacks) {
 
     session.offline = true;
     cb.onStatus(false, 1);
-    cb.onSnapshot([], loadLocalWishes(), 0);
+    cb.onSnapshot([], loadLocalWishes(), 0, loadLocalBuilds());
     return session;
   }
 
@@ -268,15 +390,27 @@ export function createNestNetwork(cb: NetCallbacks) {
       }
       const type = msg.type;
       if (type === 'welcome') {
+        if (!selfId && msg.spawn) cb.onSpawn(msg.spawn as Pick<Location, 'x' | 'z'>);
+        selfId = String(msg.selfId);
+        connected = true;
+        if (msg.displayName !== session.displayName) sendName();
+        onSport?.({ phase: 'connection', online: true });
         const players = (msg.players as RemotePlayerRecord[]) || [];
         const wishes = (msg.wishes as WishRecord[]) || [];
+        const builds = (msg.builds as BuildRecord[]) || [];
         onlineCount = players.length + 1;
         cb.onStatus(true, onlineCount);
-        cb.onSnapshot(players, wishes, Number(msg.bonfireCount || 0));
+        cb.onSnapshot(players, wishes, Number(msg.bonfireCount || 0), builds);
+      } else if (type === 'build:place') {
+        cb.onBuildPlace?.(msg.build as BuildRecord);
+      } else if (type === 'build:remove') {
+        cb.onBuildRemove?.(String(msg.id));
       } else if (type === 'player:join') {
         onlineCount++;
         cb.onStatus(true, onlineCount);
         cb.onPlayerJoin(msg.player as RemotePlayerRecord, Number(msg.bonfireCount || 0));
+      } else if (type === 'player:name') {
+        cb.onPlayerName(String(msg.id), String(msg.displayName));
       } else if (type === 'player:leave') {
         onlineCount = Math.max(1, onlineCount - 1);
         cb.onStatus(true, onlineCount);
@@ -292,6 +426,10 @@ export function createNestNetwork(cb: NetCallbacks) {
           msg.wish as WishRecord,
           (msg.origin as { x: number; y: number; z: number }) || { x: -24, y: 0.4, z: 22 },
         );
+      } else if (type === 'sport') {
+        onSport?.(msg as unknown as SportMessage);
+      } else if (type === 'social') {
+        cb.onSocial(msg as unknown as SocialMessage);
       } else if (type === 'event') {
         cb.onEvent(msg as unknown as WorldNetEvent);
       }
@@ -299,6 +437,8 @@ export function createNestNetwork(cb: NetCallbacks) {
 
     ws.onclose = (ev) => {
       ws = null;
+      connected = false;
+      onSport?.({ phase: 'connection', online: false });
       cb.onStatus(false, 1);
       if (disposed || ev.code === 4001 || ev.code === 4003) return;
       if (reconnectTimer !== null) clearTimeout(reconnectTimer);
@@ -397,11 +537,19 @@ export function createNestNetwork(cb: NetCallbacks) {
     return session.characterId;
   }
 
+  function sendName() {
+    if (connected && ws?.readyState === WebSocket.OPEN)
+      ws.send(JSON.stringify({ type: 'player:name', displayName: session.displayName }));
+  }
+
   function setDisplayName(name: string) {
-    const cleaned = name.replace(/[\r\n\t<>]/g, '').trim().slice(0, 22);
+    const cleaned = cleanName(name);
     if (!cleaned) return session.displayName;
+    const changed = cleaned !== session.displayName;
     session.displayName = cleaned;
+    session.nameChosen = true;
     saveVisitor(session);
+    if (changed) sendName();
     return session.displayName;
   }
 
@@ -481,8 +629,131 @@ export function createNestNetwork(cb: NetCallbacks) {
     return { isRecord: localRecord, entries: local[sport], leaderboards: local };
   }
 
+  async function placeBuild(payload: {
+    replaceId?: string;
+    layout?: Plan;
+    room?: RoomItem[];
+    kind: string;
+    x: number;
+    z: number;
+    yaw: number;
+    label?: string;
+    builderName?: string;
+    accent?: string;
+  }): Promise<{ ok: true; build: BuildRecord } | { ok: false; message: string }> {
+    const builderName = cleanName(payload.builderName || '') || session.displayName;
+
+    if (serverUrl && !session.offline) {
+      try {
+        const res = await fetch(`${serverUrl}/api/builds`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uid: session.uid,
+            deviceToken: session.deviceToken,
+            ...payload,
+            builderName,
+          }),
+        });
+        const data = (await res.json()) as { ok?: boolean; build?: BuildRecord; message?: string };
+        if (!res.ok || !data.ok || !data.build) {
+          return { ok: false, message: data.message || 'Could not place right now.' };
+        }
+        return { ok: true, build: data.build };
+      } catch {
+        return { ok: false, message: 'Could not save. Check the connection and retry.' };
+      }
+    }
+
+    const builds = loadLocalBuilds();
+    const prev = builds.find((b) => b.id === payload.replaceId);
+    if (payload.replaceId && (!prev || prev.ownerId !== session.uid || prev.kind !== payload.kind))
+      return { ok: false, message: 'You can only edit your own creations.' };
+    if (
+      !prev &&
+      payload.kind.startsWith('house_') &&
+      builds.some((b) => b.kind.startsWith('house_') && b.ownerId === session.uid)
+    )
+      return { ok: false, message: 'Edit your existing home instead.' };
+    if (!prev && builds.length >= 160) {
+      return { ok: false, message: 'Village build limit reached.' };
+    }
+    const layout = payload.layout ?? prev?.layout;
+    if (layout || payload.kind === 'house_custom') {
+      const message = planError(layout!, payload.room ?? prev?.room);
+      if (message) return { ok: false, message };
+    }
+    const build: BuildRecord = {
+      layout,
+      room: payload.room ?? prev?.room,
+      id: prev?.id ?? `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: payload.kind,
+      x: Math.round(payload.x * 100) / 100,
+      z: Math.round(payload.z * 100) / 100,
+      yaw: Math.round(payload.yaw * 1000) / 1000,
+      label: payload.label,
+      builderName,
+      ownerId: session.uid,
+      accent: payload.accent,
+      createdAt: prev?.createdAt ?? new Date().toISOString(),
+    };
+    if (prev) builds[builds.indexOf(prev)] = build;
+    else builds.push(build);
+    if (!saveLocalBuilds(builds)) return { ok: false, message: 'Storage is full. Could not save.' };
+    return { ok: true, build };
+  }
+
+  async function removeBuild(id: string): Promise<{ ok: boolean; message?: string }> {
+    if (serverUrl && !session.offline && !id.startsWith('local-')) {
+      try {
+        const res = await fetch(`${serverUrl}/api/builds/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uid: session.uid,
+            deviceToken: session.deviceToken,
+          }),
+        });
+        const data = (await res.json()) as { ok?: boolean; message?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, message: data.message || 'Could not remove that item.' };
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, message: 'Could not reach the server.' };
+      }
+    }
+
+    const builds = loadLocalBuilds();
+    const idx = builds.findIndex((b) => b.id === id);
+    if (idx < 0) return { ok: false, message: 'Not found.' };
+    if (builds[idx].ownerId !== session.uid) {
+      return { ok: false, message: 'You can only remove things you built.' };
+    }
+    builds.splice(idx, 1);
+    if (!saveLocalBuilds(builds)) return { ok: false, message: 'Could not save.' };
+    return { ok: true };
+  }
+
   return {
     getSession: () => session,
+    get selfId() {
+      return selfId;
+    },
+    watchSports(fn: (msg: SportMessage) => void) {
+      onSport = fn;
+    },
+    get connected() {
+      return connected;
+    },
+    sendSport(request: SportCommand) {
+      if (connected && ws?.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'sport', ...request }));
+    },
+    sendSocial(request: SocialRequest) {
+      if (ws?.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'social', ...request }));
+    },
     autoJoin,
     sendState,
     sendEvent,
@@ -492,6 +763,8 @@ export function createNestNetwork(cb: NetCallbacks) {
     setDisplayName,
     fetchLeaderboards,
     submitScore,
+    placeBuild,
+    removeBuild,
     dispose() {
       disposed = true;
       if (reconnectTimer !== null) clearTimeout(reconnectTimer);

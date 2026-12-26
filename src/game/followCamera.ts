@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { cottages, nearbyPines } from './layout';
+import { villageBuildings as cottages, nearbyPines } from './layout';
 import { terrainHeightAt } from '../world/env';
 
 // Constrain the rendered view, never the player's orbit. This lets the camera
@@ -7,22 +7,29 @@ import { terrainHeightAt } from '../world/env';
 export function createCameraBoom(camera: T.PerspectiveCamera) {
   const blocks: { bounds: T.Box3; toLocal: T.Matrix4 }[] = [];
   function add(x: number, z: number, w: number, d: number, bottom: number, top: number, angle = 0) {
-    const bounds = new T.Box3(new T.Vector3(-w / 2, bottom, -d / 2), new T.Vector3(w / 2, top, d / 2));
-    blocks.push({ bounds, toLocal: new T.Matrix4().makeRotationY(angle).setPosition(x, 0, z).invert() });
+    const bounds = new T.Box3(
+      new T.Vector3(-w / 2, bottom, -d / 2),
+      new T.Vector3(w / 2, top, d / 2),
+    );
+    blocks.push({
+      bounds,
+      toLocal: new T.Matrix4().makeRotationY(angle).setPosition(x, 0, z).invert(),
+    });
   }
   add(0, -18, 16.24, 11.42, 0, 8.2);
   add(0, -18, 17.1, 8, 7, 11.6);
   add(0, -11.22, 16.4, 2.5, 3.38, 4.6);
   add(0, -11.3, 4.6, 3, 3.4, 5.65);
   for (const h of cottages) {
-    add(h.x, h.z, h.w + 0.27, h.d + 0.26, 0, 6.3, h.angle);
+    const base = terrainHeightAt(h.x, h.z);
+    add(h.x, h.z, h.w + 0.27, h.d + 0.26, base, base + 6.3, h.angle);
     add(
       h.x + Math.sin(h.angle) * 0.55,
       h.z + Math.cos(h.angle) * 0.55,
       h.w + 0.65,
       h.d + 1.78,
-      2.38,
-      4.05,
+      base + 2.38,
+      base + 4.05,
       h.angle,
     );
   }
@@ -56,7 +63,8 @@ export function createCameraBoom(camera: T.PerspectiveCamera) {
       // Follow the stair from its open end. Keep the railing to the left of the avatar.
       const rise = T.MathUtils.smootherstep(player.y, 0.68, 3.55);
       const stairs =
-        T.MathUtils.smootherstep(player.x, 4.3, 6.46) * T.MathUtils.smoothstep(player.y, 0.48, 1.88);
+        T.MathUtils.smootherstep(player.x, 4.3, 6.46) *
+        T.MathUtils.smoothstep(player.y, 0.48, 1.88);
       camera.position.x = T.MathUtils.lerp(camera.position.x, 6.88, stairs);
       const distance = camera.position.z - target.z;
       camera.position.z -= rise * Math.max(0, distance - 8.6) * 0.78;
@@ -79,7 +87,9 @@ export function createCameraBoom(camera: T.PerspectiveCamera) {
       }
     }
     clearance =
-      snap || limit < clearance ? limit : T.MathUtils.lerp(clearance, limit, 1 - Math.exp(-dt * 5.8));
+      snap || limit < clearance
+        ? limit
+        : T.MathUtils.lerp(clearance, limit, 1 - Math.exp(-dt * 5.8));
     if (clearance > 0.999) clearance = 1;
     camera.position.lerpVectors(anchor, rig.position, clearance);
     const y = terrainHeightAt(camera.position.x, camera.position.z) + 1.05;

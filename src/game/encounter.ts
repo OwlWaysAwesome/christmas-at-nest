@@ -188,7 +188,7 @@ export class Encounter {
     return this.facing;
   }
 
-  pose(reduced: boolean) {
+  pose() {
     if (!this.waiting) return;
     const a = this.player.pose,
       b = this.friend?.pose,
@@ -342,7 +342,7 @@ export class Encounter {
         if (!pose) continue;
         const dir = i ? -1 : 1;
         const sway = sin(beat) * w;
-        if (spin && !reduced) pose.tilt('Hips', 0, dir * 2 * PI * smooth(t, 0.29, 2.11));
+        if (spin) pose.tilt('Hips', 0, dir * 2 * PI * smooth(t, 0.29, 2.11));
         pose.shift(0.091 * sway, (spin ? 0.044 : 0.086) * w * Math.abs(cos(beat)), 0);
         pose.tilt('Chest', 0, 0.22 * sway, -0.15 * sway);
         pose.tilt('Head', -0.11 * w, 0, 0.18 * sway);
@@ -355,7 +355,7 @@ export class Encounter {
             0.973 + (spin ? 0.12 : 0.218) * sway * side,
             0.142,
           );
-          if (spin && !reduced)
+          if (spin)
             point
               .sub(pose.root.position)
               .applyAxisAngle(up, dir * 2 * PI * smooth(t, 0.29, 2.11))
@@ -366,7 +366,7 @@ export class Encounter {
     }
     if (!this.contact && t >= contactTime[this.kind]) {
       this.contact = true;
-      if (this.kind === 'push') this.swing.push(reduced);
+      if (this.kind === 'push') this.swing.push();
       this.onContact(center);
     }
     if (t >= endTime[this.kind]) {
