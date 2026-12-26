@@ -20,7 +20,16 @@ const routes: Route[] = [
   ['Ofey', 'boy', 'wood', [30.61, 23.28], [30.73, 26.22], [28.54, 28.17]],
   ['Baby Bond', 'boy', 'toys', [-1.86, -21.43], [-3.7, -20.21], [-5.89, -20.64]],
   ['Ananya', 'girl', 'lantern', [10.96, 2.51], [13.25, 3.16], [15.44, 2.56]],
-  ['Luca', 'girl', 'skate', [22.4, 4.34], [30.12, 7.34], [37.43, 1.58], [32.84, -3.38], [24.92, -1.64]],
+  [
+    'Luca',
+    'girl',
+    'skate',
+    [22.4, 4.34],
+    [30.12, 7.34],
+    [37.43, 1.58],
+    [32.84, -3.38],
+    [24.92, -1.64],
+  ],
   [
     'Luna',
     'girl',
@@ -108,7 +117,9 @@ function equip(actor: Actor, job: Job, m: Palette, i: number) {
     }
   }
   bake(item);
-  return () => {
+  return (stow: boolean) => {
+    item.visible = !stow;
+    if (stow) return;
     item.position.set(0.016, -0.028, 0.008);
     actor.root.worldToLocal(hand.localToWorld(item.position));
     item.rotation.x = -0.33 * item.position.z;
@@ -125,7 +136,10 @@ export async function createFriends(
   const swing = await makeSwing(ctx, m, shadow);
   const workers = await Promise.all(
     routes.map(async ([name, style, job, ...points], i) => {
-      const actor = await cast.spawnExtraActor(style === 'girl' ? 'girl_pigtails' : 'boy_striped', name);
+      const actor = await cast.spawnExtraActor(
+        style === 'girl' ? 'girl_pigtails' : 'boy_striped',
+        name,
+      );
       actor.upstairs = job === 'toys';
       const carry = equip(actor, job, m, i);
       const skating = job === 'skate';
@@ -183,13 +197,13 @@ export async function createFriends(
         if (snap) actor.step(0, v.x, v.z, yaw, 0, true);
         if (talking || nearPlayer || emoteClip) {
           const faceYaw = Math.atan2(p.x - v.x, p.z - v.z);
-          actor.play(emoteClip ?? 'Wave');
+          actor.play(talking ? 'Idle' : (emoteClip ?? 'Idle'));
           actor.step(dt, v.x, v.z, faceYaw);
         } else if (rest > 0) {
-          actor.play(job === 'lantern' ? 'Wish' : job === 'toys' ? 'Cheer' : 'WarmHands');
+          actor.play('Idle');
           actor.step(dt, v.x, v.z, yaw + Math.PI);
         } else actor.move(dt, v.x, v.z, yaw, speed, false, skating);
-        carry?.();
+        carry?.(talking || (!!emoteClip && emoteClip !== 'Wave'));
         actor.showName(p, ctx.camera);
       };
       actor.setVisible(false);
@@ -199,6 +213,9 @@ export async function createFriends(
         actor,
         job,
         skating,
+        get busy() {
+          return emoteTimer > 0;
+        },
         emote(clip: string, duration = 1.8) {
           emoteClip = clip;
           emoteTimer = duration;
@@ -216,9 +233,8 @@ export async function createFriends(
   }
   return {
     workers,
-    pushSwing() {
-      swing.push();
-    },
+    swing,
+    fishing,
     emoteWorker(name: string, clip: string, duration = 1.8) {
       workers.find((w) => w.name === name)?.emote(clip, duration);
     },
@@ -243,11 +259,7 @@ export async function createFriends(
       if (near(p, landmarks.fishing, 3.25)) return fishing.label();
       return null;
     },
-    interact(p: T.Vector3) {
-      if (near(p, landmarks.swing, 3.1)) {
-        swing.push();
-        return { message: 'A little higher, Dori!', win: false };
-      }
+    interact() {
       return fishing.interact();
     },
     update(
@@ -260,10 +272,13 @@ export async function createFriends(
       paused: boolean,
       toast: (s: string) => void,
       talkingTo: string | null = null,
+      squeeze: number | null,
+      player: Actor,
     ) {
-      swing.update(dt, t, p, inside, reduced);
-      fishing.update(paused ? 0 : dt, t, p, reduced, toast);
-      for (const w of workers) w.update(reduced ? 0 : dt, p, inside, upper, talkingTo);
+      swing.update(dt, t, p, inside, reduced, squeeze !== null, squeeze ?? 0);
+      fishing.update(paused ? 0 : dt, t, p, reduced, toast, player);
+      for (const w of workers)
+        w.update(reduced && !talkingTo && !w.busy ? 0 : dt, p, inside, upper, talkingTo);
     },
   };
 }

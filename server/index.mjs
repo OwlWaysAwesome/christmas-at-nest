@@ -303,6 +303,18 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    const recipient =
+      typeof body.recipient === 'string'
+        ? sanitizeWishText(body.recipient).replace(/[<>]/g, '').trim().slice(0, 40)
+        : '';
+    if (!recipient) {
+      sendJson(req, res, 400, {
+        ok: false,
+        error: 'MISSING_RECIPIENT',
+        message: 'Choose someone for your wish.',
+      });
+      return;
+    }
     const text = sanitizeWishText(body.text);
     if (text.length < 3) {
       sendJson(req, res, 400, {
@@ -317,9 +329,10 @@ const server = http.createServer(async (req, res) => {
       ? body.color
       : WISH_COLORS[store.getWishes().length % WISH_COLORS.length];
 
-    // STRICTLY ANONYMOUS: zero UID, zero name, zero character stored on the wish!
+    // Store only the dedication. Never attach the sender to a star.
     const wish = {
       id: crypto.randomUUID(),
+      recipient,
       text,
       color,
       slot: store.getWishes().length,
@@ -328,17 +341,16 @@ const server = http.createServer(async (req, res) => {
 
     store.addWish(wish, voterHash);
 
-    const livePlayer = livePlayers.get(uid);
-    const origin = livePlayer
-      ? { x: livePlayer.state.x, y: livePlayer.state.y, z: livePlayer.state.z }
-      : { x: -14.5, y: 0.4, z: 18.2 };
-
-    broadcast({
-      type: 'wish:ceremony',
-      wish,
-      origin,
-      totalWishes: store.getWishes().length,
-    });
+    // Other visitors see the star rise at the tree, never at the sender's position.
+    broadcast(
+      {
+        type: 'wish:ceremony',
+        wish,
+        origin: { x: -24, y: 0.4, z: 27 },
+        totalWishes: store.getWishes().length,
+      },
+      uid,
+    );
 
     sendJson(req, res, 200, {
       ok: true,
@@ -442,7 +454,11 @@ wss.on('connection', (ws) => {
       }
 
       authedUid = uid;
-      const publicId = crypto.createHash('sha256').update(`pub:${uid}:${NEST_SECRET}`).digest('hex').slice(0, 12);
+      const publicId = crypto
+        .createHash('sha256')
+        .update(`pub:${uid}:${NEST_SECRET}`)
+        .digest('hex')
+        .slice(0, 12);
       const player = {
         ws,
         id: publicId,
@@ -497,6 +513,15 @@ wss.on('connection', (ws) => {
       if (Number.isFinite(msg.vx)) s.vx = Math.max(-12, Math.min(12, msg.vx));
       if (Number.isFinite(msg.vz)) s.vz = Math.max(-12, Math.min(12, msg.vz));
       if (typeof msg.action === 'string') s.action = msg.action.slice(0, 20);
+      // Three hip coordinates and fifteen joint quaternions, in thousandths.
+      const pose = msg.pose;
+      s.pose =
+        Array.isArray(pose) &&
+        pose.length === 63 &&
+        pose.every((v) => Number.isInteger(v) && Math.abs(v) <= 1000)
+          ? pose
+          : undefined;
+      s.lift = Number.isFinite(msg.lift) ? Math.max(0, Math.min(1, msg.lift)) : undefined;
       if (Number.isInteger(msg.seat)) s.seat = msg.seat;
       if (typeof msg.inside === 'boolean') s.inside = msg.inside;
 
@@ -514,7 +539,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'event') {
       const kind = typeof msg.kind === 'string' ? msg.kind.slice(0, 24) : '';
-      if (!['lantern', 'cheer', 'bell', 'pet', 'cocoa', 'wave'].includes(kind)) return;
+      if (!['lantern', 'cheer', 'bell', 'pet', 'cocoa', 'wave', 'push'].includes(kind)) return;
       broadcast({
         type: 'event',
         id: player.id,
@@ -559,7 +584,9 @@ wss.on('close', () => clearInterval(heartbeat));
 server.listen(PORT, process.env.NEST_BIND || '0.0.0.0', () => {
   console.log(`\n✨ Christmas at Nest multiplayer server running on port ${PORT}`);
   if (!process.env.NEST_SECRET) {
-    console.log('⚠️  Using local dev NEST_SECRET. Set NEST_SECRET in Render env vars for production!');
+    console.log(
+      '⚠️  Using local dev NEST_SECRET. Set NEST_SECRET in Render env vars for production!',
+    );
   }
   console.log(`   Health: http://localhost:${PORT}/health`);
   console.log(`   WS:     ws://localhost:${PORT}/ws\n`);

@@ -102,8 +102,9 @@ export function createActivities(ctx: WorldBuildContext) {
       puff(gift, brass, 0.09 * side, 0.343, 0, 0.12, 0.063, 0.06).rotation.z = side * 0.54;
     bake(gift);
     const marker = sparkle(porch, x, 2.98, z + 1.04);
+    const landing = gift.getWorldPosition(new T.Vector3());
     const atDoor = porch.localToWorld(new T.Vector3(x, 0, z + 0.92));
-    return { gift, marker, atDoor, name: c.name, delivered: false };
+    return { gift, landing, marker, atDoor, name: c.name, delivered: false };
   });
   const trail = [
     [19.84, 1.4],
@@ -140,14 +141,13 @@ export function createActivities(ctx: WorldBuildContext) {
   }
   document.getElementById('stopActivity')!.onclick = stop;
   const remaining = () => houses.filter((h) => !h.delivered);
+  function giftTarget(p: Spot) {
+    if (delivery) return houses.find((h) => !h.delivered && distance(h.atDoor, p) < 2.42)?.landing;
+    if (distance(gifts, p) < 2.4 && distance(p, gifts) < distance(p, friend)) return gifts;
+  }
   function label(p: Spot) {
     if (skating) return null;
-    if (delivery) {
-      const house = houses.find((h) => !h.delivered && distance(h.atDoor, p) < 2.42);
-      if (house) return 'Leave a gift';
-    }
-    if (!delivery && distance(gifts, p) < 2.4 && distance(p, gifts) < distance(p, friend))
-      return 'Deliver Santa’s gifts';
+    if (giftTarget(p)) return delivery ? 'Leave a gift' : 'Deliver Santa’s gifts';
     if (distance(friend, p) < 2.33)
       return (
         ['Roll a snowball', 'Add a face and scarf', 'Finish with a hat'][step] ??
@@ -244,7 +244,8 @@ export function createActivities(ctx: WorldBuildContext) {
           }
           onStar(goal, win);
         }
-        if (skating) notice = 'Ice stars ' + next + '/6' + (next ? '  ·  ' + lap.toFixed(1) + 's' : '');
+        if (skating)
+          notice = 'Ice stars ' + next + '/6' + (next ? '  ·  ' + lap.toFixed(1) + 's' : '');
       }
     }
     trail.forEach(({ point, ring }, i) => {
@@ -264,6 +265,7 @@ export function createActivities(ctx: WorldBuildContext) {
     label,
     update,
     friend,
+    giftTarget,
     buildSnowman() {
       step++;
       bounce = 0;

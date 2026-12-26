@@ -24,3 +24,9 @@ The watercolor map is the layout reference. Use its central peaked lodge, twin d
                        [F action, when near]
 
 Twilight glass #142941, powder #e1efff, spruce #23544c, candle #ffd387, parchment #fff2ce. Use Nunito for controls, Fredoka for titles and the original painted lettering on the map. Keep the six destination names on the illustration. Use six small brass-edged pins, with a narrow-screen legend for touch. Preserve native dialogs and reduced motion. Use the existing Three.js stage loop, shared materials, baked static batches and density caps for touch. Test with real browser inputs and the local Nest server.
+
+## Character encounters
+
+Keep the village visible while a friend turns, steps in and returns a gesture. Use the existing twilight glass, parchment icons, gold highlights and Nunito key hints. Place the friend's name beside three thumb-sized pictograms. In the wishing dialog put the recipient and a short note first, with the public gallery folded away until requested.
+
+Use the existing Three.js clock for approach, contact, reaction and release. A hand meets a measured point on the other rig before a heart or glint appears. Hold the contact long enough to read from the play camera. Movement cancels. Keep the swing pivot fixed and add energy on the return stroke. One small shader batch serves the closest interaction. Reduce motion keeps direct gestures and limits the swing, with no extra particles or camera moves. Check both children, a tall friend, pets, flight and the seated rider from the side as well as the play camera.

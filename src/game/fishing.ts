@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { bake, box, haze, lamp, mesh, part, puff, type Palette } from '../world/timber';
 import type { WorldBuildContext } from '../world/types';
+import type { Actor } from './cast';
 import { landmarks } from './layout';
 
 export function makeFishing(ctx: WorldBuildContext, m: Palette) {
@@ -20,10 +21,14 @@ export function makeFishing(ctx: WorldBuildContext, m: Palette) {
   box(dock, m.cedar, 0.91, 0.9, -0.63, 0.12, 1.84, 0.12);
   box(dock, m.red, 0.64, 1.61, -0.63, 0.54, 0.34, 0.054).rotation.z = 0.12;
   const tip = new T.Vector3(0, 1.31, 0);
-  mesh(
-    dock,
+  const spare = mesh(
+    site,
     new T.TubeGeometry(
-      new T.CatmullRomCurve3([new T.Vector3(-0.91, 0.47, -0.18), new T.Vector3(-0.48, 1.21, 0), tip]),
+      new T.CatmullRomCurve3([
+        new T.Vector3(-0.91, 0.47, -0.18),
+        new T.Vector3(-0.48, 1.21, 0),
+        tip,
+      ]),
       14,
       0.03,
       8,
@@ -34,6 +39,17 @@ export function makeFishing(ctx: WorldBuildContext, m: Palette) {
     0,
   );
   bake(dock);
+  const rod = mesh(site, new T.CylinderGeometry(0.014, 0.027, 1, 8), m.oak, 0, 0, 0);
+  const grip = new T.Vector3(),
+    lineTip = new T.Vector3(),
+    vertical = new T.Vector3(0, 1, 0),
+    axis = new T.Vector3();
+  function segment(mesh: T.Mesh, a: T.Vector3, b: T.Vector3) {
+    axis.subVectors(b, a);
+    mesh.scale.y = axis.length();
+    mesh.quaternion.setFromUnitVectors(vertical, axis.normalize());
+    mesh.position.copy(a).lerp(b, 0.5);
+  }
   const float = part(site);
   puff(float, m.red, 0, 0, 0, 0.125, 0.128, 0.125);
   puff(float, m.snow, 0, -0.045, 0, 0.126, 0.075, 0.126);
@@ -73,7 +89,14 @@ export function makeFishing(ctx: WorldBuildContext, m: Palette) {
         win,
       };
     },
-    update(dt: number, t: number, p: T.Vector3, reduced: boolean, toast: (s: string) => void) {
+    update(
+      dt: number,
+      t: number,
+      p: T.Vector3,
+      reduced: boolean,
+      toast: (s: string) => void,
+      player: Actor,
+    ) {
       if (Math.hypot(p.x - x, p.z - z) > 3.25) elapsed = -1;
       if (elapsed >= 0) {
         elapsed += dt;
@@ -95,9 +118,25 @@ export function makeFishing(ctx: WorldBuildContext, m: Palette) {
       }
       ripple.visible = biting();
       ripple.scale.setScalar(0.24 + 0.18 * (reduced ? 1 : (elapsed * 2) % 1));
-      float.position.y = biting() ? 0.005 + 0.023 * Math.sin(t * 18) : 0.16 + 0.035 * Math.sin(t * 3);
-      thread.position.y = (tip.y + float.position.y) / 2;
-      thread.scale.y = tip.y - float.position.y;
+      float.position.y = biting()
+        ? 0.005 + 0.023 * Math.sin(t * 18)
+        : 0.16 + 0.035 * Math.sin(t * 3);
+      rod.visible = elapsed >= 0;
+      spare.visible = !rod.visible;
+      lineTip.copy(tip);
+      if (rod.visible) {
+        site.worldToLocal(grip.copy(player.pose.palm(-1)).lerp(player.pose.palm(1), 0.5));
+        const cast = T.MathUtils.smoothstep(elapsed, 0, 0.48);
+        lineTip.set(grip.x, 0, grip.z);
+        const range = lineTip.length();
+        lineTip.multiplyScalar(1 - Math.min(0.92, 1.1 / Math.max(range, 0.01)) * cast);
+        lineTip.y = grip.y + 0.46 + 0.69 * (1 - cast) + 0.02 * Math.sin(t * 3);
+        segment(rod, grip, lineTip);
+        float.position.x = grip.x * (1 - cast);
+        float.position.z = grip.z * (1 - cast);
+        float.position.y += 1.07 * (1 - cast) + 0.26 * Math.sin(Math.PI * cast);
+      } else float.position.x = float.position.z = 0;
+      segment(thread, lineTip, float.position);
     },
   };
 }

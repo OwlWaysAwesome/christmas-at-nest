@@ -1,3 +1,6 @@
+import { Handwork } from './handwork';
+import { Encounter, specials as SPECIAL_ACTIONS, type Interaction } from './encounter';
+import { actionLight } from './actionLight';
 import type { createFriends } from './friends';
 import type { createActivities } from './activities';
 import type { QuestActionEvent, QuestManagerHandle } from './quests';
@@ -24,6 +27,19 @@ import {
   type RemotePlayerRecord,
 } from './net';
 
+const specialIcons: Record<string, string> = {
+  'Push swing': 'swingIcon',
+  'Pet Debs': 'pawIcon',
+  Hoot: 'owlIcon',
+  'Build snowman': 'snowmanIcon',
+  'Wind train': 'trainIcon',
+  'Ring bell': 'bellIcon',
+  'Warm hands': 'fireIcon',
+  'Release lantern': 'lanternIcon',
+  'High five': 'fiveIcon',
+  'Dance together': 'danceIcon',
+  Twirl: 'twirlIcon',
+};
 const clamp = T.MathUtils.clamp;
 const lerp = T.MathUtils.lerp;
 
@@ -87,13 +103,55 @@ export function runGame(
   const { renderer } = stage;
   const camera = director.controls.object as T.PerspectiveCamera;
   const constrain = createCameraBoom(stage.camera);
+  const lights = actionLight(yard.group);
+  let encounter: Encounter | null = null;
+  let taskMotion: Handwork | null = null;
+  let remotePush = false;
   let snapBoom = true;
+  const closeCamera = camera.clone();
+  const shotTarget = new T.Vector3(),
+    meeting = new T.Vector3();
+  let closeAmount = 0,
+    sideView = 0;
   let manualOrbit = false;
   let departure = 0;
   let savedView = [13.8, 1.346, 0, 45];
   function present(dt: number) {
     if (camera === stage.camera) return;
-    constrain(camera, orbit.target, localActor.root.position, inside(), dt, snapBoom || reduced());
+    const close = encounter && !manualOrbit && !inside() && !reduced();
+    closeAmount =
+      reduced() || snapBoom || inside()
+        ? 0
+        : T.MathUtils.damp(closeAmount, close ? 1 : 0, close ? 3.6 : 2.7, dt);
+    if (closeAmount > 0.003) {
+      const p = localActor.root.position;
+      if (encounter) {
+        meeting.copy(encounter.focus).lerp(p, 0.48);
+        meeting.y =
+          p.y + (encounter.name === 'Dori' ? 1.45 : encounter.name === 'Debs' ? 0.81 : 1.05);
+      }
+      shotTarget.copy(orbit.target).lerp(meeting, closeAmount);
+      cameraAngle.setFromVector3(offset.subVectors(camera.position, orbit.target));
+      cameraAngle.radius = lerp(
+        cameraAngle.radius,
+        Math.min(cameraAngle.radius, camera.aspect < 1 ? 6.65 : 5.35),
+        closeAmount,
+      );
+      cameraAngle.phi = lerp(cameraAngle.phi, 1.325, closeAmount);
+      cameraAngle.theta += sideView * T.MathUtils.smoothstep(closeAmount, 0, 1);
+      closeCamera.position.copy(shotTarget).add(offset.setFromSpherical(cameraAngle));
+      closeCamera.fov = camera.fov;
+      closeCamera.lookAt(shotTarget);
+      constrain(closeCamera, shotTarget, p, false, dt, snapBoom);
+    } else
+      constrain(
+        camera,
+        orbit.target,
+        localActor.root.position,
+        inside(),
+        dt,
+        snapBoom || reduced(),
+      );
     snapBoom = false;
   }
   const orbit = director.controls;
@@ -126,7 +184,7 @@ export function runGame(
   let selectedWishColor = '#ffd875';
   let hasUnlockedAudio = false;
   const npcPositions = new Map<string, { pos: T.Vector3; visible: boolean; height: number }>();
-  const doriPos = new T.Vector3(landmarks.swing.x, 0.8, landmarks.swing.z);
+  const doriPos = friends.swing.position;
 
   const remoteAvatars = new Map<string, RemoteAvatar>();
   const controlledIds = new Set<CharacterId>(['girl_pigtails']);
@@ -193,40 +251,66 @@ export function runGame(
     const doneNote = document.getElementById('wishDoneNote');
     if (!list) return;
 
-    if (allWishes.length === 0) {
-      list.innerHTML =
-        '<p class="wish-empty">The Wishing Tree awaits its first star of the year. Be the first to send a warm anonymous wish upward ✨</p>';
-    } else {
-      list.innerHTML = '';
-      for (const w of [...allWishes].reverse()) {
-        const card = document.createElement('article');
-        card.className = 'wish-card';
-        card.style.setProperty('--star', w.color || '#ffd875');
-        const star = document.createElement('span');
-        star.className = 'wish-star';
-        star.textContent = '✦';
-        const body = document.createElement('p');
-        body.textContent = w.text;
-        card.append(star, body);
-        list.append(card);
+    const gallery = el<HTMLDetailsElement>('wishGallery');
+    gallery.hidden = !allWishes.length;
+    el('wishGalleryLabel').textContent =
+      allWishes.length === 1 ? 'Read 1 wish' : `Read ${allWishes.length} wishes`;
+    list.replaceChildren();
+    for (const w of [...allWishes].reverse()) {
+      const card = document.createElement('article');
+      card.className = 'wish-card';
+      card.style.setProperty('--star', w.color || '#ffd875');
+      const star = document.createElement('span');
+      star.className = 'wish-star';
+      star.textContent = '✦';
+      const body = document.createElement('p');
+      if (w.recipient) {
+        const recipient = document.createElement('strong');
+        recipient.textContent =
+          w.recipient === 'Myself' ? 'A wish for myself' : 'For ' + w.recipient;
+        body.append(recipient);
       }
+      body.append(w.text);
+      card.append(star, body);
+      list.append(card);
     }
 
     const already = net.getSession().hasWished;
+    if (already) gallery.open = true;
+    el('wishAudience').textContent = net.getSession().offline
+      ? 'Saved on this device only.'
+      : 'Everyone in Nest can read it.';
     if (formWrap) formWrap.hidden = already;
     if (doneNote) doneNote.hidden = !already;
   }
 
-  function startWishCeremonyVisual(wish: WishRecord, origin: { x: number; y: number; z: number }) {
+  function startWishCeremonyVisual(
+    wish: WishRecord,
+    origin: { x: number; y: number; z: number },
+    own = false,
+  ) {
     if (!allWishes.some((w) => w.id === wish.id)) allWishes.push(wish);
     updateWishCountBadge();
     renderWishList();
 
     const targetPos = valley.addWishOrnament(wish);
     audio.cue('wishStart');
-    toast('A new anonymous wish is rising to the Wishing Tree ✨', 5200);
+    toast(
+      wish.recipient && wish.recipient !== 'Myself'
+        ? 'A new star for ' + wish.recipient
+        : 'A new star on the tree',
+      2500,
+    );
 
+    if (reduced()) {
+      audio.cue('wishCrown');
+      return;
+    }
     ceremony.trigger({
+      hands: own
+        ? () =>
+            wishingAnim > 0 ? localActor.pose.palm(-1).lerp(localActor.pose.palm(1), 0.5) : null
+        : undefined,
       origin: new T.Vector3(origin.x, origin.y + 1.3, origin.z),
       treeBase: new T.Vector3(
         VALLEY_LANDMARKS.wishingTree.x,
@@ -242,9 +326,6 @@ export function runGame(
         if (!reduced()) {
           yard.burst(valley.wishingTreeTop.x, valley.wishingTreeTop.y, valley.wishingTreeTop.z, 96);
         }
-      },
-      onComplete() {
-        toast('The star has found its branch on the Wishing Tree ✨', 3000);
       },
     });
   }
@@ -313,7 +394,10 @@ export function runGame(
     onEvent(ev) {
       // The server broadcasts back to the sender, whose effects already ran.
       if (!remoteAvatars.has(ev.id)) return;
-      if (ev.kind === 'lantern') {
+      if (ev.kind === 'push') {
+        // Waiting for the seat avoids reversing its motion on network delay.
+        if (encounter?.name !== 'Dori') remotePush = true;
+      } else if (ev.kind === 'lantern') {
         valley.releaseLantern(ev.x, ev.y, ev.z, ev.color || '#ffaa58');
         audio.cue('lantern');
       } else if (ev.kind === 'bell') {
@@ -324,13 +408,15 @@ export function runGame(
         if (!reduced()) yard.burst(ev.x, ev.y + 1.5, ev.z, 26);
         audio.cue('cheer');
       } else if (ev.kind === 'pet') {
-        if (!reduced()) yard.burst(ev.x, ev.y + 0.9, ev.z, 16);
+        if (!reduced()) lights.show('heart', new T.Vector3(ev.x, ev.y, ev.z));
         audio.cue('pet');
       }
     },
   });
 
   function setActiveWanderer(charId: CharacterId) {
+    encounter = null;
+    taskMotion = null;
     const pos = localActor.root.position.clone();
     const next = cast.primaryActors.get(charId) || cast.girl;
     if (next !== localActor) {
@@ -412,22 +498,53 @@ export function runGame(
     }
   }
 
-  // Character-specific special 3rd actions (only on characters with a real world action!)
-  const SPECIAL_ACTIONS: Record<string, string> = {
-    Dori: 'Push swing',
-    Debs: 'Pet Debs',
-    Owl: 'Hoot',
-    Billu: 'Build snowman',
-    'Baby Bond': 'Wind train',
-    Machi: 'Ring bell',
-    Barry: 'Warm hands',
-    Chai: 'Warm hands',
-    Piyush: 'Release lantern',
-    Ananya: 'Release lantern',
-    Yukii: 'Release lantern',
-    Meet: 'Release lantern',
-    Lemon: 'Release lantern',
-  };
+  const partners = new Map(
+    [...cast.npcActors, ...friends.workers].map(({ name, actor }) => [name, actor]),
+  );
+  function meet(name: string, kind: Interaction) {
+    if (encounter?.kind === 'push' && kind === 'push') {
+      encounter.enqueue();
+      return;
+    }
+    if (jumping || encounter || taskMotion) return;
+    input.release();
+    velocity.set(0, 0);
+    waving = warming = cheering = wishingAnim = moveHoldTime = runBlend = 0;
+    const friend = partners.get(name);
+    encounter = new Encounter(name, kind, localActor, friend, friends.swing, (point) => {
+      if (kind === 'push') notifyQuestAction('push_dori');
+      if (quests.markCompleted(name)) updateQuestHud();
+      if (kind === 'pet') {
+        cast.petKitten();
+        toast('Debs is following you!', 1800);
+      }
+      audio.cue(
+        kind === 'pet' ? 'pet' : kind === 'push' ? 'wave' : kind === 'five' ? 'cheer' : 'gift',
+      );
+      if (!reduced())
+        lights.show(
+          kind === 'hug' || kind === 'pet'
+            ? 'heart'
+            : kind === 'push'
+              ? 'frost'
+              : kind === 'five'
+                ? 'glint'
+                : 'dance',
+          point,
+        );
+      if (kind === 'pet' || kind === 'push') net.sendEvent(kind, point);
+    });
+    // Prefer the closer side view. Leave a manually placed camera untouched.
+    const angle = encounter.heading - orbit.getAzimuthalAngle();
+    const side = Math.atan2(Math.sin(2 * angle + Math.PI), Math.cos(2 * angle + Math.PI)) * 0.5;
+    if (name === 'Dori') {
+      const view = friends.swing.root.rotation.y + (kind === 'push' ? 2.38 : 0.4);
+      sideView = Math.atan2(
+        Math.sin(view - orbit.getAzimuthalAngle()),
+        Math.cos(view - orbit.getAzimuthalAngle()),
+      );
+    } else sideView = clamp(side, -0.73, 0.73);
+  }
 
   function npcWorldPos(name: string): T.Vector3 {
     return npcPositions.get(name)?.pos ?? localActor.root.position;
@@ -445,115 +562,69 @@ export function runGame(
   }
 
   function doNpcWave(name: string) {
+    if (encounter || jumping || taskMotion) return;
+    if (name === 'Dori') friends.swing.greet();
+    input.release();
     faceCharacter(name);
     velocity.set(0, 0);
-    waving = 1.45;
+    waving = 1.57;
     cheering = warming = 0;
     emoteCharacter(name, 'Wave', 1.7);
     const pos = npcWorldPos(name);
     audio.cue('wave');
-    if (!reduced()) yard.burst(pos.x, pos.y + 1.2, pos.z, 16);
+
     net.sendEvent('wave', { x: pos.x, y: pos.y, z: pos.z });
     if (quests.markCompleted(name)) updateQuestHud();
   }
 
   function doNpcHug(name: string) {
-    faceCharacter(name);
-    velocity.set(0, 0);
-    warming = 1.65;
-    waving = cheering = 0;
-    emoteCharacter(name, name === 'Owl' || name === 'Lemon' || name === 'Maples' || name === 'Red' ? 'Cheer' : 'WarmHands', 1.85);
-    const p = localActor.root.position;
-    const pos = npcWorldPos(name);
-    const mid = new T.Vector3((p.x + pos.x) * 0.5, Math.min(p.y, pos.y), (p.z + pos.z) * 0.5);
-    audio.cue('gift');
-    if (!reduced()) yard.burst(mid.x, mid.y + 1.15, mid.z, 28);
-    net.sendEvent('cheer', { x: mid.x, y: mid.y, z: mid.z });
-    if (quests.markCompleted(name)) updateQuestHud();
-    toast(`Hugged ${name}`, 1800);
+    meet(name, 'hug');
   }
 
   function doNpcSpecial(name: string) {
-    if (!SPECIAL_ACTIONS[name]) return;
+    const spec = SPECIAL_ACTIONS[name];
+    if (!spec || jumping || taskMotion) return;
+    if (name === 'Dori') return meet(name, 'push');
+    if (encounter) return;
+    if (name === 'Debs') return meet(name, 'pet');
+    if (spec === 'High five') return meet(name, 'five');
+    if (spec === 'Dance together') return meet(name, 'dance');
+    if (spec === 'Twirl') return meet(name, 'twirl');
+    input.release();
     faceCharacter(name);
     velocity.set(0, 0);
+    waving = cheering = warming = wishingAnim = 0;
     const pos = npcWorldPos(name);
-
-    if (name === 'Dori') {
-      friends.pushSwing();
-      waving = 0.9;
-      audio.cue('wave');
-      if (!reduced()) yard.burst(doriPos.x, doriPos.y + 1.2, doriPos.z, 22);
-      if (quests.markCompleted('Dori')) updateQuestHud();
-      toast('A little higher, Dori!', 1800);
-      return;
-    }
-    if (name === 'Debs') {
-      cast.petKitten();
-      waving = 1.1;
-      emoteCharacter('Debs', 'Jump', 1.3);
-      audio.cue('pet');
-      if (!reduced()) yard.burst(pos.x, pos.y + 0.85, pos.z, 22);
-      net.sendEvent('pet', { x: pos.x, y: pos.y, z: pos.z });
-      if (quests.markCompleted('Debs')) updateQuestHud();
-      toast('Debs purrs and follows you', 2000);
-      return;
-    }
     if (name === 'Owl') {
-      waving = 1.0;
+      taskMotion = new Handwork(
+        'hoot',
+        localActor,
+        (point) => {
+          audio.cue('owl');
+          if (!reduced()) lights.show('glint', point);
+        },
+        pos,
+      );
       emoteCharacter('Owl', 'Cheer', 1.9);
-      audio.cue('owl');
-      if (!reduced()) yard.burst(pos.x, pos.y + 1.2, pos.z, 24);
+
       if (quests.markCompleted('Owl')) updateQuestHud();
       return;
     }
-    if (name === 'Billu') {
-      const outcome = activities.buildSnowman();
-      cheering = outcome.win ? 1.2 : 0;
-      waving = outcome.win ? 0 : 0.9;
-      emoteCharacter('Billu', 'Cheer', 1.8);
-      audio.cue(outcome.win ? 'win' : 'gift');
-      if (!reduced()) yard.burst(activities.friend.x, 1.0, activities.friend.z, 28);
-      if (quests.markCompleted('Billu')) updateQuestHud();
-      if (outcome.message) toast(outcome.message, 2200);
-      return;
-    }
-    if (name === 'Baby Bond') {
-      const msg = cottage.workshop.windTrain();
-      cheering = 1.1;
-      emoteCharacter('Baby Bond', 'Cheer', 2.0);
-      audio.cue('win');
-      if (!reduced()) yard.burst(pos.x, pos.y + 1.2, pos.z, 26);
-      if (quests.markCompleted('Baby Bond')) updateQuestHud();
-      toast(msg, 2200);
-      return;
-    }
-    if (name === 'Machi') {
-      valley.ringBell();
-      sleigh.request();
-      cheering = 1.25;
-      emoteCharacter('Machi', 'Cheer', 2.0);
-      audio.cue('bell');
-      if (!reduced()) yard.burst(pos.x, pos.y + 1.3, pos.z, 28);
-      net.sendEvent('bell', { x: pos.x, y: pos.y, z: pos.z });
-      if (quests.markCompleted('Machi')) updateQuestHud();
-      toast('The Holiday Bell rings across the valley', 2400);
-      return;
-    }
+    if (name === 'Billu') return shapeSnow(name);
+    if (name === 'Baby Bond') return useBench(true, name);
+    if (name === 'Machi') return ring(name);
     if (name === 'Barry' || name === 'Chai') {
       warming = 4.0;
       emoteCharacter(name, 'WarmHands', 2.5);
       audio.cue('cheer');
-      if (!reduced()) yard.burst(pos.x, pos.y + 1.1, pos.z, 24);
+
       net.sendEvent('cocoa', { x: pos.x, y: pos.y, z: pos.z });
       if (quests.markCompleted(name)) updateQuestHud();
       toast('Warming hands by the bonfire', 2000);
       return;
     }
     // Lantern keepers: Piyush, Ananya, Yukii, Meet, Lemon
-    emoteCharacter(name, 'Cheer', 1.8);
-    triggerLanternRelease();
-    if (quests.markCompleted(name)) updateQuestHud();
+    triggerLanternRelease(name);
   }
 
   function renderQuestJournal() {
@@ -592,7 +663,18 @@ export function runGame(
         nm.textContent = q.name;
         const pill = document.createElement('span');
         pill.className = 'quest-item-pill';
-        pill.textContent = st === 'completed' ? 'Done' : SPECIAL_ACTIONS[q.name] ?? 'Wave / Hug';
+        const spec = SPECIAL_ACTIONS[q.name];
+        if (st === 'completed') pill.textContent = 'Done';
+        else if (spec) {
+          const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          const use = document.createElementNS(icon.namespaceURI, 'use');
+          use.setAttribute('href', '#' + specialIcons[spec]);
+          icon.setAttribute('role', 'img');
+          icon.setAttribute('aria-label', spec);
+          pill.title = spec;
+          icon.append(use);
+          pill.append(icon);
+        }
         top.append(nm, pill);
 
         const meta = document.createElement('div');
@@ -647,7 +729,9 @@ export function runGame(
     e.preventDefault();
     closeAnyModal(menu());
   };
-  document.getElementById('closeQuests')?.addEventListener('click', () => closeAnyModal(questModal()));
+  document
+    .getElementById('closeQuests')
+    ?.addEventListener('click', () => closeAnyModal(questModal()));
   questModal().oncancel = (e) => {
     e.preventDefault();
     closeAnyModal(questModal());
@@ -674,15 +758,33 @@ export function runGame(
     e.preventDefault();
     closeAnyModal(wishModal());
   };
-  document.getElementById('closePhoto')?.addEventListener('click', () => closeAnyModal(photoModal()));
+  document
+    .getElementById('closePhoto')
+    ?.addEventListener('click', () => closeAnyModal(photoModal()));
   photoModal().oncancel = (e) => {
     e.preventDefault();
     closeAnyModal(photoModal());
   };
 
+  const recipient = el<HTMLSelectElement>('wishRecipient');
+  const other = el<HTMLInputElement>('wishOther');
+  for (const name of quests.defs.map((q) => q.name).sort()) {
+    el('wishFriends').append(new Option(name, name));
+  }
+  recipient.onchange = () => {
+    other.hidden = recipient.value !== 'other';
+    other.required = !other.hidden;
+    if (!other.hidden) other.focus();
+    el('selfHint').hidden = recipient.value !== 'Myself';
+    el('wishError').textContent = '';
+  };
   document.querySelectorAll<HTMLButtonElement>('.wish-gem').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.classList.contains('active')));
     btn.onclick = () => {
-      document.querySelectorAll('.wish-gem').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.wish-gem').forEach((b) => {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
       btn.classList.add('active');
       selectedWishColor = btn.dataset.color || '#ffd875';
     };
@@ -697,13 +799,19 @@ export function runGame(
       const submitBtn = document.getElementById('wishSubmit') as HTMLButtonElement;
       const text = inputEl.value.trim();
       errEl.textContent = '';
+      const to =
+        recipient.value === 'other' ? other.value.replace(/[<>]/g, '').trim() : recipient.value;
+      if (!to) {
+        errEl.textContent = 'Choose someone or enter a name.';
+        return;
+      }
       if (text.length < 3) {
-        errEl.textContent = 'Write a warm wish of at least a few words ✨';
+        errEl.textContent = 'Write at least 3 characters.';
         return;
       }
       submitBtn.disabled = true;
       const p = localActor.root.position;
-      const result = await net.submitWish(text, selectedWishColor, { x: p.x, y: p.y, z: p.z });
+      const result = await net.submitWish(to, text, selectedWishColor);
       submitBtn.disabled = false;
       if (!result.ok) {
         errEl.textContent = result.message;
@@ -711,11 +819,15 @@ export function runGame(
       }
       inputEl.value = '';
       closeAnyModal(wishModal());
+      renderWishList();
       seatedId = -1;
+      encounter = null;
+      taskMotion = null;
+      working();
       wishingAnim = 3.2;
       yaw = Math.atan2(VALLEY_LANDMARKS.wishingTree.x - p.x, VALLEY_LANDMARKS.wishingTree.z - p.z);
-      if (!net.getSession().offline && !ceremony.isActive()) {
-        startWishCeremonyVisual(result.wish, { x: p.x, y: p.y, z: p.z });
+      if (!allWishes.some((w) => w.id === result.wish.id)) {
+        startWishCeremonyVisual(result.wish, { x: p.x, y: p.y, z: p.z }, true);
       }
     };
   }
@@ -748,7 +860,14 @@ export function runGame(
     let best: { name: string; dist: number } | null = null;
     const consider = (name: string, x: number, z: number, radius: number) => {
       const d = Math.hypot(p.x - x, p.z - z);
-      if (d <= radius && (!best || d < best.dist)) {
+      // A following kitten should never block another friend's controls.
+      const following = cast.isKittenFollowing();
+      if (
+        d <= radius &&
+        (!best ||
+          (following && best.name === 'Debs') ||
+          (d < best.dist && !(following && name === 'Debs')))
+      ) {
         best = { name, dist: d };
       }
     };
@@ -761,7 +880,7 @@ export function runGame(
 
     if (!indoor) {
       for (const n of cast.npcActors) {
-        if (!n.actor.root.visible) continue;
+        if (!n.actor.root.visible || n.actor === localActor) continue;
         consider(n.name, n.actor.root.position.x, n.actor.root.position.z, n.radius);
       }
       consider('Dori', landmarks.swing.x, landmarks.swing.z, 3.3);
@@ -773,7 +892,11 @@ export function runGame(
   function findNearbyInteract(): InteractOption | null {
     if (seatedId >= 0) return { kind: 'stand', label: 'Stand up' };
     const p = localActor.root.position;
+    if (encounter) return { kind: 'npc', npcName: encounter.name, label: encounter.name };
     const nearNpc = findClosestNpc(p);
+    const treeDistance = Math.hypot(p.x - landmarks.wishingTree.x, p.z - landmarks.wishingTree.z);
+    if (!inside() && treeDistance < 6.4 && (!nearNpc || nearNpc.dist > 2.2))
+      return { kind: 'wish', label: 'Wishing Tree' };
 
     if (inside()) {
       const action = localActor.upstairs && cottage.workshop.action(p);
@@ -798,12 +921,21 @@ export function runGame(
     if (friendsTask) return { kind: 'friends', label: friendsTask };
 
     const task = activities.label(p);
-    if (task && (!nearNpc || nearNpc.dist > 1.85)) return { kind: 'activity', label: task };
+    if (
+      task &&
+      (!nearNpc ||
+        nearNpc.dist > 1.85 ||
+        Math.hypot(p.x - 14.72, p.z - 2.5) < 3.15 ||
+        Math.hypot(p.x - activities.friend.x, p.z - activities.friend.z) < 1.5 ||
+        activities.giftTarget(p))
+    )
+      return { kind: 'activity', label: task };
 
     if (Math.hypot(p.x, p.z + 12.5) < 2.25) {
       return { kind: 'door', label: 'Step Inside Grand Lodge' };
     }
-    if (Math.hypot(p.x - VALLEY_LANDMARKS.card.x, p.z - VALLEY_LANDMARKS.card.z) < 2.35 && (!nearNpc || nearNpc.dist > 1.9)) {
+    const cardDistance = Math.hypot(p.x - landmarks.card.x, p.z - landmarks.card.z);
+    if (cardDistance < 1.65 || (cardDistance < 2.65 && (!nearNpc || nearNpc.dist > 1.9))) {
       return { kind: 'card', label: 'Read Holiday Card' };
     }
     if (Math.hypot(p.x - VALLEY_LANDMARKS.bell.x, p.z - VALLEY_LANDMARKS.bell.z) < 2.25) {
@@ -813,17 +945,6 @@ export function runGame(
       return { kind: 'lantern', label: 'Release Sky Lantern' };
     }
 
-    if (nearNpc) {
-      return { kind: 'npc', npcName: nearNpc.name, label: nearNpc.name };
-    }
-
-    if (task) return { kind: 'activity', label: task };
-    if (Math.hypot(p.x - VALLEY_LANDMARKS.card.x, p.z - VALLEY_LANDMARKS.card.z) < 2.65) {
-      return { kind: 'card', label: 'Read Holiday Card' };
-    }
-    if (Math.hypot(p.x - VALLEY_LANDMARKS.wishingTree.x, p.z - VALLEY_LANDMARKS.wishingTree.z) < 6.4) {
-      return { kind: 'wish', label: 'Wishing Tree' };
-    }
     let bestSeat: { id: number; zone: 'bonfire' | 'overlook'; dist: number } | null = null;
     for (const s of valley.seats) {
       const d = Math.hypot(p.x - s.x, p.z - s.z);
@@ -831,6 +952,10 @@ export function runGame(
         bestSeat = { id: s.id, zone: s.zone, dist: d };
       }
     }
+    if (nearNpc && (!bestSeat || (bestSeat.dist > 1.55 && nearNpc.dist < bestSeat.dist))) {
+      return { kind: 'npc', npcName: nearNpc.name, label: nearNpc.name };
+    }
+    if (task) return { kind: 'activity', label: task };
     if (bestSeat) {
       return {
         kind: 'seat',
@@ -844,21 +969,97 @@ export function runGame(
     return null;
   }
 
-  function triggerLanternRelease() {
-    if (inside() || lanternCooldown > 0) return;
-    lanternCooldown = 1.4;
+  function working() {
+    input.release();
+    velocity.set(0, 0);
+    waving = cheering = warming = wishingAnim = 0;
+  }
+  function finishWith(name: string | undefined) {
+    if (!name) return;
+    emoteCharacter(name, 'Cheer', 1.55);
+    if (quests.markCompleted(name)) updateQuestHud();
+  }
+  function shapeSnow(name?: string) {
+    working();
+    const job =
+      activities.status.step === 0 ? 'snow' : activities.status.step === 1 ? 'scarf' : 'hat';
+    taskMotion = new Handwork(
+      job,
+      localActor,
+      (point) => {
+        const result = activities.buildSnowman();
+        audio.cue(result.win ? 'win' : 'gift');
+        if (!reduced()) lights.show('frost', point);
+        notifyQuestAction('snowman');
+        finishWith(name);
+        toast(result.message, 2000);
+      },
+      activities.friend,
+      job === 'snow' ? 0.777 : 0.692,
+    );
+  }
+  function useBench(train: boolean, name?: string) {
+    working();
     const p = localActor.root.position;
+    // Reach the closest edge of the appropriate table.
+    const station = train
+      ? { x: clamp(p.x, -6.175, -1.225), z: clamp(p.z, -18.72, -15.8) }
+      : { x: clamp(p.x, 0.65, 3.85), z: clamp(p.z, -15.125, -13.675) };
+    taskMotion = new Handwork(
+      train ? 'wind' : 'wrap',
+      localActor,
+      (point) => {
+        const workshop = cottage.workshop;
+        toast(train ? workshop.windTrain() : workshop.activate(p), 2100);
+        audio.cue('gift');
+        if (!reduced()) lights.show('glint', point);
+        notifyQuestAction('workshop');
+        finishWith(name);
+      },
+      station,
+      0.366,
+    );
+  }
+  function ring(name?: string) {
+    working();
+    taskMotion = new Handwork(
+      'bell',
+      localActor,
+      (point) => {
+        valley.ringBell();
+        sleigh.request();
+        audio.cue('bell');
+        if (!reduced()) lights.show('glint', point);
+        net.sendEvent('bell', { ...landmarks.bell, y: point.y });
+        notifyQuestAction('bell');
+        finishWith(name);
+      },
+      landmarks.bell,
+      0.36,
+    );
+  }
+
+  function triggerLanternRelease(name?: string) {
+    if (inside() || lanternCooldown > 0 || encounter || jumping || taskMotion) return;
+    working();
+    lanternCooldown = 1.4;
+    if (name) emoteCharacter(name, 'Wish', 2.8);
     const colors = ['#ffaa58', '#ffc86e', '#ff8c66', '#ffd984'];
     const color = colors[Math.floor(Math.random() * colors.length)];
-    valley.releaseLantern(p.x, p.y, p.z, color);
-    audio.cue('lantern');
-    net.sendEvent('lantern', { x: p.x, y: p.y, z: p.z }, color);
-    waving = 1.05;
-    toast('A glowing sky lantern drifts up into the aurora ✨', 2400);
-    notifyQuestAction('lantern');
+    taskMotion = new Handwork('lantern', localActor, (point) => {
+      const { x, z } = point,
+        y = point.y - 0.965;
+      valley.releaseLantern(x, y, z, color);
+      if (!reduced()) lights.show('warmth', point);
+      audio.cue('lantern');
+      net.sendEvent('lantern', { x, y, z }, color);
+      if (name && quests.markCompleted(name)) updateQuestHud();
+      notifyQuestAction('lantern');
+    });
   }
 
   function triggerInteract() {
+    if (taskMotion || jumping) return;
     const opt = findNearbyInteract();
     if (!opt) return;
     const p = localActor.root.position;
@@ -866,37 +1067,53 @@ export function runGame(
       doNpcWave(opt.npcName);
       return;
     }
-    if (opt.kind === 'workshop' || opt.kind === 'friends') {
-      if (opt.kind === 'friends' && isOnFrozenPond(p.x, p.z)) {
-        velocity.set(0, 0);
-        yaw = Math.atan2(VALLEY_LANDMARKS.fishing.x - p.x, VALLEY_LANDMARKS.fishing.z - p.z);
-      }
-      const result =
-        opt.kind === 'workshop'
-          ? { message: cottage.workshop.activate(p), win: true }
-          : friends.interact(p);
-      if (result.message) toast(result.message, 2100);
-      if (result.win) cheering = 0.95;
-      else waving = 0.66;
-      audio.cue(result.win ? 'win' : 'gift');
-      if (!reduced() && result.win) yard.burst(p.x, p.y + 1, p.z, 24);
-      if (opt.kind === 'workshop') notifyQuestAction('workshop');
-      if (opt.kind === 'friends' && result.win) notifyQuestAction('fish');
+    if (opt.kind === 'workshop') return useBench(opt.label.includes('train'));
+    if (opt.kind === 'friends') {
+      working();
+      const casting = friends.fishing.status.elapsed < 0;
+      taskMotion = new Handwork(
+        casting ? 'cast' : 'reel',
+        localActor,
+        () => {
+          const result = friends.interact();
+          toast(result.message, 2100);
+          audio.cue(result.win ? 'win' : 'gift');
+          if (result.win) notifyQuestAction('fish');
+        },
+        landmarks.fishing,
+      );
       return;
     }
     if (opt.kind === 'activity') {
-      const before = activities.status;
-      const outcome = activities.interact(p);
-      const after = activities.status;
-      if (outcome.message) toast(outcome.message, 2600);
-      if (outcome.win) cheering = 1.25;
-      else waving = 0.65;
-      audio.cue(outcome.win ? 'win' : 'gift');
-      if (!reduced()) yard.burst(p.x, p.y + 1, p.z, outcome.win ? 42 : 17);
-      if (after.step > before.step) notifyQuestAction('snowman');
-      if (after.delivered > before.delivered || (before.delivery && !after.delivery && outcome.win)) {
-        notifyQuestAction('gift_delivery');
+      if (
+        !activities.giftTarget(p) &&
+        Math.hypot(p.x - activities.friend.x, p.z - activities.friend.z) < 2.33
+      )
+        return shapeSnow();
+      const jobPoint = activities.giftTarget(p);
+      if (jobPoint) {
+        const delivering = activities.status.delivery;
+        const from = p.clone();
+        working();
+        taskMotion = new Handwork(
+          'gift',
+          localActor,
+          (point) => {
+            if (delivering !== activities.status.delivery) return;
+            const result = activities.interact(from);
+            if (!reduced()) lights.show('glint', point);
+            if (delivering) notifyQuestAction('gift_delivery');
+            audio.cue(result.win ? 'win' : 'gift');
+            toast(result.message, 2600);
+          },
+          jobPoint,
+          0.673,
+        );
+        return;
       }
+      const outcome = activities.interact(p);
+      toast(outcome.message, 2600);
+      audio.cue('gift');
       return;
     }
     if (opt.kind === 'stand') {
@@ -916,16 +1133,7 @@ export function runGame(
       void openWishingModal();
       return;
     }
-    if (opt.kind === 'bell') {
-      valley.ringBell();
-      sleigh.request();
-      audio.cue('bell');
-      net.sendEvent('bell', { x: p.x, y: p.y, z: p.z });
-      cheering = 1.3;
-      toast('The Holiday Bell rings across the snowy valley 🔔', 2500);
-      notifyQuestAction('bell');
-      return;
-    }
+    if (opt.kind === 'bell') return ring();
     if (opt.kind === 'lantern') {
       triggerLanternRelease();
       return;
@@ -978,6 +1186,8 @@ export function runGame(
   }
 
   function travel(zone: string) {
+    encounter = null;
+    taskMotion = null;
     const [x, z, dx, dy, dz, r, phi, theta, fov] = WAYPOINTS[zone];
     input.release();
     if (inside()) director.followMode('exterior');
@@ -987,7 +1197,15 @@ export function runGame(
     manualOrbit = false;
     departure = 0;
     seatedId = -1;
-    jumping = waving = warming = wishingAnim = cheering = moveHoldTime = releaseGrace = runBlend = 0;
+    jumping =
+      waving =
+      warming =
+      wishingAnim =
+      cheering =
+      moveHoldTime =
+      releaseGrace =
+      runBlend =
+        0;
     velocity.set(0, 0);
     tracks.clear();
     yaw = theta - 0.14;
@@ -1030,7 +1248,8 @@ export function runGame(
     } else if (framing) aim.copy(p).add(focusBias);
     else {
       aim.set(p.x + velocity.x * 0.12, p.y + 1.62, p.z + velocity.y * 0.12);
-      if (departure > 0) aim.lerp(delta.copy(p).add(focusBias), T.MathUtils.smoothstep(departure, 0, 1));
+      if (departure > 0)
+        aim.lerp(delta.copy(p).add(focusBias), T.MathUtils.smoothstep(departure, 0, 1));
     }
     const spring = reduced() ? 1 : 1 - Math.exp(-dt * (ceremonyFocus ? 3.5 : indoor ? 6.5 : 9.5));
     delta.subVectors(aim, orbit.target).multiplyScalar(spring);
@@ -1081,6 +1300,9 @@ export function runGame(
   }
 
   function visit() {
+    encounter = null;
+    taskMotion = null;
+    jumping = waving = warming = cheering = wishingAnim = 0;
     const exit = inside();
     localActor.upstairs = false;
     moveHoldTime = releaseGrace = runBlend = 0;
@@ -1095,6 +1317,8 @@ export function runGame(
   }
   const input = controls({
     jump() {
+      encounter = null;
+      taskMotion = null;
       if (seatedId >= 0) {
         seatedId = -1;
         warming = 0;
@@ -1108,7 +1332,8 @@ export function runGame(
       if (cast.isKittenFollowing()) notifyQuestAction('pet_jump');
     },
     wave() {
-      if (jumping) return;
+      if (jumping || encounter || taskMotion) return;
+      input.release();
       velocity.set(0, 0);
       waving = 1.65;
       cheering = warming = 0;
@@ -1131,12 +1356,15 @@ export function runGame(
       }
     },
     warmOrCheer() {
-      if (jumping) return;
+      if (jumping || encounter || taskMotion) return;
+      input.release();
+      velocity.set(0, 0);
       const p = localActor.root.position;
       const nearFire =
         Math.hypot(p.x - VALLEY_LANDMARKS.bonfire.x, p.z - VALLEY_LANDMARKS.bonfire.z) < 7.0;
       flash('cheerBtn');
       if (nearFire) {
+        waving = 0;
         warming = warming > 0 ? 0 : 6.0;
         cheering = 0;
         if (seatedId < 0) {
@@ -1304,18 +1532,16 @@ export function runGame(
     if (!hit) return;
     if (hit.kind === 'photo' && hit.photo) openPhotoViewer(hit.photo);
     else if (hit.kind === 'owl') {
-      cast.owl.play('Cheer');
+      cast.emoteNpc('Owl', 'Cheer', 1.5);
       audio.cue('owl');
     } else if (hit.kind === 'door') visit();
     else if (hit.kind === 'card') openCardReader();
     else if (hit.kind === 'wish') void openWishingModal();
     else if (hit.kind === 'bell') {
-      valley.ringBell();
-      sleigh.request();
-      audio.cue('bell');
-      const p = localActor.root.position;
-      net.sendEvent('bell', { x: p.x, y: p.y, z: p.z });
-      notifyQuestAction('bell');
+      const spot = localActor.root.position;
+      if (taskMotion || jumping || encounter || seatedId >= 0) return;
+      if (Math.hypot(spot.x - landmarks.bell.x, spot.z - landmarks.bell.z) < 2.3) return ring();
+      toast('Walk up to the bell to pull the cord.', 1700);
     } else if (hit.kind === 'lantern') triggerLanternRelease();
   });
 
@@ -1337,26 +1563,43 @@ export function runGame(
     env.setAuroraBoost?.(Math.max(ceremonyAurora, overlookBonus));
 
     let actionName = 'idle';
+    let jumpHeight: number | undefined;
     if (direction.lengthSq() > 0.001) {
       if (seatedId >= 0) {
         seatedId = -1;
         warming = 0;
       }
+      encounter = null;
+      taskMotion = null;
       waving = cheering = warming = wishingAnim = 0;
     }
 
     const onIce = isOnFrozenPond(p.x, p.z);
     const onBridge = valley.bridgeDeckHeight(p.x, p.z) !== null || lodgeFloor(p.x, p.z) !== null;
 
-    if (seatedId >= 0) {
+    const procedural = !!taskMotion || !!encounter;
+    if (taskMotion) {
+      const task = taskMotion;
+      yaw = task.update(localActor, dt, seatedId >= 0);
+      actionName = task.walking ? 'walk' : task.job;
+      if (task.done) taskMotion = null;
+    } else if (encounter) {
+      yaw = encounter.move(dt);
+      actionName = encounter.progress ? encounter.kind : 'walk';
+      if (actionName === 'hug' && encounter.name === 'Dori') actionName = 'hugDori';
+    } else if (seatedId >= 0) {
       const seat = valley.seats[seatedId];
       if (warming > 0) {
         warming = Math.max(0, warming - dt);
-        localActor.play('WarmHands');
+        localActor.play('WarmHands', 1, 0.22, true);
         actionName = 'warm';
+      } else if (cheering > 0) {
+        cheering = Math.max(0, cheering - dt);
+        localActor.play('Cheer', 1, 0.18, true);
+        actionName = 'cheer';
       } else if (waving > 0) {
         waving = Math.max(0, waving - dt);
-        localActor.play('Wave');
+        localActor.play('Wave', 1, 0.18, true);
         actionName = 'wave';
       } else {
         localActor.play('Sit');
@@ -1381,7 +1624,11 @@ export function runGame(
       }
 
       // Shift overrides the two-second hold. Keep the footfall oscillator running.
-      const targetRunBlend = hasInput ? (run ? 1.0 : T.MathUtils.smoothstep(moveHoldTime, 2, 2.72)) : 0;
+      const targetRunBlend = hasInput
+        ? run
+          ? 1.0
+          : T.MathUtils.smoothstep(moveHoldTime, 2, 2.72)
+        : 0;
       runBlend += (targetRunBlend - runBlend) * (1 - Math.exp(-dt * (hasInput ? 4.2 : 7.5)));
 
       // Calibrated natural walk (1.9 m/s) smoothly ramping into fluid run (4.6 m/s) or ice glide (6.4 m/s)
@@ -1419,8 +1666,10 @@ export function runGame(
       if (jumping) {
         jumping += dt;
         const k = Math.min(1, jumping / 0.72);
-        localActor.play('Jump', 1, 0.085);
-        localActor.step(dt, x, z, yaw, 4 * k * (1 - k) * (reduced() ? 0.3 : 1.05));
+        localActor.play('Jump', 0.78 / 0.72, 0.065);
+        const flight = clamp((k - 0.145) / 0.68, 0, 1);
+        jumpHeight = 4 * flight * (1 - flight) * (reduced() ? 0.21 : 0.77);
+        localActor.step(dt, x, z, yaw, jumpHeight);
         actionName = 'jump';
         if (k === 1) {
           jumping = 0;
@@ -1450,6 +1699,16 @@ export function runGame(
             audio.cue(onBridge ? 'woodStep' : 'step');
           }
         }
+      } else if (friends.fishing.status.elapsed >= 0 && !inside()) {
+        localActor.play('Idle');
+        localActor.step(dt, x, z, yaw);
+        for (const side of [-1, 1])
+          localActor.pose.reach(
+            side,
+            localActor.pose.point(side * 0.088, 0.94 + 0.018 * Math.sin(time * 3.1), 0.34),
+            1,
+          );
+        actionName = 'fish';
       } else if (cheering > 0) {
         cheering = Math.max(0, cheering - dt);
         localActor.play('Cheer', 1, 0.18);
@@ -1467,7 +1726,7 @@ export function runGame(
         actionName = 'wave';
       } else {
         localActor.play('Idle');
-        localActor.step(ambient, x, z, yaw);
+        localActor.step(dt, x, z, yaw);
         actionName = 'idle';
       }
     }
@@ -1478,19 +1737,6 @@ export function runGame(
     cottage.showLevel(inside() ? p.y : 0);
     cottage.workshop.update(dt);
     cottage.approachDoor(p.x, p.z, reduced());
-    // Live 20Hz multiplayer sync
-    net.sendState({
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      yaw,
-      vx: velocity.x,
-      vz: velocity.y,
-      action: actionName,
-      seat: seatedId,
-      inside: inside(),
-    });
-
     // Smooth 60fps remote player interpolation
     const clipMap: Record<string, string> = {
       idle: 'Idle',
@@ -1504,9 +1750,11 @@ export function runGame(
       cheer: 'Cheer',
       skate: 'Skate',
     };
+    let remoteHug: number | null = null;
     for (const r of remoteAvatars.values()) {
       r.actor.upstairs = r.target.inside && r.target.y > 3.4;
-      const sameRoom = r.target.inside === inside() && (!inside() || Math.abs(r.target.y - p.y) < 2.65);
+      const sameRoom =
+        r.target.inside === inside() && (!inside() || Math.abs(r.target.y - p.y) < 2.65);
       r.actor.setVisible(sameRoom);
       if (!sameRoom) continue;
       r.actor.showName(p, stage.camera);
@@ -1516,6 +1764,10 @@ export function runGame(
       r.curZ = lerp(r.curZ, r.target.z, blend);
       const dYaw = Math.atan2(Math.sin(r.target.yaw - r.curYaw), Math.cos(r.target.yaw - r.curYaw));
       r.curYaw += dYaw * blend;
+      if (r.target.action === 'hugDori') {
+        const distance = Math.hypot(r.curX - landmarks.swing.x, r.curZ - landmarks.swing.z);
+        if (distance < 1.4) remoteHug = 1 - T.MathUtils.smoothstep(distance, 0.49, 1.17);
+      }
       const spd = Math.hypot(r.target.vx, r.target.vz);
       if (r.target.action === 'walk' || r.target.action === 'run' || r.target.action === 'skate') {
         r.actor.move(
@@ -1528,9 +1780,15 @@ export function runGame(
           r.target.action === 'skate',
         );
       } else {
-        r.actor.play(clipMap[r.target.action] || 'Idle');
+        r.actor.play(
+          clipMap[r.target.action] || (r.target.seat >= 0 ? 'Sit' : 'Idle'),
+          1,
+          0.18,
+          r.target.seat >= 0,
+        );
         const seatOverride = r.target.seat >= 0 ? valley.seats[r.target.seat]?.y : undefined;
-        r.actor.step(dt, r.curX, r.curZ, r.curYaw, 0, false, seatOverride);
+        r.actor.step(dt, r.curX, r.curZ, r.curYaw, r.target.lift ?? 0, false, seatOverride);
+        if (r.target.pose) r.actor.pose.applySnapshot(r.target.pose);
       }
     }
 
@@ -1550,6 +1808,13 @@ export function runGame(
       },
     );
 
+    const withDori = encounter?.name === 'Dori';
+    if (withDori || remoteHug !== null) remotePush = false;
+    if (remotePush && friends.swing.ready()) {
+      remotePush = false;
+      friends.swing.push(reduced());
+      if (!reduced()) lights.show('frost', friends.swing.handle(0));
+    }
     friends.update(
       dt,
       time,
@@ -1557,24 +1822,42 @@ export function runGame(
       inside(),
       localActor.upstairs,
       reduced(),
-      !!document.querySelector('dialog[open]'),
+      !!document.querySelector('dialog[open]') || taskMotion?.job === 'reel',
       toast,
-      null,
+      encounter?.name ?? null,
+      withDori ? (encounter?.kind === 'hug' ? encounter.squeeze : null) : remoteHug,
+      localActor,
     );
 
     // Update contextual Interact button or 1-click Character Action Bar (Wave / Hug / Special)
     const interactPrompt = el('interactBtn');
     const npcBar = el('npcActions');
     const nearby = findNearbyInteract();
-    const showControls = nearby && !hudHidden && !document.querySelector('dialog[open]');
+    const showControls =
+      nearby && !taskMotion && !hudHidden && !document.querySelector('dialog[open]');
     if (showControls && nearby.kind === 'npc' && nearby.npcName) {
       interactPrompt.hidden = true;
       npcBar.hidden = false;
-      el('npcNameTag').textContent = nearby.npcName;
+      const nameTag = el('npcNameTag');
+      if (nameTag.textContent !== nearby.npcName) nameTag.textContent = nearby.npcName;
       const spec = SPECIAL_ACTIONS[nearby.npcName];
       const specBtn = el('npcSpecialBtn');
       specBtn.hidden = !spec;
-      if (spec) el('npcSpecialLabel').textContent = spec;
+      if (spec && specBtn.getAttribute('aria-label') !== spec) {
+        specBtn.setAttribute('aria-label', spec);
+        specBtn.title = spec + ' (H)';
+        setIcon('npcSpecialBtn', specialIcons[spec]);
+      }
+      for (const id of ['npcWaveBtn', 'npcHugBtn', 'npcSpecialBtn']) {
+        const active = encounter
+          ? (encounter.kind === 'hug' ? 'npcHugBtn' : 'npcSpecialBtn') === id
+          : waving > 0 && id === 'npcWaveBtn';
+        el(id).classList.toggle('active', !!active);
+        const button = el<HTMLButtonElement>(id);
+        const disabled =
+          !!encounter && !(active && encounter.kind === 'push' && encounter.pushes < 3);
+        if (button.disabled !== disabled) button.disabled = disabled;
+      }
     } else if (showControls) {
       npcBar.hidden = true;
       interactPrompt.hidden = false;
@@ -1589,7 +1872,7 @@ export function runGame(
 
     // Run every character's purposeful holiday job across the open world!
     cast.updateJobs(
-      ambient,
+      encounter || waving > 0 || cheering > 0 || warming > 0 ? dt : ambient,
       time,
       reduced(),
       ceremony.isActive(),
@@ -1598,8 +1881,33 @@ export function runGame(
       (sx, sy, sz, n = 1) => {
         if (!reduced()) yard.burst(sx, sy, sz, n);
       },
-      null,
+      encounter?.name ?? null,
     );
+    encounter?.pose(reduced());
+    if (encounter?.done) encounter = null;
+    // Live 20Hz multiplayer sync
+    net.sendState(
+      {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        yaw: localActor.root.rotation.y,
+        lift: jumpHeight,
+        vx: velocity.x,
+        vz: velocity.y,
+        action: actionName === 'wish' ? 'idle' : actionName,
+        seat: seatedId,
+        inside: inside(),
+      },
+      procedural ? () => localActor.pose.snapshot() : undefined,
+    );
+
+    lights.update(dt, reduced());
+    if (!reduced() && actionName === 'wave' && waving < 1.04 && waving + dt >= 1.04)
+      lights.show('glint', localActor.pose.palm(-1));
+    if (!reduced() && actionName === 'warm' && Math.floor(warming) !== Math.floor(warming + dt))
+      lights.show('warmth', localActor.pose.palm(1));
+    doriPos.copy(friends.swing.position);
 
     for (const actor of cast.actors) {
       const isPlayerModel = actor === cast.girl || actor === cast.boy;
@@ -1620,7 +1928,10 @@ export function runGame(
       npcPositions.set(n.name, {
         pos: n.actor.root.position,
         visible: n.actor.root.visible,
-        height: n.actor.id === 'owl' ? 1.75 : n.actor.scale + 0.55 + Math.max(0, n.actor.model.position.y - n.actor.scale * 0.5),
+        height:
+          n.actor.id === 'owl'
+            ? 1.75
+            : n.actor.scale + 0.55 + Math.max(0, n.actor.model.position.y - n.actor.scale * 0.5),
       });
     }
     npcPositions.set('Dori', { pos: doriPos, visible: !inside(), height: 2.35 });
@@ -1633,7 +1944,10 @@ export function runGame(
     });
 
     const dBonfire = Math.hypot(p.x - VALLEY_LANDMARKS.bonfire.x, p.z - VALLEY_LANDMARKS.bonfire.z);
-    const dWish = Math.hypot(p.x - VALLEY_LANDMARKS.wishingTree.x, p.z - VALLEY_LANDMARKS.wishingTree.z);
+    const dWish = Math.hypot(
+      p.x - VALLEY_LANDMARKS.wishingTree.x,
+      p.z - VALLEY_LANDMARKS.wishingTree.z,
+    );
     const totalBonfireWarmth = Math.max(serverBonfireFriends, dBonfire < 7.0 ? 1 : 0);
     valley.setBonfireWarmth(totalBonfireWarmth);
     valley.update(ambient, time, p.x, p.z);
@@ -1654,6 +1968,13 @@ export function runGame(
       configurable: true,
       get: () => ({
         player: [localActor.root.position.x, localActor.root.position.z],
+        taskMotion: taskMotion?.job,
+        interaction: encounter && {
+          name: encounter.name,
+          kind: encounter.kind,
+          time: encounter.progress,
+          queue: encounter.pushes,
+        },
         camera: stage.camera.position.toArray(),
         zoom: orbit.getDistance(),
         santa: sleigh.status,

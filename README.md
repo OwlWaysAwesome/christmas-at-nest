@@ -2,7 +2,7 @@
 
 ![Christmas at Nest, with Dori, Santa, the upstairs workshop and Mirror Lake](.stageblock/friends/tour.jpg)
 
-[Watch the current game capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Static site ZIP](Christmas%20at%20Nest%20-%20Friends.zip) · [Verification](.stageblock/friends/report.md)
+[Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Static site ZIP](Christmas%20at%20Nest%20-%20Together.zip) · [Earlier verification](.stageblock/friends/report.md)
 
 Walk north into the Grand Nest Lodge. The door swings inward when you approach. The front wall opens as you cross the threshold and the roof stays in place. Visit the hearth and dining room, click the three framed photos, and climb the stairs on the right. At the top, turn left by the Christmas tree photo and cross the green runner into the workshop. Return to the right of the railing to walk back down. Outside, the watercolor greeting card is on the right of the path.
 
@@ -10,16 +10,18 @@ Open the map to travel to the cottages on West Lane, skate on Mirror Lake, send 
 
 ## Things to try
 
-- Find Dori on the cedar swing between the lodge and lake. Press F nearby to give her a gentle push.
+- Find Dori on the cedar swing between the lodge and lake. Press H to walk behind her and push. Tap H again to queue the next push. Each timed push adds height up to about 32 degrees.
 - Wind the tabletop train upstairs. At the other desk, wrap three parcels and send them to Santa.
 - Fish by the red flag on Mirror Lake. Press F to cast, wait for the float to dip, then press F again to reel in a golden sunfish and release it. Moving away cancels the cast.
 - The lake now covers 15 times its former area, with three times the width and five times the depth on the map. The wooden pier still meets the western bank.
-- Look for Santa and three reindeer silhouetted above the chimneys. Each crossing lasts 8.2 seconds. The flight starts a few seconds after the village loads and repeats about every 55 seconds of outdoor play. Ring the bell at Aurora Overlook to call the sleigh between passes. Reduced motion keeps automatic flights off.
+- Look for Santa and three reindeer silhouetted above the chimneys. Each crossing lasts 4.1 seconds. The flight starts a few seconds after the village loads and repeats about every 55 seconds of outdoor play. Ring the bell at Aurora Overlook to call the sleigh between passes. Reduced motion keeps automatic flights off.
 - Take the star-marked gifts to the left of the lodge. Visit the three glowing door markers on West Lane in any order, pressing F at each doorstep.
 - Find the mound next to the snowman and press F to shape a snowball, add a face and scarf, and top it with a hat. Press F again to change its color.
 - Start the skating trail at the wooden pier. The first gold star starts the clock. Skate through all six in order. The best time is saved in this browser.
 
 ## Meet the villagers
+
+Walk up to a friend and use the hand (F), hug (G), or special action (H) icon. Try petting Debs, high-fiving Scar, dancing with Cookie, or twirling with Red. Move or jump to break away. Drag the view to take control of the camera.
 
 Approach a neighbor to see a name. Step back and it fades away. Owl watches over the Wishing Tree with Lemon. Maples tends lanterns, Red flies between the posts, Debs explores the village, and Barry looks after the campfire. Dori is on the swing east of the entrance.
 
@@ -35,7 +37,7 @@ Approach a neighbor to see a name. Step back and it fades away. Owl watches over
 | Upstairs toy workshop | Baby Bond |
 | Ice patrol | Luca, Luna, Chiggy |
 
-The sleigh and activities run locally for each player. Presence, movement, wishes and existing multiplayer events continue to use the server. Use the small close button on an active task to stop the route.
+Each player runs their own village routes and activities. The server shares player movement and poses, Dori’s pushes, wishes and other multiplayer events. Use the small close button on an active task to stop the route.
 
 ## Play
 
@@ -46,6 +48,9 @@ Use a WebGL 2 browser. For a fresh checkout, install dependencies with `npm ci` 
 | Walk or skate | WASD or arrows | Left stick |
 | Run | Move for two seconds or hold Shift | Move for two seconds |
 | Interact or sit | F or click the prompt | B |
+| Wave to a nearby friend | F | B |
+| Hug | G | Left trigger |
+| Friend’s special action | H | Right trigger |
 | Jump or stand | Space | A |
 | Wave | E | X |
 | Warm hands or cheer | R | Left bumper |
@@ -56,7 +61,7 @@ Use a WebGL 2 browser. For a fresh checkout, install dependencies with `npm ci` 
 | Sound | M | |
 | Controls | Escape | Start |
 
-On a touchscreen, use the joystick and action buttons. Tap a map pin to travel. The top left pill opens the wishes. Each visitor gets one anonymous wish, linked to their saved browser profile. Use the controls menu to reset the camera or enable reduced motion. Append `?hud=0` to the page URL for a clean recording.
+On a touchscreen, use the joystick and action buttons. Tap a map pin to travel. The top left pill opens the wishes. Pick a Nest friend, enter another name, or choose Myself. Self-wishes bend the rules but still work. Visitors get one anonymous wish per profile. Everyone in the village can read online wishes. Offline wishes stay on the device. Use the controls menu to reset the camera or enable reduced motion. Append `?hud=0` to the page URL for a clean recording.
 
 ## Web build
 
@@ -71,13 +76,16 @@ The playable build uses [shared landmark positions](src/game/layout.ts). The [Pl
 ```sh
 NEST_BIND=127.0.0.1 PORT=3016 DATA_DIR=.stageblock/astra/test-store npm run server
 npm run test:play
+node tools/village.cjs contacts http://127.0.0.1:5180/ --contacts
 ```
 
-The walkthrough writes screenshots and movement samples to `.stageblock/astra/friends-tour/`. For a phone layout check, run `node tools/village.cjs touch http://127.0.0.1:5180/ --phone`. Run `stageblock doctor --dir . --json` to check the Stageblock setup.
+The contact checks sample both playable rigs at 20 and 60 frames per second. They measure hand placement for petting, high fives, hugs and each swing push. The walkthrough writes screenshots and movement samples to `.stageblock/astra/friends-tour/`. For a phone layout check, run `node tools/village.cjs touch http://127.0.0.1:5180/ --phone`. Run `stageblock doctor --dir . --json` to check the Stageblock setup.
 
 ## Character assets
 
-Dori uses the supplied seated `model-v1.glb`. Run `node tools/prepare-dori.mjs /path/to/model-v1.glb` to regenerate `public/cast/dori.glb`. The ropes, seat and rider share a pivot. The swing motion and damped push are in [swing.ts](src/game/swing.ts).
+Dori uses the supplied seated `model-v1.glb`. Run `node tools/prepare-dori.mjs /path/to/model-v1.glb` to regenerate `public/cast/dori.glb`. The preparation script builds a 16-joint skin with independent arms, legs, neck and hair. The ropes, seat and rider share a pivot. The swing motion and damped push are in [swing.ts](src/game/swing.ts).
+
+The game applies [joint poses](src/game/pose.ts) after sampling the character clips. [Encounters](src/game/encounter.ts) coordinate a pair of characters. [Handwork](src/game/handwork.ts) times changes in the world to the hand motion. These layers and Dori’s rig are part of the web build.
 
 The sleigh uses the supplied pack’s Santa and wave clip. Run `node tools/prepare-santa.mjs` to regenerate the smaller web asset from the original `Santa.glb`. The reindeer and carriage are built in `src/game/sleigh.ts`.
 

@@ -5,6 +5,7 @@ export interface WishCeremonyHandle {
   getFocusPoint(): T.Vector3 | null;
   trigger(params: {
     origin: T.Vector3;
+    hands?: () => T.Vector3 | null;
     treeBase: T.Vector3;
     treeTop: T.Vector3;
     targetOrnamentPos: T.Vector3;
@@ -211,7 +212,11 @@ export function createWishCeremony(scene: T.Scene, haloMap: T.Texture): WishCere
       const spd = (0.35 + Math.random() * 0.65) * spread;
       sparks.push({
         p: pos.clone(),
-        v: new T.Vector3(Math.sin(a) * spd, upward + (Math.random() - 0.3) * spread, Math.cos(a) * spd),
+        v: new T.Vector3(
+          Math.sin(a) * spd,
+          upward + (Math.random() - 0.3) * spread,
+          Math.cos(a) * spd,
+        ),
         life: 0,
         maxLife: 1.2 + Math.random() * 1.5,
       });
@@ -222,6 +227,7 @@ export function createWishCeremony(scene: T.Scene, haloMap: T.Texture): WishCere
   let age = 0;
   let burstFired = false;
   let origin = new T.Vector3();
+  let hands: (() => T.Vector3 | null) | undefined;
   let treeBase = new T.Vector3();
   let treeTop = new T.Vector3();
   let ornamentPos = new T.Vector3();
@@ -231,27 +237,41 @@ export function createWishCeremony(scene: T.Scene, haloMap: T.Texture): WishCere
   const currentPos = new T.Vector3();
 
   function sampleWishPath(t: number): T.Vector3 {
-    // Phase 1 (0..1.05s): Gather & lift from player's hands
-    if (t < 1.05) {
-      const k = T.MathUtils.smoothstep(t, 0, 1.05);
+    // Hold the star between the palms through the first part of the lift.
+    const release = hands ? 1.57 : 0,
+      arrival = release + 1.05;
+    if (t < release) {
+      const point = hands?.();
+      if (point) origin.copy(point);
+      return origin.clone();
+    }
+    if (t < arrival) {
+      const k = T.MathUtils.smoothstep(t, release, arrival);
       const startAngle = Math.atan2(origin.x - treeBase.x, origin.z - treeBase.z);
       const entry = new T.Vector3(
         treeBase.x + Math.sin(startAngle) * 4.2,
         treeBase.y + 2.2,
         treeBase.z + Math.cos(startAngle) * 4.2,
       );
-      return origin.clone().lerp(entry, k).add(new T.Vector3(0, Math.sin(k * Math.PI) * 1.1, 0));
+      return origin
+        .clone()
+        .lerp(entry, k)
+        .add(new T.Vector3(0, Math.sin(k * Math.PI) * 1.1, 0));
     }
-    // Phase 2 (1.05..4.75s): Accelerating 2.75-turn luminous helix up around the Wishing Tree to the crown!
+    // Keep the same rising spiral and crown timing for every visitor.
     if (t < 4.75) {
-      const raw = (t - 1.05) / 3.7;
+      const raw = (t - arrival) / (4.75 - arrival);
       // Ease-in-out cubic with lively crescendo
-      const k = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
+      const k = T.MathUtils.smoothstep(raw, 0, 1);
       const startAngle = Math.atan2(origin.x - treeBase.x, origin.z - treeBase.z);
       const angle = startAngle + k * TAU * 2.75;
       const radius = T.MathUtils.lerp(4.2, 0.25, Math.pow(k, 0.88));
       const y = T.MathUtils.lerp(treeBase.y + 2.2, treeTop.y, k);
-      return new T.Vector3(treeBase.x + Math.sin(angle) * radius, y, treeBase.z + Math.cos(angle) * radius);
+      return new T.Vector3(
+        treeBase.x + Math.sin(angle) * radius,
+        y,
+        treeBase.z + Math.cos(angle) * radius,
+      );
     }
     // Phase 3 (4.75..6.8s): Crown bloom -> graceful starlight drift settling onto its permanent branch slot
     const settle = T.MathUtils.smoothstep(t, 5.2, 6.9);
@@ -266,6 +286,7 @@ export function createWishCeremony(scene: T.Scene, haloMap: T.Texture): WishCere
       age = 0;
       burstFired = false;
       origin = params.origin.clone();
+      hands = params.hands;
       treeBase = params.treeBase.clone();
       treeTop = params.treeTop.clone();
       ornamentPos = params.targetOrnamentPos.clone();
@@ -316,13 +337,14 @@ export function createWishCeremony(scene: T.Scene, haloMap: T.Texture): WishCere
 
       // Emit spiraling stardust during ascent
       if (age < 4.75) {
-        emitSparks(p, 4, 1.35, 0.35);
-        const build = T.MathUtils.smoothstep(age, 0, 0.9);
+        if (!hands || age > 1.57) emitSparks(p, 4, 1.35, 0.35);
+        const gather = hands ? T.MathUtils.smoothstep(age, 1.48, 2.22) : 1;
+        const build = T.MathUtils.smoothstep(age, 0.18, 0.9) * (0.45 + 0.55 * gather);
         orbMat.uniforms.uPower.value = build * 1.35;
-        orbMesh.scale.setScalar(0.55 + build * 0.65);
-        orbHalo.scale.setScalar(2.0 + build * 2.5);
-        orbLight.intensity = 14 * build;
-        trailMat.uniforms.uFade.value = build;
+        orbMesh.scale.setScalar(0.11 + build * 1.09);
+        orbHalo.scale.setScalar(0.12 + build * 4.38);
+        orbLight.intensity = (0.2 + 13.8 * gather) * build;
+        trailMat.uniforms.uFade.value = build * gather;
         shockPlane.visible = false;
       } else {
         if (!burstFired) {

@@ -1,3 +1,4 @@
+import { skinDori } from './dori-skin.mjs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt, textureCompress } from '@gltf-transform/functions';
@@ -21,6 +22,7 @@ const io = new NodeIO()
 const doc = await io.read(process.argv[2]);
 for (const ext of doc.getRoot().listExtensionsUsed())
   if (ext.extensionName === 'KHR_draco_mesh_compression') ext.dispose();
+skinDori(doc);
 await doc.transform(
   textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 89, resize: [1024, 1024] }),
   meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 15 }),
