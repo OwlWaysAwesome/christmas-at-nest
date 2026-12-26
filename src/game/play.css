@@ -129,6 +129,8 @@ button {
 }
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
 textarea:focus-visible {
   outline: 3px solid #ffb833;
   outline-offset: 3px;
@@ -142,7 +144,8 @@ button:active,
 button.down {
   transform: translateY(2px) scale(0.96);
 }
-button svg {
+button svg,
+.quest-item-pill svg {
   width: 52%;
   height: 52%;
   fill: none;
@@ -418,7 +421,7 @@ dialog::backdrop {
   width: min(92vw, 460px);
 }
 .wish-modal {
-  width: min(94vw, 620px);
+  width: min(92vw, 472px);
   max-height: 88vh;
   overflow-y: auto;
 }
@@ -473,6 +476,7 @@ dialog::backdrop {
   font-weight: 600;
 }
 .nest-form input,
+.nest-form select,
 .nest-form textarea {
   width: 100%;
   font:
@@ -518,23 +522,81 @@ button.wide {
   gap: 12px;
   flex-wrap: wrap;
 }
+.wish-modal h2 {
+  font-size: clamp(26px, 6vw, 34px);
+  margin: 0 22px 10px;
+}
+.wish-modal select {
+  color-scheme: dark;
+  cursor: pointer;
+}
+.wish-modal input,
+.wish-modal textarea,
+.wish-modal select {
+  font-size: 16px;
+}
+.wish-modal .form-error:empty {
+  display: none;
+}
+.wish-modal .primary {
+  flex: 1;
+  min-width: 116px;
+  padding: 0 14px;
+}
+#selfHint {
+  color: #ffdc90;
+}
 .gem-row {
   display: flex;
-  gap: 8px;
+  align-items: center;
 }
 .wish-gem {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 40px;
   padding: 0;
-  border-radius: 50%;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.wish-gem::before {
+  content: '';
+  width: 18px;
+  aspect-ratio: 1;
   background: var(--c);
-  border: 2px solid rgba(255, 255, 255, 0.45);
-  box-shadow: 0 0 12px var(--c);
+  opacity: 0.78;
+  clip-path: polygon(
+    50% 0%,
+    64% 34%,
+    100% 37%,
+    73% 62%,
+    80% 100%,
+    50% 80%,
+    20% 100%,
+    27% 62%,
+    0% 37%,
+    36% 34%
+  );
+}
+.wish-gem.active::before {
+  opacity: 1;
+  width: 23px;
 }
 .wish-gem.active {
-  transform: scale(1.22);
-  border-color: #ffffff;
-  box-shadow: 0 0 18px var(--c);
+  background: #fff2;
+  box-shadow: inset 0 0 0 1px var(--c);
+  height: 34px;
+}
+@media (max-width: 440px) {
+  .wish-controls {
+    justify-content: center;
+    gap: 8px;
+  }
+  .wish-modal .primary {
+    flex-basis: 100%;
+  }
+  .wish-gem {
+    width: 40px;
+  }
 }
 .wish-done {
   background: rgba(255, 214, 122, 0.14);
@@ -544,14 +606,21 @@ button.wide {
   color: #ffe39e;
   font-size: 14px;
 }
-.wish-gallery-head {
-  margin-top: 18px;
-  margin-bottom: 10px;
-  font-size: 12px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #a9c4dc;
-  text-align: left;
+#wishGallery {
+  margin-top: 20px;
+  color: #cfdfed;
+  font-size: 14px;
+}
+#wishGallery summary {
+  cursor: pointer;
+}
+#wishGallery[open] summary {
+  margin-bottom: 12px;
+}
+.wish-card strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--star);
 }
 .wish-list {
   display: grid;
@@ -561,12 +630,6 @@ button.wide {
   overflow-y: auto;
   text-align: left;
   padding-right: 4px;
-}
-.wish-empty {
-  grid-column: 1 / -1;
-  text-align: center;
-  color: #9cb7d0;
-  padding: 18px 8px;
 }
 .wish-card {
   background: rgba(255, 248, 228, 0.08);
@@ -924,7 +987,7 @@ button.wide {
   font-size: 14px;
 }
 
-/* Inline Single-Click Character Action Bar (matches .interact-pill) */
+/* A single row of actions within reach of either thumb. */
 .npc-actions {
   position: absolute;
   bottom: var(--foot);
@@ -932,43 +995,82 @@ button.wide {
   translate: -50% 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  pointer-events: none;
-  max-width: calc(100vw - 24px);
+  gap: 7px;
+  border: 1px solid #ecf6ff52;
+  border-radius: 36px;
+  padding: 6px;
+  background: linear-gradient(150deg, #1d3651ef, #102139e6);
+  box-shadow: 0 6px 19px #09182a40;
 }
 .npc-name-tag {
-  font:
-    750 13.5px Nunito,
-    sans-serif;
-  color: #fff6dc;
-  text-shadow: 0 2px 8px rgba(8, 16, 32, 0.78);
-  padding: 0 4px 0 2px;
+  padding: 0 8px 0 12px;
+  font-weight: 800;
+  color: var(--cream);
   white-space: nowrap;
 }
 .npc-btn {
-  position: static;
-  translate: none;
-  left: auto;
-  bottom: auto;
-  padding: 0 15px 0 9px;
-  gap: 8px;
+  background: #edf5ff10;
+  color: #fff4de;
+  height: 46px;
+  min-width: 52px;
+  padding: 0 12px;
+  border: 1px solid #eff6ff26;
+  box-shadow: none;
 }
-.npc-special {
-  border-color: rgba(255, 220, 146, 0.56);
+.npc-btn svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2;
+}
+.npc-btn kbd {
+  font:
+    850 12px Nunito,
+    sans-serif;
+  color: #d0e2f6;
+}
+#npcHugBtn svg {
+  color: #ffa7b8;
+}
+#npcSpecialBtn svg {
+  color: #ffda83;
+}
+.npc-btn.active,
+.npc-btn:enabled:hover {
+  background: #fff2;
+  border-color: #ffe4a79c;
+}
+.npc-btn:disabled:not(.active) {
+  opacity: 0.53;
+  cursor: default;
+}
+@media (pointer: coarse), (max-width: 420px) {
+  .npc-btn {
+    width: 48px;
+    min-width: 0;
+    height: 48px;
+    padding: 0;
+  }
+  .npc-btn kbd {
+    display: none;
+  }
+  .npc-actions {
+    gap: 4px;
+  }
 }
 @media (pointer: coarse) {
   .npc-actions {
     bottom: calc(var(--foot) + 128px);
-    gap: 6px;
   }
-  .npc-btn {
-    padding: 0 13px;
+}
+@media (pointer: coarse) and (max-height: 520px) and (min-width: 560px) {
+  .npc-actions {
+    bottom: var(--foot);
   }
 }
 
 /* Quest Journal Modal (matches #wishModal / #menu) */
 .quest-modal {
-  width: min(94vw, 620px);
+  width: min(92vw, 472px);
   max-height: 86dvh;
   overflow-y: auto;
 }
@@ -1020,6 +1122,11 @@ button.wide {
   color: #fff6dc;
   font-size: 14px;
 }
+.quest-item-pill svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
 .quest-item-pill {
   font-size: 11px;
   font-weight: 800;
@@ -1054,5 +1161,28 @@ button.wide {
   .quest-tracker {
     top: calc(max(env(safe-area-inset-top), var(--edge)) + 48px);
     font-size: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .top-left {
+    gap: 4px;
+  }
+  .quest-chip {
+    padding: 0 9px;
+    gap: 0;
+  }
+  .quest-chip .star-glyph,
+  .quest-chip .quest-noun {
+    display: none;
+  }
+  .status-cluster {
+    padding: 0 8px;
+  }
+}
+@media (max-width: 375px) {
+  .status-cluster .divider,
+  #onlineText {
+    display: none;
   }
 }

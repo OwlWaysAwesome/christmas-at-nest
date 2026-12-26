@@ -76,7 +76,8 @@ for (const id of [
   parent.setName(id);
   actor.setName('Body');
   const buf = root.listBuffers()[0];
-  const access = (type, values) => doc.createAccessor().setBuffer(buf).setType(type).setArray(values);
+  const access = (type, values) =>
+    doc.createAccessor().setBuffer(buf).setType(type).setArray(values);
   const skin = doc.createSkin(id + ' Rig'),
     bones = {},
     ibm = [];
@@ -187,10 +188,22 @@ for (const id of [
       give('Chest', smooth(-0.22, -0.108, y));
     } else {
       if (fairy)
-        give('Wing' + s, smooth(-0.009, -0.045, z) * smooth(0.008, 0.05, a) * smooth(0.01, 0.055, y));
+        give(
+          'Wing' + s,
+          smooth(-0.009, -0.045, z) * smooth(0.008, 0.05, a) * smooth(0.01, 0.055, y),
+        );
       if (girl)
-        give('Braid' + s, smooth(0.06, 0.126, a) * smooth(-0.025, -0.079, z) * smooth(0.243, 0.175, y));
-      give('Head', smooth(old ? 0.204 : fairy ? 0.181 : 0.116, old ? 0.252 : fairy ? 0.225 : 0.168, y));
+        give(
+          'Braid' + s,
+          smooth(0.06, 0.126, a) *
+            smooth(-0.025, -0.079, z) *
+            smooth(0.243, 0.175, y) *
+            smooth(-0.01, 0.06, y),
+        );
+      give(
+        'Head',
+        smooth(old ? 0.204 : fairy ? 0.181 : 0.116, old ? 0.252 : fairy ? 0.225 : 0.168, y),
+      );
       const u = old ? 0.147 : fairy ? 0.065 : 0.091;
       // Piecewise midpoint separator tracing the measured air gap between torso/hips and arm/hand
       // so 0% of overalls/shorts hip vertices get arm weight and 100% of fingers stay on HandL/R.
@@ -240,16 +253,19 @@ for (const id of [
       const band = y < (old ? 0.02 : fairy ? 0.04 : -0.02) ? 0.008 : 0.014;
       const arm =
         smooth(edge - band, edge + band, a) *
+        (old ? smooth(-0.113, -0.071, z) : 1) *
         smooth(shoulder + 0.09, shoulder, y) *
         smooth(old ? -0.27 : fairy ? -0.18 : -0.28, old ? -0.22 : fairy ? -0.14 : -0.24, y);
       const reach = (a - u) * 0.72 + (shoulder - y) * 0.69;
       give(
         'Hand' + s,
-        arm * smooth(old ? 0.245 : fairy ? 0.206 : 0.207, old ? 0.303 : fairy ? 0.249 : 0.246, reach),
+        arm *
+          smooth(old ? 0.245 : fairy ? 0.206 : 0.207, old ? 0.303 : fairy ? 0.249 : 0.246, reach),
       );
       give(
         'Elbow' + s,
-        arm * smooth(old ? 0.118 : fairy ? 0.104 : 0.095, old ? 0.19 : fairy ? 0.162 : 0.163, reach),
+        arm *
+          smooth(old ? 0.118 : fairy ? 0.104 : 0.095, old ? 0.19 : fairy ? 0.162 : 0.163, reach),
       );
       give('Arm' + s, arm);
       const leg = smooth(pelvis + 0.04, pelvis - (fairy ? 0.085 : 0.062), y);
@@ -396,7 +412,9 @@ for (const id of [
               const swing = walk
                 ? p * beat * 0.52
                 : jump
-                  ? (isFront ? -0.72 * spring + 0.35 * crouch : 0.68 * spring - 0.4 * crouch)
+                  ? isFront
+                    ? -0.72 * spring + 0.35 * crouch
+                    : 0.68 * spring - 0.4 * crouch
                   : cheer && isFront
                     ? -0.45 * abs(sin(q * 2 + i))
                     : 0;
@@ -443,7 +461,7 @@ for (const id of [
           run
             ? 0.11 + 0.02 * cos(2 * q)
             : skate
-              ? 0.16
+              ? 0.085
               : sit
                 ? -0.08
                 : warm
@@ -454,13 +472,7 @@ for (const id of [
                       ? 0.07 * wishHeart - 0.05 * wishLift
                       : 0,
           stride ? -0.11 * beat : skate ? 0.18 * sin(q) : 0.025 * slow,
-          stride
-            ? 0.052 * cos(q)
-            : skate
-              ? -0.15 * sin(q)
-              : cheer
-                ? 0.06 * sin(q)
-                : 0.014 * slow,
+          stride ? 0.052 * cos(q) : skate ? -0.15 * sin(q) : cheer ? 0.06 * sin(q) : 0.014 * slow,
         );
         rot(
           'Chest',
@@ -477,20 +489,8 @@ for (const id of [
                     : skate
                       ? 0.12
                       : 0.022 * breathe,
-          stride
-            ? 0.22 * beat
-            : skate
-              ? -0.14 * sin(q)
-              : warm
-                ? 0.04 * sin(q)
-                : -0.042 * beat,
-          stride
-            ? -0.065 * cos(q)
-            : skate
-              ? -0.11 * sin(q)
-              : cheer
-                ? -0.08 * sin(q)
-                : 0.02 * beat,
+          stride ? 0.22 * beat : skate ? -0.14 * sin(q) : warm ? 0.04 * sin(q) : -0.042 * beat,
+          stride ? -0.065 * cos(q) : skate ? -0.11 * sin(q) : cheer ? -0.08 * sin(q) : 0.02 * beat,
         );
         rot(
           'Head',
@@ -522,7 +522,13 @@ for (const id of [
             swing = max(0, cos(p));
 
           if (hover) {
-            const wingFreq = bird ? (name === 'Fly' || cheer ? 4 : 3) : name === 'Fly' || cheer ? 5 : 4;
+            const wingFreq = bird
+              ? name === 'Fly' || cheer
+                ? 4
+                : 3
+              : name === 'Fly' || cheer
+                ? 5
+                : 4;
             const flap = sin(q * wingFreq);
             const wingLift = wish ? wishLift * 0.45 : cheer ? 0.28 : 0;
             rot(
@@ -553,7 +559,12 @@ for (const id of [
             const ay = i * (-0.36 * wishHeart + 0.16 * wishLift);
             const az = i * (-relax * (1 - wishLift) + 0.15 * wishHeart + 0.52 * wishLift);
             rot('Arm' + s, ax, ay, az);
-            rot('Elbow' + s, -1.15 * wishHeart - 0.22 * wishLift - 0.15 * (1 - wishHeart - wishLift), 0, i * 0.15 * wishHeart);
+            rot(
+              'Elbow' + s,
+              -1.15 * wishHeart - 0.22 * wishLift - 0.15 * (1 - wishHeart - wishLift),
+              0,
+              i * 0.15 * wishHeart,
+            );
             rot('Hand' + s, 0.18 * wishLift, 0, i * 0.12 * wishLift);
           } else if (cheer) {
             const cheerWave = sin(q * 2 + i * 0.4);
@@ -570,7 +581,7 @@ for (const id of [
             rot('Hand' + s, 0.08, 0, 0);
           } else {
             // Natural walking/running/waving/jumping arm motion with delayed elbow & wrist follow-through
-            const armSwing = stride ? sin(p) * (run ? 0.8 : 0.52) : 0;
+            const armSwing = stride ? sin(p) * (run ? 0.66 : 0.43) - (run ? 0.18 : 0) : 0;
             const elbowLag = stride ? -0.18 - (run ? 0.72 : 0.24) * max(0, sin(p - 0.55)) : -0.15;
             rot(
               'Arm' + s,
@@ -578,7 +589,11 @@ for (const id of [
                 ? armSwing
                 : -0.06 + 0.045 * breathe - 0.56 * greet + 0.22 * jumpCrouch - 0.35 * jumpAir,
               0,
-              i * (-relax + 0.038 * beat + greet * 1.82 + (jump ? 1.05 * jumpAir - 0.18 * jumpCrouch : 0)),
+              i *
+                (-relax +
+                  0.038 * beat +
+                  greet * 1.82 +
+                  (jump ? 1.05 * jumpAir - 0.18 * jumpCrouch : 0)),
             );
             rot(
               'Elbow' + s,
@@ -597,11 +612,7 @@ for (const id of [
           if (girl) {
             rot(
               'Braid' + s,
-              stride
-                ? 0.26 * sin(p - 0.52)
-                : cheer
-                  ? 0.22 * sin(q * 2)
-                  : 0.1 * breathe,
+              stride ? 0.26 * sin(p - 0.52) : cheer ? 0.22 * sin(q * 2) : 0.1 * breathe,
               0,
               i * (0.08 * breathe + (skate ? 0.14 * sin(q) : 0)),
             );
@@ -613,7 +624,7 @@ for (const id of [
             const f = (p / tau) % 1;
             const advance = span * (f < 0.25 ? sin(p) : f < 0.75 ? 2 - 4 * f : sin(p));
             const L = 0.445 + pelvis;
-            const height = L + lift - (run ? 0.09 : 0.046) * swing;
+            const height = L + lift - (run ? 0.082 : 0.046) * swing;
             const flex = 2 * Math.acos(min(1, Math.hypot(advance, height) / L));
             const thigh = -Math.atan2(advance, height) - flex / 2;
             rot('Thigh' + s, thigh, 0, -i * 0.042);
@@ -622,9 +633,9 @@ for (const id of [
           } else if (skate) {
             const push = max(0, sin(p));
             const glide = max(0, -sin(p));
-            rot('Thigh' + s, 0.42 * push - 0.26 * glide, 0, i * (0.28 * push - 0.05));
-            rot('Knee' + s, 0.38 * glide + 0.18 * push);
-            rot('Foot' + s, 0.12 * push);
+            rot('Thigh' + s, 0.27 * push - 0.36 * glide, 0, i * (0.28 * push - 0.05));
+            rot('Knee' + s, 0.5 * glide + 0.21 * push);
+            rot('Foot' + s, -0.19 * glide - 0.23 * push, i * 0.24 * push);
           } else if (sit) {
             const footSwing = 0.08 * sin(q + i * 1.1);
             rot('Thigh' + s, -1.24, i * 0.08, -i * 0.06);

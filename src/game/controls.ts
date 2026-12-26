@@ -152,6 +152,8 @@ export function controls(commands: Commands) {
         if (down(3)) commands.visit();
         if (down(4)) commands.warmOrCheer();
         if (down(5)) commands.lantern();
+        if (down(6)) commands.hug();
+        if (down(7)) commands.special();
         if (Math.hypot(pad.axes[0], pad.axes[1]) > 0.18) {
           direction.set(pad.axes[0], pad.axes[1]).clampLength(0, 1);
         }

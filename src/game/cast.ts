@@ -1,3 +1,4 @@
+import { Pose, envelope } from './pose';
 import { cottages, landmarks, lodgeFloor, postSites } from './layout';
 import * as T from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -131,6 +132,10 @@ export class Actor {
   readonly model: T.Object3D;
   readonly penumbra: T.Mesh;
   readonly isFlying: boolean;
+  readonly pose: Pose;
+  private gestureName = '';
+  private gestureTime = 0;
+  private warmWeight = 0;
   private active = '';
   private locoBlend = 0;
   private owlHandle: MiniatureOwlHandle | null = null;
@@ -185,6 +190,7 @@ export class Actor {
       this.root.add(sceneObj);
     }
 
+    this.pose = new Pose(this.root, this.model, scale);
     this.shade = contact(map, scale * 0.85, scale * (id === 'kitten' ? 1.24 : 0.64), 0.92);
     this.penumbra = contact(map, scale * 1.26, scale * 0.82, 0.52);
 
@@ -230,7 +236,14 @@ export class Actor {
     this.penumbra.visible = visible;
   }
 
-  play(name: string, speed = 1, fade = 0.24) {
+  play(name: string, speed = 1, fade = 0.24, seated = false) {
+    if (this.gestureName !== name) {
+      this.gestureName = name;
+      this.gestureTime = 0;
+    }
+    if (this.pose.arms && ['Wave', 'WarmHands', 'Wish', 'Cheer'].includes(name)) {
+      name = seated ? 'Sit' : 'Idle';
+    }
     if (this.owlHandle) {
       const owlMap: Record<string, OwlAnimationName> = {
         Idle: 'idle',
@@ -240,7 +253,8 @@ export class Actor {
         Jump: 'happyFlap',
         Wish: 'happyFlap',
         Cheer: 'happyFlap',
-        Wave: 'lookAround',
+        Wave: 'idle',
+        LookAround: 'lookAround',
         Sit: 'idle',
         WarmHands: 'lookAround',
         Hover: 'idle',
@@ -332,16 +346,17 @@ export class Actor {
       if (!runAct.isRunning()) runAct.reset().play();
       walkAct.setEffectiveWeight(wWalk);
       runAct.setEffectiveWeight(wRun);
+      this.gestureName = '';
       this.active = '__LOCO__';
     }
 
     // Calibrated natural strides (never frantic fast-shuffling!)
-    const walkStride = this.scale * (this.id === 'kitten' ? 0.56 : this.id === 'grandpa' ? 0.68 : 0.88);
+    const walkStride =
+      this.scale * (this.id === 'kitten' ? 0.56 : this.id === 'grandpa' ? 0.68 : 0.88);
     const runStride = this.scale * (this.id === 'kitten' ? 0.92 : 1.48);
     const blendedStride = T.MathUtils.lerp(walkStride, runStride, wRun);
     const walkDur = walkAct.getClip().duration;
     const runDur = runAct.getClip().duration;
-    const blendedDur = T.MathUtils.lerp(walkDur, runDur, wRun);
 
     // Master cycle frequency matched smoothly to physical ground speed & clamped to natural range
     const cycleRate = T.MathUtils.clamp(speed / Math.max(0.4, blendedStride), 0.55, 2.05);
@@ -356,8 +371,6 @@ export class Actor {
 
     walkAct.setEffectiveWeight(wWalk);
     runAct.setEffectiveWeight(wRun);
-    // Avoid unused warning while documenting blended duration
-    void blendedDur;
 
     // Gentle forward athletic lean proportional to runBlend
     const targetLean = wRun * 0.085;
@@ -368,6 +381,7 @@ export class Actor {
   }
 
   step(dt: number, x: number, z: number, yaw: number, lift = 0, snap = false, overrideY?: number) {
+    this.pose.clear();
     const p = this.root.position;
     p.x = x;
     p.z = z;
@@ -375,15 +389,25 @@ export class Actor {
     p.y = snap ? gY : gY + (p.y - gY) * Math.exp(-dt * 20);
 
     const floatLift = this.isFlying ? 0.58 + lift : lift;
-    this.model.position.y = this.baseOffsetY + floatLift;
+    const targetY = this.baseOffsetY + floatLift;
+    this.model.position.y =
+      this.isFlying && !snap
+        ? T.MathUtils.lerp(this.model.position.y, targetY, 1 - Math.exp(-dt * 8))
+        : targetY;
 
-    const dYaw = Math.atan2(Math.sin(yaw - this.root.rotation.y), Math.cos(yaw - this.root.rotation.y));
+    const dYaw = Math.atan2(
+      Math.sin(yaw - this.root.rotation.y),
+      Math.cos(yaw - this.root.rotation.y),
+    );
     this.root.rotation.y += dYaw * (snap ? 1 : 1 - Math.exp(-dt * 12));
 
     const turnRate =
       dt > 0.001 ? Math.atan2(Math.sin(yaw - this.prevYaw), Math.cos(yaw - this.prevYaw)) / dt : 0;
     this.prevYaw = yaw;
-    const targetBank = snap ? 0 : T.MathUtils.clamp(-turnRate * 0.04, -0.2, 0.2);
+    const targetBank =
+      snap || (this.active !== '__LOCO__' && !['Walk', 'Run', 'Skate', 'Fly'].includes(this.active))
+        ? 0
+        : T.MathUtils.clamp(-turnRate * 0.04, -0.2, 0.2);
     this.bank += (targetBank - this.bank) * Math.min(1, dt * 8);
     this.model.rotation.z = this.bank;
     if (this.active !== '__LOCO__') {
@@ -403,12 +427,52 @@ export class Actor {
 
     if (this.owlHandle) {
       this.owlHandle.update(dt, performance.now() * 0.001);
+      if (this.gestureName === 'Wave') {
+        const t = (this.gestureTime += dt);
+        const w = envelope(t, 0.33, 1.21, 1.57);
+        this.pose.tilt(
+          'owl_wing_R_upper',
+          -0.14 * w,
+          0.12 * w,
+          (0.67 + 0.22 * Math.sin(t * 11)) * w,
+        );
+        this.pose.tilt('owl_wing_R_tip', 0, 0, 0.33 * Math.sin(t * 11 - 0.48) * w);
+        this.pose.tilt('owl_head', 0, 0, -0.14 * w);
+      }
     } else {
       this.mixer?.update(dt);
+      this.gestureTime += dt;
+      if (this.active === 'Sit' && this.pose.arms) {
+        // The seat anchor is the bench surface, not the avatar's standing floor.
+        const hips = this.pose.bones.Hips;
+        this.model.position.y = 0.103 - hips.position.y * this.scale;
+      }
+      if (this.id === 'phoenix_chick' && this.gestureName === 'Wave') {
+        const t = this.gestureTime,
+          w = envelope(t, 0.29, 1.14, 1.53);
+        this.pose.tilt('WingL', -0.27 * w, 0, 0.48 * w);
+        this.pose.tilt('TipL', 0, 0, 0.43 * w * Math.sin(t * 12));
+        this.pose.tilt('Head', 0.13 * w, 0, -0.14 * w);
+      }
+      if (this.active === 'Idle' || this.active === 'Sit' || this.active === 'Hover') {
+        const warm = this.gestureName === 'WarmHands';
+        this.warmWeight = T.MathUtils.clamp(this.warmWeight + ((warm ? 1 : -1) * dt) / 0.31, 0, 1);
+        if (this.warmWeight > 0)
+          this.pose.gesture('WarmHands', this.gestureTime, this.active === 'Sit', this.warmWeight);
+        if (!warm) this.pose.gesture(this.gestureName, this.gestureTime, this.active === 'Sit');
+      } else this.warmWeight = 0;
     }
   }
 
-  move(dt: number, x: number, z: number, yaw: number, speed: number, running = false, skating = false) {
+  move(
+    dt: number,
+    x: number,
+    z: number,
+    yaw: number,
+    speed: number,
+    running = false,
+    skating = false,
+  ) {
     if (this.isFlying) {
       this.play(running || speed > 2.4 ? 'Fly' : 'Hover', 1 + Math.min(0.45, speed * 0.12));
       this.step(dt, x, z, yaw, 0.14 * Math.sin(performance.now() * 0.004));
@@ -544,16 +608,23 @@ export async function loadCast(
 
   // 1. Old Man — Bonfire Keeper & Cocoa Host (Woodpile -> Stoke Fire -> Cocoa Table -> Rest)
   const grandpaJobs: JobWaypoint[] = [
-    { x: bx + 3.6, z: bz - 2.1, faceX: bx + 4.8, faceZ: bz - 2.6, workClip: 'WarmHands', dwellSec: 4.5 }, // Gathering firewood
+    {
+      x: bx + 3.6,
+      z: bz - 2.1,
+      faceX: bx + 4.8,
+      faceZ: bz - 2.6,
+      workClip: 'WarmHands',
+      dwellSec: 4.5,
+    }, // Gathering firewood
     { x: bx + 1.8, z: bz - 1.1, faceX: bx, faceZ: bz, workClip: 'WarmHands', dwellSec: 6.0 }, // Stoking bonfire embers
-    { x: bx + 0.1, z: bz + 2.3, faceX: bx, faceZ: bz + 3.25, workClip: 'Wave', dwellSec: 4.0 }, // Checking hot cocoa mugs
+    { x: bx + 0.1, z: bz + 2.3, faceX: bx, faceZ: bz + 3.25, workClip: 'Idle', dwellSec: 4.0 }, // Checking hot cocoa mugs
   ];
 
   // 2. Village Friend (Boy/Girl NPC) — Gift Wrapper & Snowman Sculptor
   const helperJobs: JobWaypoint[] = [
     { x: -5.5, z: -8.7, faceX: -6.5, faceZ: -9.3, workClip: 'WarmHands', dwellSec: 5 },
     { x: -7.6, z: -8.3, faceX: -8.8, faceZ: -8.6, workClip: 'Cheer', dwellSec: 4.8 },
-    { x: 2.15, z: -7.7, faceX: 3.65, faceZ: -7.25, workClip: 'Wave', dwellSec: 3.5 },
+    { x: 2.15, z: -7.7, faceX: 3.65, faceZ: -7.25, workClip: 'Idle', dwellSec: 3.5 },
   ];
   const phoenixRoute = [0, 1, 2, 3, 4, 5, 6, 8, 7].map((i) => {
     const [x, z] = postSites[i];
@@ -584,7 +655,7 @@ export async function loadCast(
     const distToPlayer = Math.hypot(localPos.x - p.x, localPos.z - p.z);
     if (talking || emoteClip || distToPlayer < 2.8) {
       const faceYaw = Math.atan2(localPos.x - p.x, localPos.z - p.z);
-      actor.play(emoteClip ?? 'Wave');
+      actor.play(emoteClip ?? 'Idle');
       actor.step(dt, p.x, p.z, faceYaw);
       return;
     }
@@ -604,7 +675,7 @@ export async function loadCast(
       const faceYaw = nearPlayer
         ? Math.atan2(localPos.x - p.x, localPos.z - p.z)
         : Math.atan2(job.faceX - p.x, job.faceZ - p.z);
-      actor.play(nearPlayer ? 'Wave' : job.workClip);
+      actor.play(nearPlayer ? 'Idle' : job.workClip);
       actor.step(dt, p.x, p.z, faceYaw);
       if (state.dwell >= job.dwellSec) {
         state.dwell = 0;
@@ -645,7 +716,8 @@ export async function loadCast(
       if (v.time <= dt) emotes.delete(k);
       else v.time -= dt;
     }
-    const emoteOf = (name: string) => (celebrate ? 'Cheer' : (emotes.get(name)?.clip ?? null));
+    const emoteOf = (name: string) =>
+      talkingTo === name ? null : (emotes.get(name)?.clip ?? (celebrate ? 'Cheer' : null));
 
     // 1. Barry (Old Man) — Bonfire & Cocoa Keeper
     if (!controlledIds.has('grandpa')) {
@@ -683,7 +755,7 @@ export async function loadCast(
         d < 5.5 || talkingTo === 'Owl' || Boolean(emoteOf('Owl'))
           ? Math.atan2(localPos.x - ox, localPos.z - oz)
           : Math.atan2(wx - ox, wz - oz) + Math.sin(t * 0.65) * 0.55;
-      owl.play(emoteOf('Owl') ?? (talkingTo === 'Owl' || d < 3.2 ? 'Cheer' : 'Wave'));
+      owl.play(emoteOf('Owl') ?? (d < 3.2 ? 'Idle' : 'LookAround'));
       owl.step(dt, ox, oz, faceYaw, 0, dt === 0, oy);
     }
 
@@ -692,8 +764,9 @@ export async function loadCast(
       catFollowTimer = Math.max(0, catFollowTimer - dt);
       const at = cat.root.position;
       const catEmote = emoteOf('Debs');
-      if (talkingTo === 'Debs' || catEmote) {
-        cat.play(catEmote ?? 'WarmHands');
+      const curious = Math.hypot(localPos.x - at.x, localPos.z - at.z) < 2.91 && !catFollowTimer;
+      if (talkingTo === 'Debs' || catEmote || curious) {
+        cat.play(catEmote ?? 'Idle');
         cat.step(dt, at.x, at.z, Math.atan2(localPos.x - at.x, localPos.z - at.z));
       } else if (catFollowTimer > 0) {
         const dx = localPos.x - at.x;
@@ -737,7 +810,7 @@ export async function loadCast(
             );
           } else {
             cat.play('Idle');
-            cat.step(dt, at.x, at.z, at.y);
+            cat.step(dt, at.x, at.z, cat.root.rotation.y);
           }
         }
       }
@@ -755,14 +828,14 @@ export async function loadCast(
           p.x,
           p.z,
           Math.atan2(localPos.x - p.x, localPos.z - p.z),
-          1.35 + Math.sin(t * 2.4) * 0.14,
+          -0.09 + Math.sin(t * 2.4) * 0.024,
         );
       } else {
         const q = t * 0.45;
         const tierFrac = 0.5 + 0.42 * Math.sin(t * 0.22);
         const r = T.MathUtils.lerp(4.4, 1.8, tierFrac);
-        const x = wx + Math.sin(q) * r;
-        const z = wz + Math.cos(q) * r;
+        const x = T.MathUtils.damp(p.x, wx + Math.sin(q) * r, 5, dt);
+        const z = T.MathUtils.damp(p.z, wz + Math.cos(q) * r, 5, dt);
         const baseLift = 2.2 + tierFrac * 6.5 + Math.sin(t * 2.2) * 0.22;
         const dip = T.MathUtils.smoothstep(5.5 - distPlayer, 0, 3.5);
         const lift = T.MathUtils.lerp(baseLift, 1.55 + Math.sin(t * 2.4) * 0.14, dip);
@@ -791,7 +864,7 @@ export async function loadCast(
           p.x,
           p.z,
           Math.atan2(localPos.x - p.x, localPos.z - p.z),
-          1.35 + Math.sin(t * 2.4) * 0.14,
+          -0.09 + Math.sin(t * 2.4) * 0.024,
         );
       } else {
         const stops: [number, number, number][] = [
@@ -804,8 +877,18 @@ export async function loadCast(
         const i0 = Math.floor(cycle);
         const i1 = (i0 + 1) % stops.length;
         const u = T.MathUtils.smoothstep(cycle - i0, 0.28, 0.92);
-        const x = T.MathUtils.lerp(stops[i0][0], stops[i1][0], u) + Math.sin(t * 1.9) * 0.22;
-        const z = T.MathUtils.lerp(stops[i0][1], stops[i1][1], u) + Math.cos(t * 1.7) * 0.22;
+        const x = T.MathUtils.damp(
+          p.x,
+          T.MathUtils.lerp(stops[i0][0], stops[i1][0], u) + Math.sin(t * 1.9) * 0.22,
+          5,
+          dt,
+        );
+        const z = T.MathUtils.damp(
+          p.z,
+          T.MathUtils.lerp(stops[i0][1], stops[i1][1], u) + Math.cos(t * 1.7) * 0.22,
+          5,
+          dt,
+        );
         const baseLift = T.MathUtils.lerp(stops[i0][2], stops[i1][2], u) + Math.sin(t * 2.6) * 0.16;
         const dip = T.MathUtils.smoothstep(4.8 - distPlayer, 0, 2.6);
         const lift = T.MathUtils.lerp(baseLift, 1.35 + Math.sin(t * 2.4) * 0.12, dip);
@@ -833,13 +916,13 @@ export async function loadCast(
       const distPlayer = Math.hypot(localPos.x - p.x, localPos.z - p.z);
       const redEmote = emoteOf('Red');
       if (talkingTo === 'Red' || redEmote) {
-        bird.play(redEmote ?? 'Cheer', 1.1);
+        bird.play(redEmote ?? 'Hover', 1.1);
         bird.step(
           dt,
           p.x,
           p.z,
           Math.atan2(localPos.x - p.x, localPos.z - p.z),
-          1.35 + Math.sin(t * 3.5) * 0.14,
+          -0.06 + Math.sin(t * 3.5) * 0.024,
         );
       } else {
         const target = phoenixRoute[phoenixState.idx];
@@ -868,7 +951,10 @@ export async function loadCast(
         } else {
           phoenixState.dwell += dt;
           phoenixState.sparkTimer += dt;
-          const wantLift = Math.max(1.1, target.y - ground(p.x, p.z) + 0.35 + Math.sin(t * 4) * 0.14);
+          const wantLift = Math.max(
+            1.1,
+            target.y - ground(p.x, p.z) + 0.35 + Math.sin(t * 4) * 0.14,
+          );
           bird.play('Cheer', 1.1);
           bird.step(dt, p.x, p.z, Math.atan2(dx, dz), wantLift);
           if (phoenixState.sparkTimer > 0.65) {

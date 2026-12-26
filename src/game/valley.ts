@@ -11,6 +11,7 @@ import { createGreetingCard, type GreetingCardHandle } from './greetingCard';
 import { createParticleSystem, type ParticleSystemHandle } from '../stageblock/fx';
 
 export interface WishRecord {
+  recipient?: string; // Earlier, unaddressed stars stay readable.
   id: string;
   text: string;
   color: string;
@@ -61,7 +62,12 @@ function starShape(tips: number, outer: number, inner: number) {
   return s;
 }
 
-function wishOrnamentPosition(treeX: number, treeY: number, treeZ: number, slot: number): T.Vector3 {
+function wishOrnamentPosition(
+  treeX: number,
+  treeY: number,
+  treeZ: number,
+  slot: number,
+): T.Vector3 {
   const golden = 2.399963229728653;
   const idx = slot % 48;
   const frac = (idx + 0.5) / 48;
@@ -161,7 +167,11 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
 
   const m = palette(ctx);
   const { oak: woodMat, snow: snowMat, stone: stoneMat } = m;
-  const ironMat = new T.MeshStandardMaterial({ color: '#2b3240', metalness: 0.65, roughness: 0.38 });
+  const ironMat = new T.MeshStandardMaterial({
+    color: '#2b3240',
+    metalness: 0.65,
+    roughness: 0.38,
+  });
 
   // -------------------------------------------------------------------------
   // 1. 3D Folded Nano Banana Watercolor Holiday Card
@@ -521,8 +531,14 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
     for (const side of [-1, 1]) {
       mesh(logGroup, new T.CircleGeometry(0.227, 16), m.cedar, side * 0.956, 0.28, 0).rotation.y =
         (side * Math.PI) / 2;
-      mesh(logGroup, new T.TorusGeometry(0.158, 0.012, 4, 18), m.oak, side * 0.96, 0.28, 0).rotation.y =
-        (side * Math.PI) / 2;
+      mesh(
+        logGroup,
+        new T.TorusGeometry(0.158, 0.012, 4, 18),
+        m.oak,
+        side * 0.96,
+        0.28,
+        0,
+      ).rotation.y = (side * Math.PI) / 2;
     }
 
     const snowCap = new T.Mesh(benchSnowGeo, snowMat);
@@ -794,9 +810,13 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
   const bellClapper = new T.Mesh(new T.SphereGeometry(0.1, 10, 8), brassMat);
   bellClapper.position.y = -0.64;
   bellPivot.add(bellBody, bellClapper);
+  // A pull cord brings the clapper within reach of the shorter wanderers.
+  const pull = part(bellArch, 0, 1.74, 0);
+  mesh(pull, new T.CylinderGeometry(0.016, 0.016, 0.762, 8), m.honey, 0, -0.381, 0);
+  puff(pull, m.red, 0, -0.771, 0, 0.062, 0.09, 0.062);
   bellArch.add(bellPivot);
   overlookGroup.add(bellArch);
-  colliders.push([ox + 3.7, oz - 0.35, 0.9]);
+  for (const side of [-1, 1]) colliders.push([ox + 3.7 + side * 0.8, oz - 0.35, 0.35]);
 
   const bellWaveMat = new T.MeshBasicMaterial({
     color: new T.Color(2.2, 1.75, 0.8),
@@ -806,7 +826,10 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
     depthWrite: false,
     blending: T.AdditiveBlending,
   });
-  const bellWave = new T.Mesh(new T.RingGeometry(0.599, 0.62, 64).rotateX(-Math.PI / 2), bellWaveMat);
+  const bellWave = new T.Mesh(
+    new T.RingGeometry(0.599, 0.62, 64).rotateX(-Math.PI / 2),
+    bellWaveMat,
+  );
   bellWave.position.set(3.7, 1.65, -0.35);
   overlookGroup.add(bellWave);
 
@@ -828,8 +851,14 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
     basketGroup.add(l);
   }
   for (const y of [0.1, 0.32, 0.58])
-    mesh(basketGroup, new T.TorusGeometry(0.49 + y * 0.2, 0.026, 6, 20), m.cedar, 0, y, 0).rotation.x =
-      Math.PI / 2;
+    mesh(
+      basketGroup,
+      new T.TorusGeometry(0.49 + y * 0.2, 0.026, 6, 20),
+      m.cedar,
+      0,
+      y,
+      0,
+    ).rotation.x = Math.PI / 2;
   const basketLight = new T.PointLight('#ffac54', 5.8, 10, 1.5);
   basketLight.position.set(0, 1.25, 0);
   basketGroup.add(basketLight);
@@ -887,7 +916,12 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
 
   // Ambient distant sky lanterns floating peacefully across the open valley
   for (let i = 0; i < 6; i++) {
-    releaseLantern(-16 + i * 6.5, 10 + (i % 3) * 2.5, 14 + (i % 2) * 14, i % 2 ? '#ffb464' : '#ff9868');
+    releaseLantern(
+      -16 + i * 6.5,
+      10 + (i % 3) * 2.5,
+      14 + (i % 2) * 14,
+      i % 2 ? '#ffb464' : '#ff9868',
+    );
   }
 
   let crownBoost = 0;
@@ -956,6 +990,8 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
       } else {
         bellPivot.rotation.z = Math.sin(elapsed * 1.1) * 0.02;
       }
+      pull.position.x = 0.64 * Math.sin(bellPivot.rotation.z);
+      pull.rotation.z = -bellPivot.rotation.z * 0.63;
       if (bellWaveAge >= 0) {
         bellWaveAge += dt;
         const k = bellWaveAge / 1.8;
@@ -984,6 +1020,8 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
         if (l.age >= l.maxAge) {
           group.remove(l.group);
           l.mat.dispose();
+          for (const child of l.group.children)
+            if (child instanceof T.Sprite) child.material.dispose();
           lanterns.splice(i, 1);
         }
       }

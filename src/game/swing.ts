@@ -63,6 +63,9 @@ export async function makeSwing(ctx: WorldBuildContext, m: Palette, shadow: T.Te
     }
     for (const z of [-0.23, 0.18]) puff(seat, m.gold, 0.49 * s, -2.601, z, 0.052);
   }
+  // A low rail on the back gives both palms a solid contact on the return stroke.
+  for (const side of sides) box(seat, m.oak, side * 0.39, -2.577, -0.301, 0.065, 0.15, 0.065);
+  box(seat, m.honey, 0, -2.636, -0.301, 0.89, 0.084, 0.085, 0.035);
   bake(seat);
   rider.scale.multiplyScalar(size);
   at(pivot, rider, 0, centerY, centerZ);
@@ -82,23 +85,154 @@ export async function makeSwing(ctx: WorldBuildContext, m: Palette, shadow: T.Te
   });
   const name = at(pivot, makeNameplate('Dori'), 0, centerY + 1.2, 0.25);
   const shade = at(root, contact(shadow, 2.33, 1.4, 0.67), 0, 0.035, 0);
-  let energy = 0,
-    boost = 0;
+  const bone = (key: string) => rider.getObjectByName(key)!;
+  const neck = bone('Neck'),
+    spine = bone('Spine'),
+    hair = bone('Hair');
+  const limbs = ['L', 'R'].map((side) => ({
+    thigh: bone('Thigh' + side),
+    knee: bone('Knee' + side),
+    ankle: bone('Ankle' + side),
+    arm: bone('Shoulder' + side),
+    elbow: bone('Forearm' + side),
+  }));
+  // Her right hand stays on the rope. The left arm can reach around a
+  // visitor once the swing has settled, then return to the same grip.
+  const free = limbs[0];
+  const hand = bone('GripL');
+  const anchor = hand.position.clone();
+  const forearm = new T.Vector3()
+    .subVectors(anchor, spine.position)
+    .sub(free.arm.position)
+    .sub(free.elbow.position);
+  const upper = new T.Vector3(),
+    lower = new T.Vector3(),
+    wrist = new T.Vector3();
+  const rotate = new T.Quaternion();
+  let embrace = 0;
+  function returnHug(weight: number) {
+    hand.position.copy(anchor);
+    hand.quaternion.identity();
+    if (weight < 0.001) return;
+    // Pass outside the rope and cradle the back of the visitor's head.
+    hand.position.lerp(wrist.set(0.374, 0.027, 0.218).sub(hand.parent!.position), weight);
+    hand.position.x += 0.078 * Math.sin(Math.PI * weight);
+    hand.rotation.x = 1.68 * weight;
+    hand.getWorldPosition(wrist);
+    spine.worldToLocal(wrist).sub(free.arm.position);
+    const a = free.elbow.position.length(),
+      b = forearm.length();
+    const d = Math.min(a + b - 0.001, wrist.length());
+    const reach = (a * a - b * b + d * d) / (2 * d);
+    wrist.normalize();
+    upper.set(0.68, -1, -0.34);
+    upper
+      .addScaledVector(wrist, -upper.dot(wrist))
+      .setLength(Math.sqrt(Math.max(0, a * a - reach * reach)))
+      .addScaledVector(wrist, reach);
+    lower.copy(wrist).multiplyScalar(d).sub(upper);
+    rotate.setFromUnitVectors(wrist.copy(free.elbow.position).normalize(), upper.normalize());
+    free.arm.quaternion.slerp(rotate, weight);
+    rotate.setFromUnitVectors(wrist.copy(forearm).normalize(), lower.normalize());
+    free.elbow.quaternion.slerp(rotate.premultiply(free.arm.quaternion.clone().invert()), weight);
+  }
+  const viewer = new T.Vector3();
+  const seatPoint = new T.Vector3();
+  const origin = root.position;
+  let angle = 0,
+    velocity = 0,
+    kick = 0,
+    hello = 0,
+    cuddle = 0,
+    looks = 0;
+  const omega = Math.sqrt(9.81 / 2.53);
+  const amplitude = () => Math.hypot(angle, velocity / omega);
+  const maximum = (reduced: boolean) => (reduced ? 0.115 : 0.56);
   return {
-    push() {
-      energy = 1;
+    root,
+    get position() {
+      return pivot.localToWorld(seatPoint.set(0, -2.54, 0));
+    },
+    // Predict the rear turning point so the player waits clear of the moving seat.
+    rearZ() {
+      const a = amplitude();
+      return -2.636 * Math.sin(a) - 0.363 * Math.cos(a);
+    },
+    handle(side: number) {
+      return pivot.localToWorld(new T.Vector3(side * 0.185, -2.636, -0.363));
+    },
+    ready() {
+      return (
+        amplitude() < 0.015 ||
+        (angle > 0 && velocity <= 0 && -velocity < amplitude() * omega * 0.19)
+      );
+    },
+    push(reduced: boolean) {
+      // Add kinetic energy in the forward direction without teleporting the seat.
+      const peak = Math.min(maximum(reduced), amplitude() + (reduced ? 0.038 : 0.185));
+      velocity = -omega * Math.sqrt(Math.max(0, peak * peak - angle * angle));
+      kick = 1;
+    },
+    greet() {
+      hello = 1.85;
     },
     get status() {
-      return { angle: pivot.rotation.x, boost, visible: name.visible };
+      return { angle, amplitude: amplitude(), boost: amplitude() / 0.56, visible: name.visible };
     },
-    update(dt: number, t: number, p: T.Vector3, indoor: boolean, reduced: boolean) {
+    update(
+      dt: number,
+      t: number,
+      p: T.Vector3,
+      indoor: boolean,
+      reduced: boolean,
+      hugging: boolean,
+      squeeze = 0,
+    ) {
       root.visible = !indoor;
-      energy *= Math.exp(-0.19 * dt);
-      boost += (energy - boost) * (1 - Math.exp(-dt * 3));
-      const angle = reduced ? 0 : Math.sin(t * 1.94) * (0.221 + 0.248 * boost);
+      const cap = maximum(reduced);
+      // Integrate the damped oscillator analytically, even on slow frames.
+      const damping = hugging ? 4.8 : amplitude() > cap ? 2.5 : 0.042;
+      const decay = Math.exp(-damping * dt);
+      const c = Math.cos(dt * omega),
+        s = Math.sin(dt * omega);
+      const old = angle;
+      angle = decay * (angle * c + (velocity * s) / omega);
+      velocity = decay * (velocity * c - old * omega * s);
       pivot.rotation.x = angle;
-      shade.position.z = 0.13 - 2.52 * Math.sin(angle);
-      fadeName(name, p.distanceTo(root.position), ctx.camera);
+      shade.position.z = 0.06 - 2.52 * Math.sin(angle);
+      kick *= Math.exp(-dt * 1.7);
+      hello = Math.max(0, hello - dt);
+      const near = 1 - T.MathUtils.smoothstep(p.distanceTo(origin), 2.2, 5.6);
+      root.worldToLocal(viewer.copy(p));
+      const gaze = T.MathUtils.clamp(
+        Math.atan2(viewer.x + 0.1, Math.max(0.4, viewer.z)),
+        -0.68,
+        0.68,
+      );
+      looks += (gaze * near - looks) * (1 - Math.exp(-dt * 3));
+      cuddle += (Number(hugging) - cuddle) * (1 - Math.exp(-dt * 3.5));
+      const breath = reduced ? 0 : Math.sin(t * 2.55);
+      const nod = Math.sin(hello * Math.PI * 2.16) * Math.sin((hello * Math.PI) / 1.85);
+      const lean = breath * 0.021 + angle * 0.31 + kick * 0.07 + cuddle * 0.255;
+      spine.rotation.set(lean, 0.16 * cuddle, -0.095 * cuddle);
+      neck.rotation.set(
+        0.12 * near - 0.52 * lean + 0.13 * nod,
+        looks * 0.68 + 0.08 * breath,
+        0.055 * breath + 0.13 * cuddle,
+      );
+      hair.rotation.set(-0.55 * lean + 0.11 * velocity, -0.54 * neck.rotation.y, -0.065 * nod);
+      limbs.forEach(({ thigh, knee, ankle, arm, elbow }, i) => {
+        const dangling = reduced ? 0 : 0.086 * Math.sin(t * 2.15 + i * 1.8);
+        thigh.rotation.y = -0.54 * cuddle;
+        knee.rotation.x = dangling + angle * 0.58 - 0.21 * kick + 0.1 * cuddle;
+        ankle.rotation.x = -0.42 * dangling - 0.11 * velocity + 0.1 * kick;
+        arm.rotation.x = -lean * 0.74;
+        elbow.rotation.x = -0.45 * lean;
+      });
+      embrace += (squeeze - embrace) * (1 - Math.exp(-dt * 14));
+      returnHug(embrace);
+      fadeName(name, p.distanceTo(origin), ctx.camera);
     },
   };
 }
+export type Swing = Awaited<ReturnType<typeof makeSwing>>;

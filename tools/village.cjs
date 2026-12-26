@@ -40,6 +40,12 @@ const mobile = process.argv.includes('--phone');
       await key('Tab');
       await page.locator('.pin[data-waypoint=' + zone + ']').click();
     };
+    // Keep one build throughout the long walkthrough, even when Vite discovers a new test module.
+    const devHost = new URL(url).host;
+    await page.routeWebSocket(
+      (ws) => ws.host === devHost,
+      () => {},
+    );
     await page.goto(url + '?server=http://127.0.0.1:3016');
     assert.equal(await page.locator('html').getAttribute('data-village'), 'friends');
     await page.waitForSelector('#hud:visible', { timeout: 18000 });
@@ -47,6 +53,32 @@ const mobile = process.argv.includes('--phone');
     assert.equal(await page.isVisible('#stick'), mobile);
     assert.equal(await page.isVisible('#jump'), mobile);
     await snap('lodge', 1250);
+    if (process.argv.includes('--contacts')) {
+      const rows = await page.evaluate(async () =>
+        (await import('/tools/contacts.mjs')).checkContacts(),
+      );
+      for (const row of rows) {
+        console.log(row);
+        assert(
+          row.peaks.length === 4 &&
+            row.peaks.every((a, i) => a > (row.peaks[i - 1] ?? 0) && a <= 0.56),
+        );
+        assert(
+          row.pushGap < 0.01 &&
+            row.fiveGap < 0.02 &&
+            row.petGap < 0.03 &&
+            row.faceSeparation > 0.32 &&
+            Math.abs(row.hugDepth) < 0.055 &&
+            row.hugGap < 0.063 &&
+            row.returnGap < 0.063 &&
+            row.furGap < 0.03,
+        );
+      }
+      if (!play && !mobile) {
+        assert.deepEqual(errors, []);
+        return;
+      }
+    }
     if (process.argv.includes('--friends')) {
       await meetFriends(page, snap, go, key, wait);
       await go('cottage');
@@ -100,6 +132,7 @@ async function runChecks(page, snap, go, key, wait) {
   };
   const count = Number(await page.textContent('#wishCount'));
   await key('f');
+  await page.selectOption('#wishRecipient', 'Dori');
   await page.fill('#wishInput', 'May every window glow a little brighter this winter.');
   await page.click('#wishSubmit');
   await page.waitForFunction(() => window.__nest.ceremony);
@@ -109,6 +142,7 @@ async function runChecks(page, snap, go, key, wait) {
   await page.waitForFunction(() => !window.__nest.ceremony);
   await page.click('#wishBtn');
   await page.waitForSelector('#wishDoneNote:visible');
+  assert.equal(await page.locator('#wishList strong').first().textContent(), 'For Dori');
   await key('Escape');
   await go('cottage');
   await wait(600);
@@ -235,7 +269,8 @@ async function traverse(page, snap, go, key, wait) {
   await steer(2.65, 33.7);
   assert.equal(await page.textContent('#interactLabel'), 'Ring Holiday Bell');
   await key('f');
-  await snap('bell', 390);
+  await page.waitForFunction(() => !window.__nest.taskMotion);
+  await snap('bell', 120);
   await steer(0.84, 34.45);
   assert.equal(await page.textContent('#interactLabel'), 'Release Sky Lantern');
   await key('f');
@@ -257,29 +292,33 @@ async function outings(page, snap, go, key, wait) {
   await steer(-4.9, -6.25);
   await steer(-6.4, -7.93);
   await key('f');
+  await page.waitForFunction(() => window.__nest.activity.delivery);
   assert((await state()).activity.delivery);
   await snap('gifts');
   await steer(-8.42, -7);
   await steer(-9.8, -6.95);
   for (let i = 1; i <= 3; i++) {
     await key('f');
-    await wait(410);
+    await page.waitForFunction(() => !window.__nest.taskMotion);
     assert.equal((await state()).activity.step, i);
     if (i !== 2) await snap('build' + i, 100);
   }
   await steer(-13, -6.75);
   await steer(-16.71, -6.58);
   await key('f');
+  await page.waitForFunction(() => window.__nest.activity.delivered === 1);
   assert.equal((await state()).activity.delivered, 1);
   await snap('bakery');
   await steer(-19, -1);
   await steer(-23.6, 1.1);
   await key('f');
+  await page.waitForFunction(() => window.__nest.activity.delivered === 2);
   assert.equal((await state()).activity.delivered, 2);
   await snap('lanternmaker');
   await steer(-26, 7.2);
   await steer(-29.51, 10.66);
   await key('f');
+  await page.waitForFunction(() => window.__nest.activity.delivered === 3);
   assert.equal((await state()).activity.delivered, 3);
   await snap('storyteller');
   await go('lake');
@@ -355,7 +394,8 @@ async function meetFriends(page, snap, go, key, wait) {
     'Meet',
   ]);
   await page.waitForFunction(
-    () => window.__nest.santa.active && window.__nest.santa.elapsed >= 4.1,
+    () =>
+      window.__nest.santa.active && window.__nest.santa.elapsed >= window.__nest.santa.duration / 2,
     null,
     { timeout: 15000 },
   );
@@ -365,9 +405,12 @@ async function meetFriends(page, snap, go, key, wait) {
   await steer(5.9, -2.64);
   await snap('swing', 560);
   assert((await state()).friends.swing.visible);
-  await key('f');
-  await wait(550);
-  assert((await state()).friends.swing.boost > 0.4);
+  assert.equal(await page.getAttribute('#npcSpecialBtn', 'aria-label'), 'Push swing');
+  await key('h');
+  await page.waitForFunction(() => window.__nest.friends.swing.amplitude > 0.15);
+  await key('h');
+  await page.waitForFunction(() => window.__nest.friends.swing.amplitude > 0.3);
+  await page.waitForFunction(() => !window.__nest.interaction);
   await key('i');
   await wait(1500);
   await steer(6.58, -13.85);
@@ -380,7 +423,8 @@ async function meetFriends(page, snap, go, key, wait) {
   const u = await steer(-1.06, -19.59);
   assert(u.upstairs && u.height > 3.66);
   await key('f');
-  await snap('train', 1190);
+  await page.waitForFunction(() => !window.__nest.taskMotion);
+  await snap('train', 300);
   assert((await state()).workshop.trainTime > 21);
   const phase = (await state()).workshop.phase;
   await steer(0.3, -17.07);
@@ -388,11 +432,12 @@ async function meetFriends(page, snap, go, key, wait) {
   await steer(2.3, -16.22);
   for (let i = 1; i <= 3; i++) {
     await key('f');
-    await wait(380);
+    await page.waitForFunction(() => !window.__nest.taskMotion);
     assert.equal((await state()).workshop.wrapped, i);
   }
   await snap('wrapping', 280);
   await key('f');
+  await page.waitForFunction(() => !window.__nest.taskMotion);
   assert.equal((await state()).workshop.wrapped, 0);
   await steer(4.58, -17.72);
   await steer(4.9, -21.48);
@@ -448,5 +493,7 @@ async function meetFriends(page, snap, go, key, wait) {
   await steer(25.5, 28.71);
   await snap('barry', 410);
   assert((await state()).nearby.includes('Barry'));
-  console.log('Friends, higher sleigh, Dori, workshop, return stairs, ice fishing and far bank passed.');
+  console.log(
+    'Friends, higher sleigh, Dori, workshop, return stairs, ice fishing and far bank passed.',
+  );
 }

@@ -29,6 +29,8 @@ export interface PlayerNetState {
   vx: number;
   vz: number;
   action: string;
+  pose?: number[];
+  lift?: number;
   seat: number;
   inside: boolean;
 }
@@ -52,7 +54,7 @@ export interface NestSession {
 export interface WorldNetEvent {
   id: string;
   characterId: CharacterId;
-  kind: 'lantern' | 'cheer' | 'bell' | 'pet' | 'cocoa' | 'wave';
+  kind: 'lantern' | 'cheer' | 'bell' | 'pet' | 'cocoa' | 'wave' | 'push';
   x: number;
   y: number;
   z: number;
@@ -89,7 +91,7 @@ function loadOrCreateVisitor(): NestSession {
     const raw = localStorage.getItem(VISITOR_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<NestSession>;
-      if (parsed.uid && parsed.deviceToken && parsed.characterId) {
+      if (parsed.uid && (parsed.deviceToken || parsed.offline) && parsed.characterId) {
         return parsed as NestSession;
       }
     }
@@ -100,7 +102,8 @@ function loadOrCreateVisitor(): NestSession {
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
   const uid = `nest_${randHex}`;
-  const characterId: CharacterId = parseInt(randHex[0], 16) % 2 === 0 ? 'girl_pigtails' : 'boy_striped';
+  const characterId: CharacterId =
+    parseInt(randHex[0], 16) % 2 === 0 ? 'girl_pigtails' : 'boy_striped';
   const fresh: NestSession = {
     uid,
     deviceToken: '',
@@ -148,7 +151,12 @@ export function createNestNetwork(cb: NetCallbacks) {
   let disposed = false;
 
   // Zero-friction silent auto-join! Drops friends straight into the open world with zero login wall.
-  async function autoJoin(initialPos: { x: number; y: number; z: number; yaw: number }): Promise<NestSession> {
+  async function autoJoin(initialPos: {
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+  }): Promise<NestSession> {
     if (serverUrl) {
       try {
         const res = await fetch(`${serverUrl}/api/auth/claim`, {
@@ -235,7 +243,11 @@ export function createNestNetwork(cb: NetCallbacks) {
         cb.onStatus(true, onlineCount);
         cb.onPlayerLeave(String(msg.id), Number(msg.bonfireCount || 0));
       } else if (type === 'player:state') {
-        cb.onPlayerState(String(msg.id), msg.state as PlayerNetState, Number(msg.bonfireCount || 0));
+        cb.onPlayerState(
+          String(msg.id),
+          msg.state as PlayerNetState,
+          Number(msg.bonfireCount || 0),
+        );
       } else if (type === 'wish:ceremony') {
         cb.onWishCeremony(
           msg.wish as WishRecord,
@@ -257,12 +269,12 @@ export function createNestNetwork(cb: NetCallbacks) {
     };
   }
 
-  function sendState(state: PlayerNetState, force = false) {
+  function sendState(state: PlayerNetState, snapshot?: () => number[] | undefined) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     const now = performance.now();
-    if (!force && now - lastSentAt < 50) return;
+    if (now - lastSentAt < 50) return;
     lastSentAt = now;
-    ws.send(JSON.stringify({ type: 'state', ...state }));
+    ws.send(JSON.stringify({ type: 'state', ...state, pose: snapshot?.() }));
   }
 
   function sendEvent(
@@ -288,12 +300,15 @@ export function createNestNetwork(cb: NetCallbacks) {
   }
 
   async function submitWish(
+    recipient: string,
     text: string,
     color: string,
-    origin: { x: number; y: number; z: number },
   ): Promise<{ ok: true; wish: WishRecord } | { ok: false; message: string }> {
     if (session.hasWished) {
-      return { ok: false, message: 'You have already hung your star on the Wishing Tree this year.' };
+      return {
+        ok: false,
+        message: 'You have already hung your star on the Wishing Tree this year.',
+      };
     }
 
     if (serverUrl && !session.offline) {
@@ -304,6 +319,7 @@ export function createNestNetwork(cb: NetCallbacks) {
           body: JSON.stringify({
             uid: session.uid,
             deviceToken: session.deviceToken,
+            recipient,
             text,
             color,
           }),
@@ -323,6 +339,7 @@ export function createNestNetwork(cb: NetCallbacks) {
     const wishes = loadLocalWishes();
     const wish: WishRecord = {
       id: `local-${Date.now()}`,
+      recipient,
       text: text.trim().slice(0, 220),
       color,
       slot: wishes.length,
@@ -332,7 +349,6 @@ export function createNestNetwork(cb: NetCallbacks) {
     saveLocalWishes(wishes);
     session.hasWished = true;
     saveVisitor(session);
-    cb.onWishCeremony(wish, origin);
     return { ok: true, wish };
   }
 
