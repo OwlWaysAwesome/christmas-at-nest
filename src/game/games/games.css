@@ -416,3 +416,113 @@
     width: 100%;
   }
 }
+
+/* Northstar match cards use the same brass rim and ink as the lane board. */
+#venueHud #vTogether {
+  position: absolute;
+  top: calc(var(--top) + 54px);
+  left: var(--edge);
+  color: #173b44;
+  background: linear-gradient(#ffedbb, #ffd07a);
+  border-color: #fff3d2;
+  font-weight: 850;
+}
+#venueHud #vTogether:disabled, #venueHud #vStartMatch:disabled { opacity: .6; cursor: default; }
+#vTable {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  background: #07182e85;
+  backdrop-filter: blur(5px);
+  padding: 14px;
+}
+#vTable article {
+  width: min(400px, 100%);
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  touch-action: pan-y;
+  background: linear-gradient(155deg, #204359, #0e223b 78%);
+  box-shadow: 0 20px 64px #071a3573, inset 0 0 0 5px #1c364a, inset 0 0 0 6px #ffd78354;
+  border: 1px solid #f2cf89;
+  border-radius: 24px;
+  padding: 26px 22px 22px;
+  text-align: center;
+}
+.vEmblem {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  color: #ffd88e;
+}
+#vTable h2 { font-size: 30px; overflow-wrap: anywhere; }
+#vTable p { font-size: 14px; color: #cae1f3; }
+#vRoster { margin: 16px 0; }
+.vRows > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  border-top: 1px solid #d1eaff20;
+  font-variant-numeric: tabular-nums;
+}
+.vRows i { width: 9px; height: 9px; border-radius: 50%; background: var(--ribbon); flex-shrink: 0; }
+.vRows span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vRows b { margin-left: auto; color: var(--ribbon); white-space: nowrap; }
+#vStandings {
+  position: absolute;
+  top: calc(var(--top) + 54px);
+  left: var(--edge);
+  background: var(--glass);
+  border-radius: 16px;
+  border: 1px solid #fff4cb40;
+  box-shadow: 0 4px 12px #0b1e3726;
+  min-width: 158px;
+  max-width: min(240px, 38vw);
+  pointer-events: none;
+  padding: 8px 10px 4px;
+}
+#vTurn { display:block; color:#ffe399; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:0 3px 6px; }
+#vLiveRows > div { font-size: 13px; padding: 5px 3px; }
+#vLiveRows .up { background: #ffdb7921; }
+#vCount {
+  position:absolute;
+  top:42%;
+  left:50%;
+  translate:-50% -50%;
+  font:600 88px Fredoka,sans-serif;
+  color:#ffe5a0;
+  text-shadow:0 5px #734022,0 8px 24px #081c37;
+  pointer-events:none;
+}
+#venueHud.matched #vPlace, #venueHud.matched #vPrompt { display: none; }
+#venueHud.matched #vTouchStick { bottom: calc(var(--bottom) + 88px); }
+@media(max-width:860px) {
+  #venueHud.matched #vScorePill { position:fixed; top:var(--top); max-width:calc(100vw - 124px); padding:0 10px; gap:6px; }
+  #venueHud.matched #vSecondary { display:none; }
+  #venueHud.matched #vStepBack span {display:none}
+  #venueHud.matched #vStepBack {width:42px;padding:0}
+  #venueHud.matched #vWind { position:fixed; top:calc(var(--top) + 54px); right:var(--edge); height:32px; }
+  #venueHud.matched #vProgress {font-size:11px;overflow:hidden;text-overflow:ellipsis}
+  #venueHud.matched #vPrimary {font-size:15px}
+  #venueHud.matched #vNote {top:30%; max-width:94vw;}
+  #vStandings {font-size:12px; padding:6px 8px 2px; min-width:0; width: min(185px,48vw); max-width:none;}
+  #vLiveRows > div {font-size:12px; padding:4px 2px; gap:5px;}
+}
+@media(max-height:510px){
+  #venueHud.matched #vNote {top:25%}
+  #venueHud.matched #vTouchStick {bottom:var(--bottom)}
+  #vTable article {padding:15px}
+  #vTable h2 {font-size:23px}
+  #vRoster {margin:6px 0}
+  #vRoster>div {padding:4px}
+}
+#venueHud.matched #vNote { max-width: min(94vw, 32ch); overflow: hidden; text-overflow: ellipsis; }
+#venueHud.matched #vStepBack svg { flex-shrink: 0; }
+@media(max-width:520px) {
+  #venueHud.matched #vNote { top: auto; bottom: calc(var(--bottom) + 158px); }
+  #venueHud.matched #vScorePill { max-width: calc(100vw - 136px); }
+  #venueHud.matched #vHelp { width:max-content; max-width:90vw; }
+  #venueHud.matched #vTouchStick { bottom:calc(var(--bottom) + 62px); }
+}

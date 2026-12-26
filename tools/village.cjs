@@ -47,6 +47,7 @@ const mobile = process.argv.includes('--phone');
       () => {},
     );
     await page.goto(url + '?server=http://127.0.0.1:3016');
+    await page.click('#skipName', { timeout: 30000 });
     assert.equal(await page.locator('html').getAttribute('data-village'), 'friends');
     await page.waitForSelector('#hud:visible', { timeout: 18000 });
     await page.waitForSelector('.dot.live', { timeout: 5500 });

@@ -164,10 +164,24 @@ export async function createFriends(
         indoors: boolean,
         upper: boolean,
         talkingTo: string | null,
+        onBreak: boolean,
+        snowPartner: boolean,
       ) => {
         if (emoteTimer > 0) {
           emoteTimer = Math.max(0, emoteTimer - dt);
           if (emoteTimer === 0) emoteClip = null;
+        }
+        if (onBreak || snowPartner) {
+          // Keep the route cursor parked until the visitor has walked back to it.
+          const at = actor.root.position;
+          actor.setVisible(!indoors && at.distanceToSquared(p) < 42 * 42);
+          carry?.(true);
+          if (!snowPartner && (talkingTo === name || emoteClip)) {
+            actor.play(talkingTo === name ? 'Idle' : emoteClip!);
+            actor.step(dt, at.x, at.z, Math.atan2(p.x - at.x, p.z - at.z));
+          }
+          actor.showName(p, ctx.camera, 0.67);
+          return;
         }
         path.getPointAt(position, v);
         const distance = Math.hypot(v.x - p.x, v.z - p.z);
@@ -268,17 +282,18 @@ export async function createFriends(
       p: T.Vector3,
       inside: boolean,
       upper: boolean,
-      reduced: boolean,
       paused: boolean,
       toast: (s: string) => void,
       talkingTo: string | null = null,
       squeeze: number | null,
       player: Actor,
+      visitors: ReadonlySet<string>,
+      snowPartner?: string,
     ) {
-      swing.update(dt, t, p, inside, reduced, squeeze !== null, squeeze ?? 0);
-      fishing.update(paused ? 0 : dt, t, p, reduced, toast, player);
+      swing.update(dt, t, p, inside, squeeze !== null, squeeze ?? 0);
+      fishing.update(paused ? 0 : dt, t, p, toast, player);
       for (const w of workers)
-        w.update(reduced && !talkingTo && !w.busy ? 0 : dt, p, inside, upper, talkingTo);
+        w.update(dt, p, inside, upper, talkingTo, visitors.has(w.name), snowPartner === w.name);
     },
   };
 }

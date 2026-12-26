@@ -188,7 +188,7 @@ export function createSceneDirector(options: DirectorOptions): SceneDirector {
     const preset = responsive(CAMERA_PRESETS[name]);
     if (!preset) return;
 
-    if (opts?.instant || document.documentElement.hasAttribute('data-reduced')) {
+    if (opts?.instant) {
       snapToPreset(preset);
       return;
     }
@@ -305,7 +305,7 @@ export function createSceneDirector(options: DirectorOptions): SceneDirector {
       transition = null;
       currentMode = mode;
       applyOrbitBounds(mode);
-      onViewModeChange(mode, document.documentElement.hasAttribute('data-reduced'));
+      onViewModeChange(mode, false);
     },
     setViewMode,
     getActivePreset: () => activePreset,

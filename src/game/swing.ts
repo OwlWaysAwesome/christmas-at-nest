@@ -147,7 +147,7 @@ export async function makeSwing(ctx: WorldBuildContext, m: Palette, shadow: T.Te
     looks = 0;
   const omega = Math.sqrt(9.81 / 2.53);
   const amplitude = () => Math.hypot(angle, velocity / omega);
-  const maximum = (reduced: boolean) => (reduced ? 0.115 : 0.56);
+  const maximum = 0.56;
   return {
     root,
     get position() {
@@ -167,9 +167,9 @@ export async function makeSwing(ctx: WorldBuildContext, m: Palette, shadow: T.Te
         (angle > 0 && velocity <= 0 && -velocity < amplitude() * omega * 0.19)
       );
     },
-    push(reduced: boolean) {
+    push() {
       // Add kinetic energy in the forward direction without teleporting the seat.
-      const peak = Math.min(maximum(reduced), amplitude() + (reduced ? 0.038 : 0.185));
+      const peak = Math.min(maximum, amplitude() + 0.185);
       velocity = -omega * Math.sqrt(Math.max(0, peak * peak - angle * angle));
       kick = 1;
     },
@@ -177,21 +177,12 @@ export async function makeSwing(ctx: WorldBuildContext, m: Palette, shadow: T.Te
       hello = 1.85;
     },
     get status() {
-      return { angle, amplitude: amplitude(), boost: amplitude() / 0.56, visible: name.visible };
+      return { angle, amplitude: amplitude(), boost: amplitude() / maximum, visible: name.visible };
     },
-    update(
-      dt: number,
-      t: number,
-      p: T.Vector3,
-      indoor: boolean,
-      reduced: boolean,
-      hugging: boolean,
-      squeeze = 0,
-    ) {
+    update(dt: number, t: number, p: T.Vector3, indoor: boolean, hugging: boolean, squeeze = 0) {
       root.visible = !indoor;
-      const cap = maximum(reduced);
       // Integrate the damped oscillator analytically, even on slow frames.
-      const damping = hugging ? 4.8 : amplitude() > cap ? 2.5 : 0.042;
+      const damping = hugging ? 4.8 : amplitude() > maximum ? 2.5 : 0.042;
       const decay = Math.exp(-damping * dt);
       const c = Math.cos(dt * omega),
         s = Math.sin(dt * omega);
@@ -211,7 +202,7 @@ export async function makeSwing(ctx: WorldBuildContext, m: Palette, shadow: T.Te
       );
       looks += (gaze * near - looks) * (1 - Math.exp(-dt * 3));
       cuddle += (Number(hugging) - cuddle) * (1 - Math.exp(-dt * 3.5));
-      const breath = reduced ? 0 : Math.sin(t * 2.55);
+      const breath = Math.sin(t * 2.55);
       const nod = Math.sin(hello * Math.PI * 2.16) * Math.sin((hello * Math.PI) / 1.85);
       const lean = breath * 0.021 + angle * 0.31 + kick * 0.07 + cuddle * 0.255;
       spine.rotation.set(lean, 0.16 * cuddle, -0.095 * cuddle);
@@ -222,7 +213,7 @@ export async function makeSwing(ctx: WorldBuildContext, m: Palette, shadow: T.Te
       );
       hair.rotation.set(-0.55 * lean + 0.11 * velocity, -0.54 * neck.rotation.y, -0.065 * nod);
       limbs.forEach(({ thigh, knee, ankle, arm, elbow }, i) => {
-        const dangling = reduced ? 0 : 0.086 * Math.sin(t * 2.15 + i * 1.8);
+        const dangling = 0.086 * Math.sin(t * 2.15 + i * 1.8);
         thigh.rotation.y = -0.54 * cuddle;
         knee.rotation.x = dangling + angle * 0.58 - 0.21 * kick + 0.1 * cuddle;
         ankle.rotation.x = -0.42 * dangling - 0.11 * velocity + 0.1 * kick;

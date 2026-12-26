@@ -1,3 +1,9 @@
+import { snowballPlay } from './snowballPlay';
+import { villageBreaks } from './villageBreaks';
+import { winterPastimes } from './winterPastimes';
+import { buildTrail } from './buildTrail';
+import { createPlanEditor } from './planEditor';
+import { timber } from '../../server/plan.mjs';
 import { Handwork } from './handwork';
 import { Encounter, specials as SPECIAL_ACTIONS, type Interaction } from './encounter';
 import { actionLight } from './actionLight';
@@ -6,7 +12,15 @@ import type { createActivities } from './activities';
 import type { QuestActionEvent, QuestManagerHandle } from './quests';
 import type { makeSleigh } from './sleigh';
 import { createCameraBoom } from './followCamera';
-import { inLodge, landmarks, resolveWalls, lodgeFloor, nearbyPines, type CottageActivity } from './layout';
+import {
+  summitPath,
+  inLodge,
+  landmarks,
+  resolveWalls,
+  lodgeFloor,
+  nearbyPines,
+  type CottageActivity,
+} from './layout';
 import type { buildLodge } from '../world/lodge';
 import { footprintTrail } from './details';
 import * as T from 'three';
@@ -19,12 +33,27 @@ import type { SceneDirector } from '../world/director';
 import type { AudioModule, EnvModule, WorldBuildContext } from '../world/types';
 import type { StageHandle } from '../stageblock/stage';
 import type { CottagePhotoFrame, CottageViewMode } from '../world/christmasCottage';
-import { VALLEY_LANDMARKS, isOnFrozenPond } from '../world/env';
+import { VALLEY_LANDMARKS, isOnFrozenPond, terrainHeightAt } from '../world/env';
 import {
+  BUILD_CATALOG,
+  HOUSE_ACCENTS,
+  getSpec,
+  costOf,
+  type Pick,
+  formatCost,
+  type BuildCategory,
+  type BuilderHandle,
+} from './builder';
+import {
+  cleanName,
   createNestNetwork,
+  guestName,
+  type BuildRecord,
   type CharacterId,
   type PlayerNetState,
   type RemotePlayerRecord,
+  type SocialMessage,
+  type PairKind,
 } from './net';
 
 const specialIcons: Record<string, string> = {
@@ -65,7 +94,7 @@ const wishModal = () => el<HTMLDialogElement>('wishModal');
 const cardModal = () => el<HTMLDialogElement>('cardModal');
 const photoModal = () => el<HTMLDialogElement>('photoModal');
 const questModal = () => el<HTMLDialogElement>('questModal');
-const reduce = () => el<HTMLInputElement>('reduce');
+const houseModal = () => el<HTMLDialogElement>('houseModal');
 const setIcon = (id: string, icon: string) =>
   document
     .getElementById(id)
@@ -101,59 +130,87 @@ export function runGame(
   quests: QuestManagerHandle,
   worldCtx: WorldBuildContext,
   shadowTex: T.Texture,
+  builder: BuilderHandle,
 ) {
   const { renderer } = stage;
   const camera = director.controls.object as T.PerspectiveCamera;
   const constrain = createCameraBoom(stage.camera);
   const lights = actionLight(yard.group);
   let encounter: Encounter | null = null;
-  let taskMotion: Handwork | null = null;
+  const winter = winterPastimes(builder.group, audio, yard.burst, toast);
+  let taskMotion: Handwork | ReturnType<typeof winter.start> | null = null;
   let remotePush = false;
   let snapBoom = true;
   const closeCamera = camera.clone();
   const shotTarget = new T.Vector3(),
     meeting = new T.Vector3();
-  let closeAmount = 0,
+  let closeRange = 0,
+    closeAmount = 0,
     sideView = 0;
   let manualOrbit = false;
   let departure = 0;
   let savedView = [13.8, 1.346, 0, 45];
+  const drift = new T.Vector3(),
+    trailOffset = new T.Vector3();
+  let framedTarget: { x: number; z: number } | undefined;
   function present(dt: number) {
     if (camera === stage.camera) return;
-    const close = encounter && !manualOrbit && !inside() && !reduced();
+    const rival = snow.partner?.actor.root.position;
+    const close = (encounter || rival) && !manualOrbit && !inside();
     closeAmount =
-      reduced() || snapBoom || inside()
+      snapBoom || inside()
         ? 0
         : T.MathUtils.damp(closeAmount, close ? 1 : 0, close ? 3.6 : 2.7, dt);
     if (closeAmount > 0.003) {
       const p = localActor.root.position;
       if (encounter) {
-        meeting.copy(encounter.focus).lerp(p, 0.48);
+        meeting.copy(encounter.focus).lerp(encounter.player.root.position, 0.48);
         meeting.y =
           p.y + (encounter.name === 'Dori' ? 1.45 : encounter.name === 'Debs' ? 0.81 : 1.05);
       }
+      if (rival) {
+        meeting.copy(p).lerp(rival, 0.5);
+        meeting.y += 1.12;
+      }
       shotTarget.copy(orbit.target).lerp(meeting, closeAmount);
       cameraAngle.setFromVector3(offset.subVectors(camera.position, orbit.target));
-      cameraAngle.radius = lerp(
-        cameraAngle.radius,
-        Math.min(cameraAngle.radius, camera.aspect < 1 ? 6.65 : 5.35),
-        closeAmount,
-      );
+      // Keep the same framing distance as the close-up eases back to the orbit.
+      if (rival)
+        closeRange = Math.max(
+          camera.aspect < 1 ? 8.5 : 6.7,
+          p.distanceTo(rival) * (camera.aspect < 1 ? 2.65 : 1.46),
+        );
+      else if (encounter)
+        closeRange = Math.min(cameraAngle.radius, camera.aspect < 1 ? 6.65 : 5.35);
+      cameraAngle.radius = lerp(cameraAngle.radius, closeRange, closeAmount);
       cameraAngle.phi = lerp(cameraAngle.phi, 1.325, closeAmount);
       cameraAngle.theta += sideView * T.MathUtils.smoothstep(closeAmount, 0, 1);
       closeCamera.position.copy(shotTarget).add(offset.setFromSpherical(cameraAngle));
       closeCamera.fov = camera.fov;
       closeCamera.lookAt(shotTarget);
       constrain(closeCamera, shotTarget, p, false, dt, snapBoom);
-    } else
-      constrain(
-        camera,
-        orbit.target,
-        localActor.root.position,
-        inside(),
-        dt,
-        snapBoom || reduced(),
+    } else constrain(camera, orbit.target, localActor.root.position, inside(), dt, snapBoom);
+    // Give the destination room on narrow screens. The first manual drag
+    // hands framing back to the player without changing their orbit.
+    trailOffset.set(0, 0, 0);
+    if (framedTarget && !manualOrbit) {
+      const p = localActor.root.position;
+      const x = framedTarget.x - p.x,
+        z = framedTarget.z - p.z;
+      const d = Math.hypot(x, z);
+      const w = (1 - T.MathUtils.smoothstep(d, 7.5, 14)) * T.MathUtils.smoothstep(d, 1, 4.5);
+      trailOffset.set(x * 0.45, 0, z * 0.45).multiplyScalar(w);
+      trailOffset.addScaledVector(
+        offset.set(0, 0, 1).applyQuaternion(stage.camera.quaternion),
+        w * (stage.camera.aspect < 0.9 ? 5 : 2.9),
       );
+    }
+    if (snapBoom) drift.set(0, 0, 0);
+    else drift.lerp(trailOffset, 1 - Math.exp(-dt * 4));
+    stage.camera.position.add(drift);
+    winter.frame(stage.camera, localActor, dt, !inside() && !manualOrbit && !builder.active);
+    builder.frame(stage.camera, orbit.getAzimuthalAngle(), dt);
+    winter.updateSightline(stage.camera, localActor.root.position);
     snapBoom = false;
   }
   const orbit = director.controls;
@@ -165,6 +222,27 @@ export function runGame(
     [activities.friend.x, activities.friend.z, 0.67],
   ];
 
+  const obstacles = () => [...allBlocks, ...builder.walkingBlocks()];
+  const breaks = villageBreaks(friends.workers, winter, builder.group, audio, obstacles);
+  const snow = snowballPlay(
+    builder.group,
+    audio,
+    stage.camera,
+    [
+      ...friends.workers,
+      { name: 'Billu', actor: cast.billu },
+      { name: 'Barry', actor: cast.grandpa },
+    ],
+    breaks.playing,
+    obstacles,
+    () =>
+      [...remoteAvatars.values()]
+        .filter((r) => samePlace(r) && !r.target.busy && r.target.seat < 0)
+        .map((r) => ({ actor: r.actor, id: r.id, name: r.displayName })),
+    (to: string) => net.sendSocial({ phase: 'offer', kind: 'snow', to }),
+  );
+  const snowButton = el<HTMLButtonElement>('snowballBtn');
+  const snowTarget = el('snowTarget');
   let localActor: Actor = cast.girl;
   const velocity = new T.Vector2();
   let yaw = -0.25;
@@ -178,6 +256,7 @@ export function runGame(
   let warming = 0;
   let wishingAnim = 0;
   let seatedId = -1;
+  let craftedSeat: ReturnType<typeof builder.nearbyUse>;
   let lastFoot = 0;
   let lastSkateSound = 0;
   let lanternCooldown = 0;
@@ -195,7 +274,6 @@ export function runGame(
   const offset = new T.Vector3();
   const delta = new T.Vector3();
   const cameraAngle = new T.Spherical();
-  const reduced = () => reduce().checked;
   const inside = director.isInterior;
   const focusBias = new T.Vector3();
   let framing = 0;
@@ -225,6 +303,7 @@ export function runGame(
       return;
     if (audio.isMuted()) {
       audio.setMuted(false);
+      el('soundLabel').textContent = audio.isMuted() ? 'Sound off' : 'Sound on';
       el('sound').setAttribute('aria-pressed', 'true');
       setIcon('sound', 'volume');
     }
@@ -304,10 +383,6 @@ export function runGame(
       2500,
     );
 
-    if (reduced()) {
-      audio.cue('wishCrown');
-      return;
-    }
     ceremony.trigger({
       hands: own
         ? () =>
@@ -325,42 +400,67 @@ export function runGame(
       onCrownBurst() {
         valley.pulseCrown(1.85);
         audio.cue('wishCrown');
-        if (!reduced()) {
-          yard.burst(valley.wishingTreeTop.x, valley.wishingTreeTop.y, valley.wishingTreeTop.z, 96);
-        }
+        yard.burst(valley.wishingTreeTop.x, valley.wishingTreeTop.y, valley.wishingTreeTop.z, 96);
       },
     });
   }
 
+  const loadingPlayers = new Set<RemotePlayerRecord>();
+  function playerName(id: string, name: string) {
+    return name === guestName ? 'Friend ' + id.slice(0, 3).toUpperCase() : name;
+  }
+
   function spawnRemotePlayer(rec: RemotePlayerRecord) {
     if (remoteAvatars.has(rec.id)) return;
-    void cast.spawnExtraActor(rec.characterId, rec.displayName || 'Nest Friend').then((actor) => {
-      actor.setVisible(rec.state.inside === inside());
-      actor.upstairs = rec.state.inside && rec.state.y > 3.4;
-      actor.step(0, rec.state.x, rec.state.z, rec.state.yaw, 0, true);
-      remoteAvatars.set(rec.id, {
-        id: rec.id,
-        characterId: rec.characterId,
-        displayName: rec.displayName,
-        actor,
-        target: { ...rec.state },
-        curX: rec.state.x,
-        curY: rec.state.y,
-        curZ: rec.state.z,
-        curYaw: rec.state.yaw,
+    loadingPlayers.add(rec);
+    void cast
+      .spawnExtraActor(rec.characterId, playerName(rec.id, rec.displayName))
+      .then((actor) => {
+        if (!loadingPlayers.delete(rec)) {
+          actor.dispose(cast.group);
+          return;
+        }
+        const displayName = playerName(rec.id, rec.displayName);
+        if (actor.name !== displayName) actor.setLabel(displayName);
+        actor.setVisible(rec.state.inside === inside());
+        actor.upstairs = rec.state.inside && rec.state.y > 3.4;
+        actor.step(0, rec.state.x, rec.state.z, rec.state.yaw, 0, true);
+        remoteAvatars.set(rec.id, {
+          id: rec.id,
+          characterId: rec.characterId,
+          displayName,
+          actor,
+          target: { ...rec.state },
+          curX: rec.state.x,
+          curY: rec.state.y,
+          curZ: rec.state.z,
+          curYaw: rec.state.yaw,
+        });
       });
-    });
   }
 
   function removeRemotePlayer(id: string) {
+    for (const rec of loadingPlayers) if (rec.id === id) loadingPlayers.delete(rec);
+    if (pair?.peer.id === id) stopPair('remote');
     const r = remoteAvatars.get(id);
     if (!r) return;
     r.actor.dispose(cast.group);
+    snow.leave(id);
     remoteAvatars.delete(id);
   }
 
-  const net = createNestNetwork({
+  const net: ReturnType<typeof createNestNetwork> = createNestNetwork({
+    onSocial,
+    onSpawn({ x, z }) {
+      const p = localActor.root.position;
+      if (Math.hypot(p.x - cast.start.x, p.z - cast.start.y) < 0.15)
+        localActor.step(0, x, z, yaw, 0, true);
+    },
     onStatus(online, count) {
+      if (!online) {
+        loadingPlayers.clear();
+        for (const id of remoteAvatars.keys()) removeRemotePlayer(id);
+      }
       const dot = document.getElementById('onlineDot');
       const text = document.getElementById('onlineText');
       if (dot && text) {
@@ -368,18 +468,39 @@ export function runGame(
         text.textContent = String(Math.max(count, 1)) + ' in Nest';
       }
     },
-    onSnapshot(players, wishes, bonfireCount) {
+    onSnapshot(players, wishes, bonfireCount, builds) {
       allWishes = [...wishes];
       valley.syncWishes(allWishes);
       updateWishCountBadge();
       renderWishList();
+      if (builds) builder.syncAll(builds);
       serverBonfireFriends = bonfireCount;
       for (const p of players) spawnRemotePlayer(p);
+    },
+    onBuildPlace(build: BuildRecord) {
+      const existing = builder.getRecord(build.id);
+      builder.addRecord(build);
+      if (builder.active) updateBuildHint();
+      if (!existing && build.kind.startsWith('house_')) {
+        toast(`${build.builderName} built "${build.label || 'a new cabin'}" ✦`, 3200);
+      }
+    },
+    onBuildRemove(id: string) {
+      builder.removeRecord(id);
     },
     onPlayerJoin(player, bonfireCount) {
       serverBonfireFriends = bonfireCount;
       spawnRemotePlayer(player);
-      toast('A friend arrived in the snowy valley ❄️', 2600);
+      toast(playerName(player.id, player.displayName) + ' joined the village ❄️', 2600);
+    },
+    onPlayerName(id, name) {
+      const peer = remoteAvatars.get(id);
+      if (peer) {
+        peer.displayName = playerName(id, name);
+        peer.actor.setLabel(peer.displayName);
+      } else {
+        for (const rec of loadingPlayers) if (rec.id === id) rec.displayName = name;
+      }
     },
     onPlayerLeave(id, bonfireCount) {
       serverBonfireFriends = bonfireCount;
@@ -389,6 +510,7 @@ export function runGame(
       serverBonfireFriends = bonfireCount;
       const r = remoteAvatars.get(id);
       if (r) r.target = st;
+      else for (const rec of loadingPlayers) if (rec.id === id) rec.state = st;
     },
     onWishCeremony(wish, origin) {
       startWishCeremonyVisual(wish, origin);
@@ -407,16 +529,18 @@ export function runGame(
         audio.cue('bell');
         toast('The Summit Holiday Bell chimes across the valley 🔔', 2800);
       } else if (ev.kind === 'cheer' || ev.kind === 'cocoa') {
-        if (!reduced()) yard.burst(ev.x, ev.y + 1.5, ev.z, 26);
+        yard.burst(ev.x, ev.y + 1.5, ev.z, 26);
         audio.cue('cheer');
       } else if (ev.kind === 'pet') {
-        if (!reduced()) lights.show('heart', new T.Vector3(ev.x, ev.y, ev.z));
+        lights.show('heart', new T.Vector3(ev.x, ev.y, ev.z));
         audio.cue('pet');
       }
     },
   });
 
   function setActiveWanderer(charId: CharacterId) {
+    stopPair();
+    snow.cancel();
     encounter = null;
     taskMotion = null;
     const pos = localActor.root.position.clone();
@@ -433,12 +557,66 @@ export function runGame(
     localActor.step(0, pos.x, pos.z, yaw, 0, true);
   }
 
-  // Zero-friction silent initialization — drops player straight into the open world!
+  const nameDialog = el<HTMLDialogElement>('nameDialog');
+  function updateGuideName() {
+    const name = net.getSession().displayName;
+    el('guideName').textContent = name === guestName ? 'Choose a name' : name;
+  }
+
+  function chooseName(editing: boolean) {
+    const field = el<HTMLInputElement>('playerName');
+    const error = el('nameError');
+    const current = net.getSession().displayName;
+    field.value = current === guestName ? '' : current;
+    error.textContent = '';
+    field.oninput = () => (error.textContent = '');
+    el('saveName').textContent = editing ? 'Save name' : 'Enter village';
+    el('skipName').textContent = editing ? 'Cancel' : 'Continue as guest';
+    return new Promise<void>((resolve) => {
+      function finish(name?: string) {
+        if (name) net.setDisplayName(name);
+        closeAnyModal(nameDialog);
+        if (editing) {
+          updateGuideName();
+          el('editName').focus();
+        }
+        resolve();
+      }
+      const skip = () => finish(editing ? undefined : guestName);
+      el('skipName').onclick = skip;
+      nameDialog.oncancel = (e) => {
+        e.preventDefault();
+        skip();
+      };
+      el('nameForm').onsubmit = (e) => {
+        e.preventDefault();
+        const name = cleanName(field.value);
+        if (!name || name === guestName) {
+          error.textContent = name ? 'Nest Friend is reserved for guests.' : 'Enter a nickname.';
+          field.focus();
+          return;
+        }
+        finish(name);
+      };
+      openModal(nameDialog);
+      if (editing) field.select();
+    });
+  }
+  el('editName').onclick = () => void chooseName(true);
+
   async function initOpenWorld() {
+    const visitor = net.getSession();
+    if (!hudHidden && !visitor.nameChosen && visitor.displayName === guestName)
+      await chooseName(false);
     const sess = await net.autoJoin({ x: cast.start.x, y: 0, z: cast.start.y, yaw });
+    builder.setOwner(sess.offline ? sess.uid : (sess.ownerId ?? sess.uid));
     setActiveWanderer(sess.characterId);
     const directActivity = new URLSearchParams(location.search).get('activity');
-    if (directActivity === 'Bowling' || directActivity === 'Archery' || directActivity === 'Skiing') {
+    if (
+      directActivity === 'Bowling' ||
+      directActivity === 'Archery' ||
+      directActivity === 'Skiing'
+    ) {
       void enterCottageActivity(directActivity);
     }
   }
@@ -456,6 +634,7 @@ export function runGame(
 
   function openModal(dlg: HTMLDialogElement, keepHudVisible = false) {
     if (dlg.open) return;
+    stopPair();
     input.release();
     velocity.set(0, 0);
     orbit.enabled = false;
@@ -463,6 +642,71 @@ export function runGame(
     dlg.showModal();
   }
 
+  // Teach one step at a time, then leave only journal progress in the HUD.
+  const coarse = matchMedia('(pointer: coarse)');
+  const firstTip = el('firstTip'),
+    skipTip = el('skipTip'),
+    friendTitle = el('friendTitle');
+  let learning = true,
+    moved = false;
+  try {
+    learning = localStorage.getItem('nest_intro_v1') !== 'done';
+  } catch {}
+  function finishTips() {
+    learning = false;
+    firstTip.hidden = skipTip.hidden = true;
+    friendTitle.textContent = 'Friends';
+    try {
+      localStorage.setItem('nest_intro_v1', 'done');
+    } catch {}
+  }
+  skipTip.onclick = finishTips;
+  function updateTip(nearby: InteractOption | null, p: T.Vector3) {
+    if (!learning) return;
+    const hidden =
+      !!pair ||
+      (!!nearby && nearby.kind !== 'npc') ||
+      builder.active ||
+      !!route ||
+      !!encounter ||
+      !!snow.partner ||
+      !!taskMotion ||
+      !!builder.grove.busy ||
+      inside() ||
+      !!builder.room;
+    if (firstTip.hidden !== hidden) firstTip.hidden = skipTip.hidden = hidden;
+    if (hidden) {
+      if (friendTitle.textContent !== 'Friends') friendTitle.textContent = 'Friends';
+      return;
+    }
+    const touch = coarse.matches;
+    if (!moved && Math.hypot(p.x - cast.start.x, p.z - cast.start.y) > 1.2) moved = true;
+    const friend = nearby?.kind === 'npc' ? nearby.npcName : null;
+    const title = !moved ? 'Meet friends in Nest' : friend ? 'Wave to ' + friend : 'Meet friends';
+    const message = !moved
+      ? touch
+        ? 'Use the stick · Drag to look'
+        : 'WASD to move · Drag to look'
+      : friend
+        ? touch
+          ? 'Tap the hand below'
+          : 'Press F or tap the hand'
+        : 'Walk up to a friend and wave.';
+    if (friendTitle.textContent !== title) friendTitle.textContent = title;
+    if (firstTip.textContent !== message) firstTip.textContent = message;
+  }
+  function greet(name: string) {
+    if (learning) finishTips();
+    if (!quests.markCompleted(name)) return;
+    updateQuestHud();
+    const { completed, total } = quests.getCounts();
+    toast(
+      completed === total
+        ? 'You met everyone in Nest!'
+        : 'You met ' + name + ' · ' + completed + ' of ' + total + ' friends',
+      2000,
+    );
+  }
   function updateQuestHud() {
     const counts = quests.getCounts();
     const countEl = document.getElementById('questCountText');
@@ -498,7 +742,7 @@ export function runGame(
         updateQuestHud();
         audio.cue('win');
         const p = localActor.root.position;
-        if (!reduced()) yard.burst(p.x, p.y + 1.3, p.z, 26);
+        yard.burst(p.x, p.y + 1.3, p.z, 26);
         toast(`Completed · ${readyOne.questTitle}`, 2600);
       }
     }
@@ -519,7 +763,7 @@ export function runGame(
     const friend = partners.get(name);
     encounter = new Encounter(name, kind, localActor, friend, friends.swing, (point) => {
       if (kind === 'push') notifyQuestAction('push_dori');
-      if (quests.markCompleted(name)) updateQuestHud();
+      greet(name);
       if (kind === 'pet') {
         cast.petKitten();
         toast('Debs is following you!', 1800);
@@ -527,19 +771,22 @@ export function runGame(
       audio.cue(
         kind === 'pet' ? 'pet' : kind === 'push' ? 'wave' : kind === 'five' ? 'cheer' : 'gift',
       );
-      if (!reduced())
-        lights.show(
-          kind === 'hug' || kind === 'pet'
-            ? 'heart'
-            : kind === 'push'
-              ? 'frost'
-              : kind === 'five'
-                ? 'glint'
-                : 'dance',
-          point,
-        );
+      lights.show(
+        kind === 'hug' || kind === 'pet'
+          ? 'heart'
+          : kind === 'push'
+            ? 'frost'
+            : kind === 'five'
+              ? 'glint'
+              : 'dance',
+        point,
+      );
       if (kind === 'pet' || kind === 'push') net.sendEvent(kind, point);
     });
+    frameMeeting(encounter);
+  }
+  function frameMeeting(encounter: Encounter) {
+    const { name, kind } = encounter;
     // Prefer the closer side view. Leave a manually placed camera untouched.
     const angle = encounter.heading - orbit.getAzimuthalAngle();
     const side = Math.atan2(Math.sin(2 * angle + Math.PI), Math.cos(2 * angle + Math.PI)) * 0.5;
@@ -549,6 +796,10 @@ export function runGame(
         Math.sin(view - orbit.getAzimuthalAngle()),
         Math.cos(view - orbit.getAzimuthalAngle()),
       );
+    } else if (pair?.active && kind === 'hug') {
+      // Look diagonally across the shoulders to keep both heads in view.
+      const diagonal = angle - Math.PI / 2 + 0.58;
+      sideView = clamp(Math.atan2(Math.sin(2 * diagonal), Math.cos(2 * diagonal)) / 2, -1, 1);
     } else sideView = clamp(side, -0.73, 0.73);
   }
 
@@ -580,7 +831,7 @@ export function runGame(
     audio.cue('wave');
 
     net.sendEvent('wave', { x: pos.x, y: pos.y, z: pos.z });
-    if (quests.markCompleted(name)) updateQuestHud();
+    greet(name);
   }
 
   function doNpcHug(name: string) {
@@ -607,13 +858,13 @@ export function runGame(
         localActor,
         (point) => {
           audio.cue('owl');
-          if (!reduced()) lights.show('glint', point);
+          lights.show('glint', point);
         },
         pos,
       );
       emoteCharacter('Owl', 'Cheer', 1.9);
 
-      if (quests.markCompleted('Owl')) updateQuestHud();
+      greet('Owl');
       return;
     }
     if (name === 'Billu') return shapeSnow(name);
@@ -625,7 +876,7 @@ export function runGame(
       audio.cue('cheer');
 
       net.sendEvent('cocoa', { x: pos.x, y: pos.y, z: pos.z });
-      if (quests.markCompleted(name)) updateQuestHud();
+      greet(name);
       toast('Warming hands by the bonfire', 2000);
       return;
     }
@@ -639,17 +890,32 @@ export function runGame(
     if (!body) return;
     const counts = quests.getCounts();
     if (sub) {
-      sub.textContent = `${counts.completed} of ${counts.total} friends met · Walk near anyone to wave (F), hug (G), or use their special action (H).`;
+      sub.textContent =
+        counts.completed === counts.total
+          ? 'You’ve met everyone in Nest!'
+          : counts.completed +
+            ' of ' +
+            counts.total +
+            ' met. ' +
+            (coarse.matches
+              ? 'Get close and tap the hand to wave.'
+              : 'Walk up to a friend and press F to wave.');
     }
     body.innerHTML = '';
 
     const groups: Array<{ title: string; items: typeof quests.defs }> = [
-      { title: 'Boys (9)', items: quests.defs.filter((q) => q.group === 'boy') },
-      { title: 'Girls (9)', items: quests.defs.filter((q) => q.group === 'girl') },
-      { title: 'Village Friends (7)', items: quests.defs.filter((q) => q.group === 'cast') },
+      {
+        title: 'Still to meet',
+        items: quests.defs.filter((q) => quests.getStatus(q.name) !== 'completed'),
+      },
+      {
+        title: 'Friends met',
+        items: quests.defs.filter((q) => quests.getStatus(q.name) === 'completed'),
+      },
     ];
 
     for (const grp of groups) {
+      if (!grp.items.length) continue;
       const head = document.createElement('div');
       head.className = 'quest-section-head';
       head.textContent = grp.title;
@@ -843,10 +1109,15 @@ export function runGame(
   // -------------------------------------------------------------------------
   interface InteractOption {
     kind:
+      | 'player'
       | 'npc'
       | 'workshop'
       | 'cottageDoor'
+      | 'furniture'
+      | 'gather'
+      | 'plot'
       | 'friends'
+      | 'winter'
       | 'activity'
       | 'wish'
       | 'card'
@@ -858,7 +1129,9 @@ export function runGame(
       | 'photo';
     label: string;
     npcName?: string;
+    peer?: RemoteAvatar;
     activity?: CottageActivity;
+    gatherId?: number;
     seatId?: number;
     photo?: CottagePhotoFrame;
   }
@@ -897,10 +1170,214 @@ export function runGame(
     return best;
   }
 
+  // Only the two participants run the contact rig. Both use the same starting
+  // positions and initiator, while spectators get their usual pose snapshots.
+  let pair: {
+    peer: RemoteAvatar;
+    token: number;
+    incoming: boolean;
+    active: boolean;
+    lastFrame: number;
+  } | null = null;
+  const verbs: Record<PairKind, string> = {
+    hug: 'Hug',
+    five: 'High five',
+    dance: 'Dance with',
+    twirl: 'Twirl with',
+  };
+  const inviteBar = el('playerInvite');
+  const acceptButton = el<HTMLButtonElement>('acceptInvite');
+  const cancelButton = el<HTMLButtonElement>('cancelInvite');
+  function busyForPlayers() {
+    return !!(
+      builder.active ||
+      builder.grove.busy ||
+      taskMotion ||
+      jumping ||
+      seatedId >= 0 ||
+      (encounter && !pair?.active) ||
+      (snow.partner && !snow.partner.id) ||
+      wishingAnim ||
+      enteringVenue ||
+      venues?.active ||
+      ceremony.isActive() ||
+      document.querySelector('dialog[open]')
+    );
+  }
+  function samePlace(r: RemoteAvatar) {
+    return (
+      r.target.inside === inside() &&
+      r.target.room === builder.room?.id &&
+      Math.abs(r.target.y - localActor.root.position.y) < 1.45
+    );
+  }
+  function stopPair(phase: 'done' | 'cancel' | 'remote' = 'cancel') {
+    if (!pair) return;
+    if (phase !== 'remote') net.sendSocial({ phase, token: pair.token });
+    if (pair.active) encounter = null;
+    pair = null;
+    inviteBar.hidden = true;
+  }
+  function acceptPair() {
+    if (pair?.incoming && !pair.active && !acceptButton.disabled) {
+      acceptButton.disabled = true;
+      net.sendSocial({ phase: 'accept', token: pair.token });
+    }
+  }
+  acceptButton.onclick = acceptPair;
+  cancelButton.onclick = () => stopPair();
+  function playerAction(kind: PairKind | 'wave', peer?: RemoteAvatar) {
+    if (!peer || pair || busyForPlayers() || snow.partner) return;
+    if (kind === 'wave') {
+      working();
+      const p = localActor.root.position,
+        q = peer.actor.root.position;
+      yaw = Math.atan2(q.x - p.x, q.z - p.z);
+      waving = 1.57;
+      audio.cue('wave');
+      if (learning) finishTips();
+    }
+    net.sendSocial({ phase: 'offer', kind, to: peer.id });
+  }
+  function onSocial(msg: SocialMessage) {
+    if (msg.phase === 'end') {
+      if (pair?.token !== msg.token || (msg.reason === 'done' && pair.active)) return;
+      if (!pair.incoming && msg.reason === 'declined') toast('Maybe later!', 1600);
+      if (msg.reason === 'expired') toast('Invitation expired', 1600);
+      stopPair('remote');
+      return;
+    }
+    if (msg.phase === 'unavailable') return toast('Your friend is busy or out of reach.', 1750);
+    if (msg.phase === 'wave') {
+      const r = remoteAvatars.get(msg.from);
+      if (r && samePlace(r)) {
+        toast(r.displayName + ' waved at you!', 2200);
+        lights.show('glint', r.actor.pose.palm(-1));
+        audio.cue('wave');
+      }
+      return;
+    }
+    if (msg.phase === 'snow') {
+      const from = remoteAvatars.get(msg.from);
+      const to = msg.to === net.selfId ? localActor : remoteAvatars.get(msg.to)?.actor;
+      if (from && to && samePlace(from) && !inside() && !builder.room)
+        snow.receive(from.id, from.actor, to, msg.b);
+      return;
+    }
+    const incoming = msg.to === net.selfId;
+    const peer = remoteAvatars.get(incoming ? msg.from : msg.to);
+    if (
+      !peer ||
+      busyForPlayers() ||
+      snow.partner ||
+      pair?.active ||
+      !samePlace(peer) ||
+      (msg.phase === 'start' && pair?.token !== msg.token)
+    ) {
+      net.sendSocial({ phase: 'cancel', token: msg.token });
+      return;
+    }
+    if (msg.phase === 'invite') {
+      pair = { peer, token: msg.token, incoming, active: false, lastFrame: 0 };
+      inviteBar.hidden = false;
+      acceptButton.hidden = !incoming;
+      acceptButton.disabled = false;
+      cancelButton.ariaLabel = incoming ? 'Decline' : 'Cancel';
+      cancelButton.title = cancelButton.ariaLabel + ' (Esc)';
+      el('inviteLabel').textContent = incoming
+        ? verbs[msg.kind] + ' ' + peer.displayName + '?'
+        : 'Waiting for ' + peer.displayName + '…';
+      if (incoming) audio.cue('wave');
+      return;
+    }
+    if (!pair) return;
+    working();
+    moveHoldTime = runBlend = 0;
+    pair.active = true;
+    pair.lastFrame = performance.now();
+    inviteBar.hidden = true;
+    if (learning) finishTips();
+    const a = incoming ? peer.actor : localActor,
+      b = incoming ? localActor : peer.actor;
+    a.step(0, msg.a.x, msg.a.z, msg.a.yaw, 0, true);
+    b.step(0, msg.b.x, msg.b.z, msg.b.yaw, 0, true);
+    encounter = new Encounter('peer:' + peer.id, msg.kind, a, b, friends.swing, (point) => {
+      audio.cue(msg.kind === 'five' ? 'cheer' : 'gift');
+      lights.show(msg.kind === 'hug' ? 'heart' : msg.kind === 'five' ? 'glint' : 'dance', point);
+    });
+    frameMeeting(encounter);
+  }
+  function advancePair(action: Encounter, session: NonNullable<typeof pair>) {
+    const now = performance.now();
+    let remaining = clamp((now - session.lastFrame) / 1000, 0.001, 0.5);
+    session.lastFrame = now;
+    const friend = action.friend!,
+      facing = action.heading + Math.PI;
+    friend.play('Idle', 1, 0.16);
+    // The render loop caps dt on slow devices. Keep both sides on real time.
+    do {
+      const step = Math.min(remaining, 1 / 30);
+      const heading = action.move(step);
+      friend.step(step, action.focus.x, action.focus.z, facing);
+      yaw = friend === localActor ? facing : heading;
+      remaining -= step;
+    } while (remaining > 0.0001);
+  }
+
+  let chosenTarget: string | undefined;
+  function nearbyPlayers() {
+    const p = localActor.root.position;
+    return [...remoteAvatars.values()]
+      .filter((r) => samePlace(r) && p.distanceTo(r.actor.root.position) < 3.25)
+      .sort(
+        (a, b) =>
+          p.distanceToSquared(a.actor.root.position) - p.distanceToSquared(b.actor.root.position),
+      );
+  }
   function findNearbyInteract(): InteractOption | null {
+    if (pair) return null;
+    const option = worldInteraction();
+    if (encounter || seatedId >= 0 || !remoteAvatars.size) return option;
+    const peers = nearbyPlayers();
+    if (chosenTarget === 'world' && option && peers.length) return option;
+    const peer = peers.find((r) => r.id === chosenTarget) ?? peers[0];
+    if (chosenTarget !== peer?.id) chosenTarget = undefined;
+    if (!peer) return option;
+    return { kind: 'player', peer, label: peer.displayName };
+  }
+  el('nextTarget').onclick = () => {
+    const targets = nearbyPlayers().map((r) => r.id);
+    if (worldInteraction()) targets.push('world');
+    const current = findNearbyInteract()?.peer?.id ?? 'world';
+    chosenTarget = targets[(targets.indexOf(current) + 1) % targets.length];
+  };
+  function personAction(kind: PairKind | 'wave') {
+    const opt = findNearbyInteract();
+    if (opt?.peer) return playerAction(kind, opt.peer);
+    if (!opt?.npcName) return;
+    if (kind === 'wave') doNpcWave(opt.npcName);
+    else if (kind === 'hug') doNpcHug(opt.npcName);
+    else if (kind === 'five' && SPECIAL_ACTIONS[opt.npcName]) doNpcSpecial(opt.npcName);
+  }
+
+  function worldInteraction(): InteractOption | null {
     if (seatedId >= 0) return { kind: 'stand', label: 'Stand up' };
     const p = localActor.root.position;
     if (encounter) return { kind: 'npc', npcName: encounter.name, label: encounter.name };
+    if (route === 'wood' && !inside() && !builder.active && !builder.grove.busy) {
+      const fir = builder.grove.nearest(p.x, p.z);
+      if (fir && fir.d < 2.45) return { kind: 'gather', gatherId: fir.id, label: fir.label };
+    }
+    if (
+      route === 'plot' &&
+      atPlot() &&
+      !builder.active &&
+      !builder.grove.busy &&
+      !inside() &&
+      !builder.room &&
+      !builder.owned()
+    )
+      return { kind: 'plot', label: builder.draft ? 'Preview home' : 'Draw your home' };
     const nearNpc = findClosestNpc(p);
     const treeDistance = Math.hypot(p.x - landmarks.wishingTree.x, p.z - landmarks.wishingTree.z);
     if (!inside() && treeDistance < 6.4 && (!nearNpc || nearNpc.dist > 2.2))
@@ -923,6 +1400,12 @@ export function runGame(
         : null;
     }
 
+    if (!builder.active && !builder.grove.busy) {
+      const job = winter.nearby(p);
+      if (job) return { kind: 'winter', label: winter.label(job) };
+      const item = builder.nearbyUse(p);
+      if (item) return { kind: 'furniture', label: item.fire ? 'Warm hands' : 'Sit down' };
+    }
     // Prioritize urgent direct interactive props right at the player's feet,
     // otherwise let nearby friends take priority so pressing F always talks to them!
     const friendsTask = friends.label(p);
@@ -959,6 +1442,15 @@ export function runGame(
     if (Math.hypot(p.x - VALLEY_LANDMARKS.basket.x, p.z - VALLEY_LANDMARKS.basket.z) < 1.87) {
       return { kind: 'lantern', label: 'Release Sky Lantern' };
     }
+    const gatherNode = builder.grove.nearest(p.x, p.z);
+    if (
+      !builder.grove.busy &&
+      gatherNode &&
+      gatherNode.d < 2.45 &&
+      (!nearNpc || nearNpc.dist > 1.7)
+    ) {
+      return { kind: 'gather', gatherId: gatherNode.id, label: gatherNode.label };
+    }
 
     let bestSeat: { id: number; zone: 'bonfire' | 'overlook'; dist: number } | null = null;
     for (const s of valley.seats) {
@@ -984,6 +1476,38 @@ export function runGame(
     return null;
   }
 
+  function canPlaySnow() {
+    return (
+      !pair &&
+      !inside() &&
+      !builder.active &&
+      !builder.grove.busy &&
+      !builder.room &&
+      !taskMotion &&
+      !encounter &&
+      !venues?.active &&
+      !enteringVenue &&
+      seatedId < 0 &&
+      !wishingAnim &&
+      !ceremony.isActive() &&
+      localActor.pose.arms
+    );
+  }
+  function throwSnow(ray?: T.Ray) {
+    if (!canPlaySnow() || jumping || snow.partner || document.querySelector('dialog[open]'))
+      return false;
+    const target = snow.begin(localActor, ray);
+    if (!target) {
+      if (!ray) toast('Find a villager in the snow with room to throw.', 1650);
+      return false;
+    }
+    working();
+    const p = localActor.root.position;
+    yaw = Math.atan2(target.x - p.x, target.z - p.z);
+    const angle = yaw - orbit.getAzimuthalAngle();
+    sideView = clamp(0.5 * Math.atan2(-Math.sin(2 * angle), -Math.cos(2 * angle)), -0.83, 0.83);
+    return true;
+  }
   function working() {
     input.release();
     velocity.set(0, 0);
@@ -992,7 +1516,7 @@ export function runGame(
   function finishWith(name: string | undefined) {
     if (!name) return;
     emoteCharacter(name, 'Cheer', 1.55);
-    if (quests.markCompleted(name)) updateQuestHud();
+    greet(name);
   }
   function shapeSnow(name?: string) {
     working();
@@ -1004,7 +1528,7 @@ export function runGame(
       (point) => {
         const result = activities.buildSnowman();
         audio.cue(result.win ? 'win' : 'gift');
-        if (!reduced()) lights.show('frost', point);
+        lights.show('frost', point);
         notifyQuestAction('snowman');
         finishWith(name);
         toast(result.message, 2000);
@@ -1027,7 +1551,7 @@ export function runGame(
         const workshop = cottage.workshop;
         toast(train ? workshop.windTrain() : workshop.activate(p), 2100);
         audio.cue('gift');
-        if (!reduced()) lights.show('glint', point);
+        lights.show('glint', point);
         notifyQuestAction('workshop');
         finishWith(name);
       },
@@ -1044,7 +1568,7 @@ export function runGame(
         valley.ringBell();
         sleigh.request();
         audio.cue('bell');
-        if (!reduced()) lights.show('glint', point);
+        lights.show('glint', point);
         net.sendEvent('bell', { ...landmarks.bell, y: point.y });
         notifyQuestAction('bell');
         finishWith(name);
@@ -1065,24 +1589,61 @@ export function runGame(
       const { x, z } = point,
         y = point.y - 0.965;
       valley.releaseLantern(x, y, z, color);
-      if (!reduced()) lights.show('warmth', point);
+      lights.show('warmth', point);
       audio.cue('lantern');
       net.sendEvent('lantern', { x, y, z }, color);
-      if (name && quests.markCompleted(name)) updateQuestHud();
+      if (name) greet(name);
       notifyQuestAction('lantern');
     });
   }
 
   function triggerInteract() {
+    if (pair) return acceptPair();
     if (taskMotion || jumping) return;
     const opt = findNearbyInteract();
     if (!opt) return;
     const p = localActor.root.position;
+    if (opt.peer) return playerAction('wave', opt.peer);
     if (opt.kind === 'npc' && opt.npcName) {
       doNpcWave(opt.npcName);
       return;
     }
     if (opt.kind === 'cottageDoor' && opt.activity) return void enterCottageActivity(opt.activity);
+    if (opt.kind === 'winter') {
+      const job = winter.nearby(p);
+      if (job) {
+        working();
+        manualOrbit = false;
+        taskMotion = winter.start(job, localActor);
+      }
+      return;
+    }
+    if (opt.kind === 'plot') {
+      working();
+      setBuildMode(true);
+      if (builder.active && !builder.draft) drawPlan();
+      return;
+    }
+    if (opt.kind === 'gather' && opt.gatherId !== undefined) {
+      startChop(opt.gatherId);
+      return;
+    }
+    if (opt.kind === 'furniture') {
+      const item = builder.nearbyUse(p);
+      if (!item) return;
+      velocity.set(0, 0);
+      waving = cheering = 0;
+      yaw = item.yaw;
+      if (item.fire) {
+        warming = 4;
+        return;
+      }
+      warming = 0;
+      craftedSeat = item;
+      seatedId = valley.seats.length;
+      audio.cue('sit');
+      return;
+    }
     if (opt.kind === 'workshop') return useBench(opt.label.includes('train'));
     if (opt.kind === 'friends') {
       working();
@@ -1117,7 +1678,7 @@ export function runGame(
           (point) => {
             if (delivering !== activities.status.delivery) return;
             const result = activities.interact(from);
-            if (!reduced()) lights.show('glint', point);
+            lights.show('glint', point);
             if (delivering) notifyQuestAction('gift_delivery');
             audio.cue(result.win ? 'win' : 'gift');
             toast(result.message, 2600);
@@ -1189,7 +1750,7 @@ export function runGame(
     desiredRadius = radius;
     desiredPhi = phi;
     desiredFov = fov;
-    cameraTransition = animate && !reduced() ? 1 : 0;
+    cameraTransition = animate ? 1 : 0;
     if (!cameraTransition) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -1202,10 +1763,14 @@ export function runGame(
   }
 
   function travel(zone: string) {
+    stopPair();
+    snow.cancel();
     encounter = null;
     taskMotion = null;
     const [x, z, dx, dy, dz, r, phi, theta, fov] = WAYPOINTS[zone];
     input.release();
+    builder.grove.cancel();
+    if (builder.active) setBuildMode(false);
     if (inside()) director.followMode('exterior');
     activities.leaveIce();
     localActor.upstairs = false;
@@ -1242,10 +1807,10 @@ export function runGame(
     if (fixedCamera || !orbit.enabled) return;
     const p = localActor.root.position;
     const nearTree = Math.hypot(p.x + 24, p.z - 24) < 14;
-    const ceremonyFocus = nearTree && !reduced() ? ceremony.getFocusPoint() : null;
+    const ceremonyFocus = nearTree ? ceremony.getFocusPoint() : null;
     if (velocity.lengthSq() > 0.05 && framing === 1) {
       framing = 0;
-      departure = reduced() ? 0 : 1;
+      departure = 1;
       if (!manualOrbit)
         setOrbit(13.8, 1.346, orbit.getAzimuthalAngle(), camera.aspect < 1 ? 60 : 45, true);
     }
@@ -1261,13 +1826,15 @@ export function runGame(
       );
     } else if (ceremonyFocus) {
       aim.copy(ceremonyFocus).lerp(delta.set(-24, 5.5, 24), 0.5);
-    } else if (framing) aim.copy(p).add(focusBias);
-    else {
+    } else if (framing) {
+      aim.copy(p).add(focusBias);
+      if (!manualOrbit && focusBias.y > 5 && (pair || nearbyPlayers().length)) aim.y -= 1.55;
+    } else {
       aim.set(p.x + velocity.x * 0.12, p.y + 1.62, p.z + velocity.y * 0.12);
       if (departure > 0)
         aim.lerp(delta.copy(p).add(focusBias), T.MathUtils.smoothstep(departure, 0, 1));
     }
-    const spring = reduced() ? 1 : 1 - Math.exp(-dt * (ceremonyFocus ? 3.5 : indoor ? 6.5 : 9.5));
+    const spring = 1 - Math.exp(-dt * (ceremonyFocus ? 3.5 : indoor ? 6.5 : 9.5));
     delta.subVectors(aim, orbit.target).multiplyScalar(spring);
     orbit.target.add(delta);
     camera.position.add(delta);
@@ -1291,6 +1858,7 @@ export function runGame(
 
   function view(mode: CottageViewMode) {
     const indoor = mode !== 'exterior';
+    if (indoor && builder.active) setBuildMode(false);
     if (indoor === steppedInside) return;
     steppedInside = indoor;
     framing = 0;
@@ -1316,6 +1884,8 @@ export function runGame(
   }
 
   function visit() {
+    stopPair();
+    snow.cancel();
     encounter = null;
     taskMotion = null;
     jumping = waving = warming = cheering = wishingAnim = 0;
@@ -1333,6 +1903,7 @@ export function runGame(
   }
   const input = controls({
     jump() {
+      stopPair();
       encounter = null;
       taskMotion = null;
       if (seatedId >= 0) {
@@ -1361,16 +1932,11 @@ export function runGame(
       if (isOnFrozenPond(p.x, p.z)) notifyQuestAction('lake_emote');
     },
     interact: triggerInteract,
-    hug() {
-      const opt = findNearbyInteract();
-      if (opt?.kind === 'npc' && opt.npcName) doNpcHug(opt.npcName);
-    },
-    special() {
-      const opt = findNearbyInteract();
-      if (opt?.kind === 'npc' && opt.npcName && SPECIAL_ACTIONS[opt.npcName]) {
-        doNpcSpecial(opt.npcName);
-      }
-    },
+    snowball: () => throwSnow(),
+    hug: () => personAction('hug'),
+    special: () => personAction('five'),
+    dance: () => personAction('dance'),
+    twirl: () => personAction('twirl'),
     warmOrCheer() {
       if (jumping || encounter || taskMotion) return;
       input.release();
@@ -1394,7 +1960,7 @@ export function runGame(
         cheering = 1.55;
         waving = warming = 0;
         audio.cue('cheer');
-        if (!reduced()) yard.burst(p.x, p.y + 1.5, p.z, 28);
+        yard.burst(p.x, p.y + 1.5, p.z, 28);
         net.sendEvent('cheer', { x: p.x, y: p.y, z: p.z });
         notifyQuestAction('cheer');
         if (isOnFrozenPond(p.x, p.z)) notifyQuestAction('lake_emote');
@@ -1405,11 +1971,21 @@ export function runGame(
       triggerLanternRelease();
     },
     pause() {
+      if (pair) return stopPair();
       if (menu().open) closeAnyModal(menu());
-      else if (!document.querySelector('dialog[open]')) openModal(menu());
+      else if (!document.querySelector('dialog[open]')) {
+        updateGuideName();
+        el('goal').textContent = coarse.matches
+          ? 'Move with the stick. Drag to look around.'
+          : 'Use WASD or the arrow keys to walk. Drag to look around.';
+        el('soundLabel').textContent = audio.isMuted() ? 'Sound off' : 'Sound on';
+        el('tips').removeAttribute('open');
+        openModal(menu());
+      }
     },
     sound() {
       audio.setMuted(!audio.isMuted());
+      el('soundLabel').textContent = audio.isMuted() ? 'Sound off' : 'Sound on';
       el('sound').setAttribute('aria-pressed', String(!audio.isMuted()));
       setIcon('sound', audio.isMuted() ? 'mute' : 'volume');
       if (!audio.isMuted()) audio.cue('wave');
@@ -1427,19 +2003,53 @@ export function runGame(
   });
 
   el('interactBtn').onclick = triggerInteract;
-  el('npcWaveBtn').onclick = () => {
-    const opt = findNearbyInteract();
-    if (opt?.kind === 'npc' && opt.npcName) doNpcWave(opt.npcName);
+  el('npcWaveBtn').onclick = () => personAction('wave');
+  el('npcHugBtn').onclick = () => personAction('hug');
+  el('npcSpecialBtn').onclick = () => personAction('five');
+  el('playerDance').onclick = () => personAction('dance');
+  el('playerTwirl').onclick = () => personAction('twirl');
+  function leaveGuide() {
+    closeAnyModal(menu());
+    if (builder.active) setBuildMode(false);
+  }
+  el('wishBtn').onclick = () => {
+    leaveGuide();
+    void openWishingModal();
   };
-  el('npcHugBtn').onclick = () => {
-    const opt = findNearbyInteract();
-    if (opt?.kind === 'npc' && opt.npcName) doNpcHug(opt.npcName);
+  el('guideFriends').onclick = () => {
+    leaveGuide();
+    toggleQuestJournal();
   };
-  el('npcSpecialBtn').onclick = () => {
-    const opt = findNearbyInteract();
-    if (opt?.kind === 'npc' && opt.npcName) doNpcSpecial(opt.npcName);
+  el('guidePark').onclick = () => {
+    leaveGuide();
+    followTrail();
+    if (inside()) toast('Step outside to follow the trail.');
   };
-  document.getElementById('wishBtn')?.addEventListener('click', () => void openWishingModal());
+  el('guideFir').onclick = () => {
+    leaveGuide();
+    if (inside()) {
+      toast('Step outside to find a red-banded fir.');
+      return;
+    }
+    const p = localActor.root.position;
+    const tree = builder.grove.nearest(p.x, p.z);
+    if (!tree) return toast('The firs are growing back.');
+    route = 'wood';
+    mutedTrail = false;
+  };
+  const more = el('moreActions'),
+    extras = el('extraActions');
+  function setExtraActions(open: boolean) {
+    extras.hidden = !open;
+    more.setAttribute('aria-expanded', String(open));
+  }
+  more.onclick = () => setExtraActions(extras.hidden);
+  extras.onclick = () => setExtraActions(false);
+  document.addEventListener('pointerdown', (event) => {
+    if (!extras.hidden && event.target instanceof Element && !event.target.closest('.buttons'))
+      setExtraActions(false);
+  });
+
   document.getElementById('swapCharBtn')?.addEventListener('click', () => {
     const next = net.toggleWanderer();
     setActiveWanderer(next);
@@ -1453,12 +2063,25 @@ export function runGame(
     setOrbit(inside() ? 14.5 : 13.8, inside() ? 1.34 : 1.346, 0, camera.aspect < 1 ? 60 : 45, true);
     closeAnyModal(menu());
   };
-  let venues: Awaited<ReturnType<typeof import('./games/district').createActivityVenues>> | undefined;
+  let venues:
+    Awaited<ReturnType<typeof import('./games/district').createActivityVenues>> | undefined;
+  let returnPorch: (typeof cottage.cottageDoors)[number] | undefined;
   let enteringVenue = false;
   let doorCooldown = 0;
   async function enterCottageActivity(activity: CottageActivity) {
     if (enteringVenue || venues?.active) return;
+    stopPair();
+    snow.cancel();
+    if (builder.active) setBuildMode(false);
     closeAnyModal(mapModal());
+    const pos = localActor.root.position;
+    returnPorch = cottage.cottageDoors
+      .filter((d) => d.activity === activity)
+      .sort(
+        (a, b) =>
+          Math.hypot(pos.x - a.doorX, pos.z - a.doorZ) -
+          Math.hypot(pos.x - b.doorX, pos.z - b.doorZ),
+      )[0];
     enteringVenue = true;
     input.release();
     velocity.set(0, 0);
@@ -1478,7 +2101,7 @@ export function runGame(
           velocity.set(0, 0);
           doorCooldown = 1.6;
           // Step cleanly back out onto the porch of the exact cottage whose door you exited!
-          const door = cottage.cottageDoors.find((d) => d.activity === exitedSport);
+          const door = returnPorch?.activity === exitedSport ? returnPorch : undefined;
           if (door) {
             yaw = door.outYaw;
             localActor.step(0, door.porchX, door.porchZ, yaw, 0, true);
@@ -1487,18 +2110,17 @@ export function runGame(
             manualOrbit = false;
             setOrbit(13.2, 1.32, door.outYaw, camera.aspect < 1 ? 60 : 45, false);
           }
-          if (!reduced()) {
-            canvas.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' });
-          }
+          canvas.animate([{ opacity: 0.25 }, { opacity: 1 }], {
+            duration: 420,
+            easing: 'ease-out',
+          });
           snapBoom = true;
         },
       );
       input.release();
       if (document.querySelector('dialog[open]')) return;
-      if (!reduced()) {
-        canvas.animate([{ opacity: 0.28 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' });
-      }
-      venues.enter(activity, localActor.id, reduced());
+      canvas.animate([{ opacity: 0.28 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' });
+      venues.enter(activity, localActor.id);
       orbit.enabled = false;
       hud.hidden = true;
     } catch (error) {
@@ -1508,6 +2130,620 @@ export function runGame(
       enteringVenue = false;
     }
   }
+  // -------------------------------------------------------------------------
+  // Open-World Crafting, Decorating & Named Village House Builder
+  // -------------------------------------------------------------------------
+  let buildCategory: BuildCategory = 'houses';
+  let saving = false,
+    locked = false,
+    paint = HOUSE_ACCENTS[0].hex;
+  let plotTarget: { x: number; z: number } | undefined;
+  let route: 'wood' | 'park' | 'home' | 'plot' | null = null,
+    leg = 0;
+  const routeHint = el('routeHint');
+  const trail = buildTrail(builder.group);
+  let mutedTrail = false;
+  function atPlot() {
+    const p = localActor.root.position;
+    return !!plotTarget && Math.hypot(plotTarget.x - p.x, plotTarget.z - p.z) <= 8.6;
+  }
+  function findPlot() {
+    const lot = builder.findClearing();
+    if (!lot) return false;
+    if (builder.active) setBuildMode(false);
+    plotTarget = { x: lot.x, z: lot.z };
+    route = 'plot';
+    return true;
+  }
+  routeHint.onclick = () => {
+    if (route === 'wood' || route === 'plot') mutedTrail = true;
+    route = null;
+    routeHint.hidden = true;
+  };
+  el('showTrail').onclick = followTrail;
+  function followTrail() {
+    closeAnyModal(mapModal());
+    if (builder.active) setBuildMode(false);
+    const p = localActor.root.position;
+    leg = summitPath.reduce(
+      (best, [x, z], i) =>
+        Math.hypot(x - p.x, z - p.z) <
+        Math.hypot(summitPath[best][0] - p.x, summitPath[best][1] - p.z)
+          ? i
+          : best,
+      0,
+    );
+    route = 'park';
+  }
+  function guide() {
+    framedTarget = undefined;
+    trail.hide();
+    const p = localActor.root.position;
+    const home = builder.owned();
+    if (route === 'plot' && home) route = null;
+    if (route === 'plot' && !builder.active && !builder.canAfford('house_custom')) route = 'wood';
+    const quiet =
+      builder.active ||
+      inside() ||
+      !!builder.room ||
+      builder.grove.busy ||
+      !!encounter ||
+      !!snow.partner ||
+      !!taskMotion ||
+      seatedId >= 0 ||
+      hudHidden ||
+      !!document.querySelector('dialog[open]');
+    routeHint.hidden = !route || quiet;
+    if (quiet) return;
+    if (!route) {
+      // A nearby axe invitation is passive until the player chooses to follow it.
+      if (!mutedTrail && !home && builder.inventory.timber === 0) {
+        const fir = builder.grove.nearest(p.x, p.z);
+        if (fir && fir.d < 10) trail.show('wood', fir.pos, p, time, true);
+      }
+      return;
+    }
+    const target =
+      route === 'plot'
+        ? plotTarget
+        : route === 'home' && home
+          ? builder.porch(home)
+          : route === 'wood'
+            ? builder.grove.nearest(p.x, p.z)?.pos
+            : route === 'park'
+              ? { x: summitPath[leg][0], z: summitPath[leg][1] }
+              : builder.owned();
+    if (!target) {
+      routeHint.hidden = true;
+      route = null;
+      return;
+    }
+    const dx = target.x - p.x,
+      dz = target.z - p.z,
+      d = Math.hypot(dx, dz);
+    if (route !== 'park') {
+      if (route === 'plot' || (route === 'wood' && stage.camera.aspect < 0.9))
+        framedTarget = target;
+      trail.show(route, target, p, time);
+      if (route === 'wood' && d < 2.45) {
+        routeHint.hidden = true;
+        return;
+      }
+    }
+    if (route !== 'plot' && d < (route === 'home' ? 1.5 : 2.22)) {
+      if (route === 'park' && leg < summitPath.length - 1) {
+        leg++;
+        return;
+      }
+      trail.hide();
+      if (route === 'park') {
+        audio.cue('bell');
+        toast('Northstar Games · Walk to a door to play');
+      }
+      route = null;
+      return;
+    }
+    const a = Math.atan2(dx, -dz) + orbit.getAzimuthalAngle();
+    routeHint.querySelector('span')!.style.transform = 'rotate(' + a + 'rad)';
+    // Point to the next bend but show the distance to the actual destination.
+    let remaining = d;
+    if (route === 'park') {
+      for (let i = leg + 1; i < summitPath.length; i++) {
+        const [x, z] = summitPath[i - 1];
+        remaining += Math.hypot(summitPath[i][0] - x, summitPath[i][1] - z);
+      }
+    }
+    const label =
+      (route === 'wood'
+        ? 'Red-banded fir'
+        : route === 'park'
+          ? 'Northstar'
+          : route === 'plot'
+            ? 'Clearing'
+            : 'Home') +
+      '  ·  ' +
+      Math.round(remaining) +
+      ' m';
+    if (routeHint.querySelector('b')!.textContent !== label)
+      routeHint.querySelector('b')!.textContent = label;
+  }
+  const houseName = el<HTMLInputElement>('houseNameInput'),
+    author = el<HTMLInputElement>('houseBuilderInput');
+  const recycle = el<HTMLDialogElement>('recycleModal');
+  const tools = el('buildItems');
+  function chooseAccent(hex: string) {
+    paint = hex;
+    el('houseAccentRow').replaceChildren();
+    for (const acc of HOUSE_ACCENTS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wish-gem' + (paint === acc.hex ? ' active' : '');
+      btn.style.setProperty('--c', acc.hex);
+      btn.title = acc.name;
+      btn.setAttribute('aria-label', acc.name);
+      btn.setAttribute('aria-pressed', String(paint === acc.hex));
+      btn.onclick = () => chooseAccent(acc.hex);
+      el('houseAccentRow').append(btn);
+    }
+  }
+  function action(label: string, fn: () => void, cost?: string) {
+    const btn = document.createElement('button');
+    btn.className = 'build-card';
+    btn.onclick = fn;
+    btn.type = 'button';
+    const name = document.createElement('span');
+    name.className = 'build-card-name';
+    name.textContent = label;
+    btn.append(name);
+    if (cost) {
+      const sub = document.createElement('span');
+      sub.className = 'build-card-cost';
+      sub.textContent = cost;
+      btn.append(sub);
+    }
+    tools.append(btn);
+    return btn;
+  }
+  function pickKind(kind: string) {
+    builder.selectKind(kind);
+    locked = false;
+    const p = localActor.root.position;
+    builder.updateGhostFromPlayer(p.x, p.z, yaw);
+    if (getSpec(kind).isHouse && !builder.getGhostState().valid) locked = builder.suggest();
+    renderBuildDock();
+  }
+  function edit(selection: Pick) {
+    if (!builder.mine(selection.record)) {
+      toast('You can only edit your own creations.');
+      return;
+    }
+    const { record: r, index } = selection;
+    const item = index === undefined ? r : r.room![index];
+    buildCategory = getSpec(item.kind).category;
+    builder.selectKind(item.kind, selection);
+    locked = true;
+    renderBuildDock();
+  }
+  function myHome() {
+    const r = builder.owned();
+    if (!r) return;
+    buildCategory = 'houses';
+    edit({ record: r });
+  }
+  function tab(cat: BuildCategory) {
+    buildCategory = cat;
+    if (cat === 'houses' && builder.owned()) {
+      myHome();
+      return;
+    }
+    pickKind(BUILD_CATALOG.find((c) => c.category === cat)!.kind);
+  }
+  const design = createPlanEditor(openModal, closeAnyModal, () => audio.cue('woodStep'));
+  function drawPlan(existing?: BuildRecord) {
+    if (saving) return;
+    design(existing, builder.draft, builder.inventory.timber, (layout) => {
+      if (existing) {
+        if (builder.getRecord(existing.id) !== existing) {
+          toast('Home changed. Reopen your layout.');
+          return;
+        }
+        const { id, kind, x, z, yaw, label, builderName, accent } = existing;
+        const credit = existing.layout ? timber(existing.layout) : getSpec(kind).cost.timber!;
+        void save(
+          { kind, x, z, yaw, label, builderName, accent, layout, replaceId: id },
+          credit - timber(layout),
+          'Layout updated',
+        );
+      } else {
+        builder.setDraft(layout);
+        const previous = builder.getGhostState();
+        builder.selectKind('house_custom');
+        builder.rotate(previous.yaw);
+        const st = builder.getGhostState();
+        locked =
+          st.valid ||
+          (route === 'plot' && atPlot() && st.reason === 'Step clear of the preview') ||
+          builder.suggest();
+        renderBuildDock();
+      }
+    });
+  }
+  function renderBuildDock() {
+    if (!builder.active) return;
+    el('buildResources').textContent = builder.inventory.timber + ' timber';
+    const editPick = builder.editing,
+      spec = getSpec(builder.selectedKind);
+    const selecting = builder.removeMode;
+    el('buildRemoveBtn').classList.toggle('active', selecting);
+    el('buildRemoveBtn').textContent = selecting ? 'Cancel' : 'Edit';
+    el('myHouseBtn').hidden = !builder.owned() || (!!editPick && !!spec.isHouse);
+    const newHouse = !!spec.isHouse && !editPick;
+    el('buildPlaceBtn').hidden = el('buildRotateBtn').hidden =
+      selecting || (newHouse && !builder.draft);
+    el('buildPlaceBtn').textContent = editPick ? 'Move' : spec.isHouse ? 'Build' : 'Craft';
+    el('findPlot').hidden =
+      !!editPick ||
+      !!builder.owned() ||
+      buildCategory !== 'houses' ||
+      !builder.draft ||
+      !builder.canAfford('house_custom');
+    el('buildGatherBtn').hidden = !!editPick || !el('findPlot').hidden;
+    tools.replaceChildren();
+    tools.classList.toggle('home-tools', !!editPick && !!spec.isHouse);
+    document
+      .querySelectorAll<HTMLButtonElement>('.build-tab')
+      .forEach((btn) =>
+        btn.classList.toggle('active', !selecting && btn.dataset.bcat === buildCategory),
+      );
+    if (selecting) {
+      if (builder.owned()) action(builder.owned()!.label || 'My home', myHome, 'Edit home');
+      builder
+        .owned()
+        ?.room?.forEach((item, index) =>
+          action(getSpec(item.kind).name, () => edit({ record: builder.owned()!, index }), 'Room'),
+        );
+    } else if (editPick) {
+      const r = editPick.record;
+      if (spec.isHouse) {
+        action('Name & paint', () => openHouse(true), r.label);
+        action('Find home', () => {
+          setBuildMode(false);
+          route = 'home';
+        });
+        action('Layout', () => drawPlan(r), 'Remodel');
+      }
+      action(
+        'Recycle',
+        () => {
+          const n = editPick.index === undefined ? costOf(r).timber : spec.cost.timber;
+          el('recycleText').textContent =
+            (spec.isHouse ? 'The house and all its furniture' : 'This item') +
+            ' will be removed. You’ll get ' +
+            n +
+            ' timber back.';
+          openModal(recycle);
+        },
+        '+' + (editPick.index === undefined ? costOf(r).timber : spec.cost.timber) + ' timber',
+      ).classList.add('reclaim');
+      if (!spec.isHouse)
+        action('Cancel', () => {
+          builder.setRemoveMode(true);
+          renderBuildDock();
+        });
+    } else if (spec.isHouse) {
+      const plan = builder.draft;
+      const btn = action(
+        plan ? 'Edit layout' : 'Draw layout',
+        () => drawPlan(),
+        plan ? timber(plan) + ' timber' : 'Floors, walls, doors & roofs',
+      );
+      btn.id = 'designHouse';
+      if (plan || builder.inventory.timber) btn.classList.add('selected');
+      if (plan)
+        action(
+          'New spot',
+          () => {
+            locked = builder.suggest();
+            updateBuildHint();
+          },
+          'Nearby clearing',
+        );
+    } else {
+      for (const item of BUILD_CATALOG.filter((c) => c.category === buildCategory)) {
+        const card = action(item.name, () => pickKind(item.kind), formatCost(item.cost));
+        card.classList.toggle('selected', spec.kind === item.kind);
+        card.classList.toggle('locked', !builder.canAfford(item.kind));
+      }
+    }
+    updateBuildHint();
+  }
+  function updateBuildHint() {
+    if (!builder.active) return;
+    const st = builder.getGhostState(),
+      editPick = builder.editing;
+    const hint = el('buildStatusHint'),
+      spec = getSpec(builder.selectedKind);
+    const noPlan = spec.isHouse && !editPick && !builder.draft;
+    const short = !editPick && !builder.canAfford(spec.kind);
+    const text = saving
+      ? 'Saving…'
+      : builder.removeMode
+        ? 'Select one of your creations to edit it.'
+        : noPlan
+          ? builder.inventory.timber
+            ? ''
+            : 'One fir gives 4 timber.'
+          : short
+            ? 'Need ' + (builder.price(spec.kind) - builder.inventory.timber) + ' more timber.'
+            : '';
+    const label =
+      text ||
+      (noPlan
+        ? ''
+        : st.reason ||
+          (editPick
+            ? 'Tap a new spot, rotate, then choose Move.'
+            : st.roomId
+              ? 'Placing in your home · Tap the floor to reposition.'
+              : 'Tap snow to move the preview.'));
+    hint.hidden = !label;
+    const first = !!spec.isHouse && !editPick && !builder.removeMode && !saving;
+    el('buildGatherBtn').classList.toggle('suggested', first && short);
+    el('designHouse')?.classList.toggle('suggested', !!(first && noPlan && !short));
+    el('buildPlaceBtn').classList.toggle('suggested', !!(first && !noPlan && !short && st.valid));
+    if (hint.textContent !== label) hint.textContent = label;
+    hint.classList.toggle('bad', !noPlan && !builder.removeMode && !saving && (short || !st.valid));
+    el<HTMLButtonElement>('buildPlaceBtn').disabled = !!noPlan || saving || short || !st.valid;
+  }
+  function setBuildMode(next: boolean) {
+    if (
+      next &&
+      (inside() || builder.grove.busy || taskMotion || encounter || jumping || seatedId >= 0)
+    ) {
+      toast('Finish your action and step outside to build.');
+      return;
+    }
+    builder.setActive(next);
+    el('hud').classList.toggle('building', next);
+    el('buildBtn').classList.toggle('active', next);
+    el('buildDock').hidden = !next;
+    if (next) {
+      setExtraActions(false);
+      const lot =
+        route === 'plot' && atPlot() && !builder.owned() && !builder.room ? plotTarget : undefined;
+      if (route !== 'plot') route = null;
+      tab(builder.room ? 'furniture' : 'houses');
+      if (lot) {
+        builder.previewAt(lot.x, lot.z);
+        locked = true;
+        updateBuildHint();
+      }
+    }
+  }
+  type Payload = Parameters<typeof net.placeBuild>[0];
+  let houseDraft: Payload | undefined;
+  function openHouse(renaming: boolean) {
+    const r = builder.editing?.record,
+      st = builder.getGhostState();
+    if (renaming && !r) return;
+    houseDraft =
+      renaming && r
+        ? { kind: r.kind, x: r.x, z: r.z, yaw: r.yaw, replaceId: r.id }
+        : { kind: builder.selectedKind, layout: builder.draft, x: st.x, z: st.z, yaw: st.yaw };
+    houseName.value = r?.label ?? '';
+    author.value = r?.builderName ?? net.getSession().displayName;
+    el('houseError').textContent = '';
+    el('houseModalTitle').textContent = r ? 'Edit your home' : 'Name your home';
+    el('houseSubmitBtn').textContent = r
+      ? 'Save changes'
+      : 'Build · ' + builder.price(builder.selectedKind) + ' timber';
+    chooseAccent(r?.accent ?? HOUSE_ACCENTS[0].hex);
+    openModal(houseModal());
+  }
+  async function save(payload: Payload, delta: number, msg: string) {
+    if (saving || builder.inventory.timber + delta < 0) return;
+    saving = true;
+    updateBuildHint();
+    try {
+      const res = await net.placeBuild(payload);
+      if (!res.ok) {
+        if (houseModal().open) el('houseError').textContent = res.message;
+        else toast(res.message);
+        return;
+      }
+      closeAnyModal(houseModal());
+      builder.spendAndRefund({ timber: Math.abs(delta) }, delta > 0);
+      builder.addRecord(res.build, !payload.replaceId);
+      audio.cue('craft');
+      yard.burst(payload.x, terrainHeightAt(payload.x, payload.z) + 1, payload.z, 23);
+      toast(msg);
+      if (!payload.replaceId && getSpec(payload.kind).isHouse) {
+        builder.setDraft();
+        mutedTrail = true;
+        plotTarget = undefined;
+        route = 'home';
+      }
+      if (getSpec(payload.kind).isHouse && payload.room === undefined) setBuildMode(false);
+      else if (builder.active) tab(buildCategory);
+    } finally {
+      saving = false;
+      renderBuildDock();
+    }
+  }
+  async function confirmPlaceAtGhost() {
+    if (saving || builder.removeMode || !builder.active) return;
+    const spec = getSpec(builder.selectedKind),
+      e = builder.editing;
+    if (spec.isHouse && !e && !builder.draft) {
+      drawPlan();
+      return;
+    }
+    const st = builder.getGhostState();
+    if (!st.valid || (!e && !builder.canAfford(spec.kind))) {
+      updateBuildHint();
+      return;
+    }
+    if (spec.isHouse && !e) {
+      openHouse(false);
+      return;
+    }
+    const delta = e ? 0 : -spec.cost.timber!;
+    if (st.roomId) {
+      const r = builder.getRecord(st.roomId)!;
+      const room = [...(r.room ?? [])];
+      room[e?.index ?? room.length] = { kind: spec.kind, x: st.u, z: st.v, yaw: st.yaw - r.yaw };
+      await save(
+        { ...r, room, replaceId: r.id },
+        delta,
+        e ? 'Furniture moved' : 'Added to your room',
+      );
+    } else
+      await save(
+        {
+          kind: spec.kind,
+          x: st.x,
+          z: st.z,
+          yaw: st.yaw,
+          replaceId: e?.record.id,
+          label: e?.record.label,
+          builderName: e?.record.builderName,
+          accent: e?.record.accent,
+        },
+        delta,
+        e ? 'Moved ' + spec.name : 'Crafted ' + spec.name,
+      );
+  }
+  el('buildBtn').onclick = () => setBuildMode(!builder.active);
+  el('buildCloseBtn').onclick = () => setBuildMode(false);
+  el('buildRotateBtn').onclick = () => {
+    builder.rotate(Math.PI / 12);
+    updateBuildHint();
+  };
+  el('buildRemoveBtn').onclick = () => {
+    if (builder.removeMode) tab(buildCategory);
+    else {
+      builder.setRemoveMode(true);
+      renderBuildDock();
+    }
+  };
+  el('buildPlaceBtn').onclick = () => void confirmPlaceAtGhost();
+  el('myHouseBtn').onclick = myHome;
+  el('findPlot').onclick = () => {
+    if (!findPlot()) toast('Try an open spot off the path.');
+  };
+  el('buildGatherBtn').onclick = () => {
+    setBuildMode(false);
+    const p = localActor.root.position,
+      tree = builder.grove.nearest(p.x, p.z);
+    if (!tree) {
+      toast('The firs are growing back.');
+      return;
+    }
+    mutedTrail = false;
+    route = 'wood';
+    if (tree.d < 2.4) startChop(tree.id);
+  };
+  document
+    .querySelectorAll<HTMLButtonElement>('.build-tab')
+    .forEach((btn) => (btn.onclick = () => tab(btn.dataset.bcat as BuildCategory)));
+  el('keepBuild').onclick = () => closeAnyModal(recycle);
+  recycle.oncancel = (e) => {
+    e.preventDefault();
+    closeAnyModal(recycle);
+  };
+  el('recycleBuild').onclick = async () => {
+    if (saving) return;
+    closeAnyModal(recycle);
+    const e = builder.editing;
+    if (!e) return;
+    const r = e.record;
+    if (e.index !== undefined) {
+      const room = [...(r.room ?? [])],
+        item = room.splice(e.index, 1)[0];
+      return save(
+        { ...r, replaceId: r.id, room },
+        getSpec(item.kind).cost.timber!,
+        'Recycled furniture',
+      );
+    }
+    saving = true;
+    try {
+      const res = await net.removeBuild(r.id);
+      if (!res.ok) {
+        toast(res.message ?? 'Could not recycle.');
+        return;
+      }
+      builder.removeRecord(r.id);
+      builder.spendAndRefund(costOf(r), true);
+      audio.cue('craft');
+      setBuildMode(false);
+      toast('Recycled · +' + costOf(r).timber + ' timber');
+    } finally {
+      saving = false;
+    }
+  };
+  el('closeHouseModal').onclick = () => closeAnyModal(houseModal());
+  houseModal().oncancel = (e) => {
+    e.preventDefault();
+    closeAnyModal(houseModal());
+  };
+  el<HTMLFormElement>('houseForm').onsubmit = (e) => {
+    e.preventDefault();
+    if (!houseDraft) return;
+    const label = houseName.value.replace(/[<>]/g, '').trim(),
+      builderName = author.value.replace(/[<>]/g, '').trim();
+    if (label.length < 2 || !builderName) {
+      el('houseError').textContent = 'Add a house name and builder name.';
+      return;
+    }
+    void save(
+      { ...houseDraft, label, builderName, accent: paint },
+      houseDraft.replaceId ? 0 : -builder.price(houseDraft.kind),
+      houseDraft.replaceId ? 'Home updated' : 'Welcome to ' + label + '!',
+    );
+  };
+  function startChop(id: number) {
+    if (builder.grove.busy || jumping || taskMotion || encounter) return;
+    input.release();
+    velocity.set(0, 0);
+    builder.grove.begin(id, localActor);
+  }
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || venues?.active) return;
+      if (document.querySelector('dialog[open]')) return;
+      if (e.code === 'KeyB' && !e.repeat) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setBuildMode(!builder.active);
+        return;
+      }
+      if (!builder.active) return;
+      if (e.code === 'KeyQ') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        builder.rotate(-Math.PI / 12);
+        updateBuildHint();
+      } else if (e.code === 'KeyE') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        builder.rotate(Math.PI / 12);
+        updateBuildHint();
+      } else if (e.code === 'Escape' && !e.repeat) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setBuildMode(false);
+      } else if ((e.code === 'Enter' || e.code === 'KeyF') && !e.repeat && !builder.removeMode) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        void confirmPlaceAtGhost();
+      }
+    },
+    true,
+  );
+
   el('closeMap').onclick = toggleMap;
   mapModal().oncancel = (e) => {
     e.preventDefault();
@@ -1520,30 +2756,19 @@ export function runGame(
     btn.onclick = () => {
       const zone = btn.dataset.waypoint!;
       closeAnyModal(mapModal());
-      if (!reduced())
-        canvas.animate([{ opacity: 0.22 }, { opacity: 1 }], { duration: 530, easing: 'ease-out' });
+      canvas.animate([{ opacity: 0.22 }, { opacity: 1 }], { duration: 530, easing: 'ease-out' });
       travel(zone);
     };
   });
 
-  reduce().checked = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const motion = () => {
-    document.documentElement.toggleAttribute('data-reduced', reduce().checked);
-    orbit.enableDamping = !reduced();
-    if (reduced()) {
-      director.cancelTravel();
-      cottage.setViewMode(director.getViewMode(), true);
-    }
-  };
-  motion();
-  reduce().onchange = motion;
+  orbit.enableDamping = true;
 
   function takeCamera() {
     manualOrbit = true;
     cameraTransition = 0;
     if (framing === 1) {
       framing = 0;
-      departure = reduced() ? 0 : 1;
+      departure = 1;
     }
   }
   canvas.addEventListener('wheel', takeCamera, { passive: true });
@@ -1555,7 +2780,7 @@ export function runGame(
   let downY = 0;
 
   function hitTarget(e: PointerEvent): {
-    kind: 'door' | 'cottageDoor' | 'owl' | 'card' | 'wish' | 'bell' | 'lantern' | 'photo';
+    kind: 'trail' | 'door' | 'cottageDoor' | 'owl' | 'card' | 'wish' | 'bell' | 'lantern' | 'photo';
     activity?: CottageActivity;
     photo?: CottagePhotoFrame;
   } | null {
@@ -1573,6 +2798,7 @@ export function runGame(
       }
       return null;
     }
+    if (trail.hit(ray)) return { kind: 'trail' };
     if (ray.intersectObject(cast.owl.root, true).length) return { kind: 'owl' };
     if (ray.intersectObject(valley.card.interactive, true).length > 0) return { kind: 'card' };
     if (ray.intersectObject(valley.wishingTreeRoot, true).length > 0) return { kind: 'wish' };
@@ -1603,13 +2829,58 @@ export function runGame(
   });
   canvas.addEventListener('pointermove', (e) => {
     if (e.buttons && Math.hypot(e.clientX - downX, e.clientY - downY) > 4) takeCamera();
+    if (builder.active) {
+      canvas.style.cursor = e.buttons ? 'grabbing' : builder.removeMode ? 'pointer' : 'crosshair';
+      return;
+    }
     canvas.style.cursor = e.buttons ? 'grabbing' : hitTarget(e) ? 'pointer' : 'grab';
   });
   canvas.addEventListener('pointerup', (e) => {
     canvas.style.cursor = '';
     if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+    const rect = canvas.getBoundingClientRect();
+    point.set(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      1 - ((e.clientY - rect.top) / rect.height) * 2,
+    );
+    ray.setFromCamera(point, stage.camera);
+    if (builder.active) {
+      if (builder.removeMode) {
+        const picked = builder.pickPlaced(ray);
+        if (picked) edit(picked);
+        else toast('Select a house or item you built.');
+      } else {
+        locked = true;
+        builder.updateGhostFromRay(ray);
+        updateBuildHint();
+      }
+      return;
+    }
+    const tree = builder.grove.nearest(localActor.root.position.x, localActor.root.position.z);
+    if (trail.hit(ray)) {
+      if (route === 'plot') {
+        if (atPlot()) triggerInteract();
+        else toast('Walk closer to the clearing.', 1300);
+      } else if (route === 'wood' || !route) {
+        if (tree && tree.d <= 2.45) startChop(tree.id);
+        else route = 'wood';
+      }
+      return;
+    }
+    if (
+      seatedId < 0 &&
+      tree &&
+      tree.d <= 2.45 &&
+      ray.intersectObject(builder.grove.trees[tree.id].pivot, true).length
+    ) {
+      startChop(tree.id);
+      return;
+    }
     const hit = hitTarget(e);
-    if (!hit) return;
+    if (!hit) {
+      if (e.button === 0 && e.isPrimary) throwSnow(ray.ray);
+      return;
+    }
     if (hit.kind === 'photo' && hit.photo) openPhotoViewer(hit.photo);
     else if (hit.kind === 'owl') {
       cast.emoteNpc('Owl', 'Cheer', 1.5);
@@ -1626,16 +2897,16 @@ export function runGame(
     } else if (hit.kind === 'lantern') triggerLanternRelease();
   });
 
+  const valleySnow = stage.scene.getObjectByName('Valley snowfall');
   function update(dt: number) {
     if (venues?.active) {
       venues.update(dt);
       return false;
     }
     const { direction, run } = input.read(dt);
-    if (menu().open) return false;
+    if (menu().open || nameDialog.open) return false;
 
-    const ambient = reduced() ? 0 : dt;
-    time += ambient;
+    time += dt;
     lanternCooldown = Math.max(0, lanternCooldown - dt);
     doorCooldown = Math.max(0, doorCooldown - dt);
 
@@ -1650,7 +2921,15 @@ export function runGame(
 
     let actionName = 'idle';
     let jumpHeight: number | undefined;
+    if (
+      seatedId === valley.seats.length &&
+      (!craftedSeat || builder.getRecord(craftedSeat.record.id) !== craftedSeat.record)
+    )
+      seatedId = -1;
+    if (pair && busyForPlayers()) stopPair();
     if (direction.lengthSq() > 0.001) {
+      chosenTarget = undefined;
+      if (pair?.active) stopPair();
       if (seatedId >= 0) {
         seatedId = -1;
         warming = 0;
@@ -1660,21 +2939,47 @@ export function runGame(
       waving = cheering = warming = wishingAnim = 0;
     }
 
+    if (
+      snow.partner &&
+      (!canPlaySnow() ||
+        waving ||
+        cheering ||
+        warming ||
+        (snow.windingUp && (direction.lengthSq() > 0.001 || jumping)) ||
+        p.distanceTo(snow.partner.actor.root.position) > 11)
+    )
+      snow.cancel();
     const onIce = isOnFrozenPond(p.x, p.z);
-    const onBridge = valley.bridgeDeckHeight(p.x, p.z) !== null || lodgeFloor(p.x, p.z) !== null;
+    const onBridge =
+      builder.floor(p.x, p.z) !== null ||
+      valley.bridgeDeckHeight(p.x, p.z) !== null ||
+      lodgeFloor(p.x, p.z) !== null;
 
-    const procedural = !!taskMotion || !!encounter;
-    if (taskMotion) {
+    if (direction.lengthSq() > 0.01 && builder.grove.busy) builder.grove.cancel();
+    const procedural = !!taskMotion || !!encounter || builder.grove.busy || !!snow.partner;
+    if (builder.grove.busy) {
+      yaw = builder.grove.chop(localActor, dt, audio, () => {
+        builder.spendAndRefund({ timber: 4 }, true);
+        if (route === 'wood') route = null;
+        if (!route && !builder.owned() && !mutedTrail) {
+          if (builder.canAfford('house_custom')) findPlot();
+          else route = 'wood';
+        }
+        toast('+4 timber · ' + builder.inventory.timber + ' stored', 1450);
+        if (learning) finishTips();
+      });
+    } else if (taskMotion) {
       const task = taskMotion;
       yaw = task.update(localActor, dt, seatedId >= 0);
       actionName = task.walking ? 'walk' : task.job;
       if (task.done) taskMotion = null;
     } else if (encounter) {
-      yaw = encounter.move(dt);
-      actionName = encounter.progress ? encounter.kind : 'walk';
+      if (pair?.active) advancePair(encounter, pair);
+      else yaw = encounter.move(dt);
+      actionName = encounter.progress ? encounter.kind : pair?.incoming ? 'idle' : 'walk';
       if (actionName === 'hug' && encounter.name === 'Dori') actionName = 'hugDori';
     } else if (seatedId >= 0) {
-      const seat = valley.seats[seatedId];
+      const seat = valley.seats[seatedId] ?? craftedSeat!;
       if (warming > 0) {
         warming = Math.max(0, warming - dt);
         localActor.play('WarmHands', 1, 0.22, true);
@@ -1691,7 +2996,16 @@ export function runGame(
         localActor.play('Sit');
         actionName = 'sit';
       }
-      localActor.step(ambient || dt, seat.x, seat.z, seat.yaw, 0, false, seat.y);
+      const blend = seatedId === valley.seats.length ? 1 - Math.exp(-dt * 16) : 1;
+      localActor.step(
+        dt,
+        p.x + (seat.x - p.x) * blend,
+        p.z + (seat.z - p.z) * blend,
+        seat.yaw,
+        0,
+        false,
+        p.y + (seat.y - p.y) * blend,
+      );
     } else {
       const az = orbit.getAzimuthalAngle();
       const sx = direction.x;
@@ -1726,9 +3040,10 @@ export function runGame(
       if (velocity.length() < 0.03) velocity.set(0, 0);
 
       // Include the new north and east banks.
-      let x = clamp(p.x + velocity.x * dt, -54, 62);
+      let x = clamp(p.x + velocity.x * dt, -62, 62);
       let z = clamp(p.z + velocity.y * dt, -45, 52);
       [x, z] = resolveWalls(x, z, localActor.upstairs);
+      if (!inside()) [x, z] = builder.resolveCollisions(x, z);
       // Only the stair connects the two walkable surfaces at this X,Z.
       if (!inLodge(x, z, true)) localActor.upstairs = false;
       else if (x >= 5.72) localActor.upstairs = z <= -20.5;
@@ -1754,7 +3069,7 @@ export function runGame(
         const k = Math.min(1, jumping / 0.72);
         localActor.play('Jump', 0.78 / 0.72, 0.065);
         const flight = clamp((k - 0.145) / 0.68, 0, 1);
-        jumpHeight = 4 * flight * (1 - flight) * (reduced() ? 0.21 : 0.77);
+        jumpHeight = 4 * flight * (1 - flight) * 0.77;
         localActor.step(dt, x, z, yaw, jumpHeight);
         actionName = 'jump';
         if (k === 1) {
@@ -1780,7 +3095,7 @@ export function runGame(
           lastFoot += distMoved;
           const stride = lerp(0.68, 1.12, runBlend);
           if (lastFoot >= stride) {
-            if (!reduced() && !onBridge) tracks.stamp(x, z, yaw);
+            if (!onBridge) tracks.stamp(x, z, yaw);
             lastFoot -= stride;
             audio.cue(onBridge ? 'woodStep' : 'step');
           }
@@ -1822,7 +3137,7 @@ export function runGame(
     }
     cottage.showLevel(inside() ? p.y : 0);
     cottage.workshop.update(dt);
-    cottage.approachDoor(p.x, p.z, reduced());
+    cottage.approachDoor(p.x, p.z, false);
     // Walking directly into one of the three open West Lane cottage doorways enters naturally!
     if (
       !inside() &&
@@ -1856,10 +3171,20 @@ export function runGame(
     for (const r of remoteAvatars.values()) {
       r.actor.upstairs = r.target.inside && r.target.y > 3.4;
       const sameRoom =
-        r.target.inside === inside() && (!inside() || Math.abs(r.target.y - p.y) < 2.65);
+        r.target.inside === inside() &&
+        r.target.room === builder.room?.id &&
+        (!inside() || Math.abs(r.target.y - p.y) < 2.65);
       r.actor.setVisible(sameRoom);
       if (!sameRoom) continue;
-      r.actor.showName(p, stage.camera);
+      r.actor.showName(pair?.active && pair.peer === r ? r.actor.root.position : p, stage.camera);
+      if (pair?.active && pair.peer === r) {
+        const position = r.actor.root.position;
+        r.curX = position.x;
+        r.curY = position.y;
+        r.curZ = position.z;
+        r.curYaw = r.actor.root.rotation.y;
+        continue;
+      }
       const blend = 1 - Math.exp(-dt * 12);
       r.curX = lerp(r.curX, r.target.x, blend);
       r.curY = lerp(r.curY, r.target.y, blend);
@@ -1899,9 +3224,8 @@ export function runGame(
       time,
       p,
       inside(),
-      reduced(),
       (point, win) => {
-        if (!reduced()) yard.burst(point.x, point.y, point.z, win ? 55 : 17);
+        yard.burst(point.x, point.y, point.z, win ? 55 : 17);
         audio.cue(win ? 'win' : 'gift');
         if (win) {
           toast(win, 3400);
@@ -1910,12 +3234,22 @@ export function runGame(
       },
     );
 
+    const snowPartner = snow.partner?.id ? undefined : snow.partner?.name;
+    const visitors = breaks.update(
+      dt,
+      p,
+      inside(),
+      encounter?.name ?? null,
+      taskMotion?.job,
+      snowPartner,
+    );
+    winter.update(dt, time, taskMotion, inside());
     const withDori = encounter?.name === 'Dori';
     if (withDori || remoteHug !== null) remotePush = false;
     if (remotePush && friends.swing.ready()) {
       remotePush = false;
-      friends.swing.push(reduced());
-      if (!reduced()) lights.show('frost', friends.swing.handle(0));
+      friends.swing.push();
+      lights.show('frost', friends.swing.handle(0));
     }
     friends.update(
       dt,
@@ -1923,26 +3257,61 @@ export function runGame(
       p,
       inside(),
       localActor.upstairs,
-      reduced(),
       !!document.querySelector('dialog[open]') || taskMotion?.job === 'reel',
       toast,
       encounter?.name ?? null,
       withDori ? (encounter?.kind === 'hug' ? encounter.squeeze : null) : remoteHug,
       localActor,
+      visitors,
+      snowPartner,
     );
 
     // Update contextual Interact button or 1-click Character Action Bar (Wave / Hug / Special)
     const interactPrompt = el('interactBtn');
     const npcBar = el('npcActions');
     const nearby = findNearbyInteract();
+    updateTip(nearby, p);
+    const target =
+      canPlaySnow() &&
+      !snow.partner &&
+      !jumping &&
+      !hudHidden &&
+      !document.querySelector('dialog[open]')
+        ? snow.suggest(dt, localActor, nearby?.peer?.id ?? nearby?.npcName)
+        : undefined;
+    snowButton.hidden = !target;
+    if (target && snowTarget.textContent !== target) {
+      snowTarget.textContent = target;
+      snowButton.title = 'Throw a snowball at ' + target + ' (T)';
+      snowButton.setAttribute('aria-label', 'Throw a snowball at ' + target);
+    }
     const showControls =
-      nearby && !taskMotion && !hudHidden && !document.querySelector('dialog[open]');
-    if (showControls && nearby.kind === 'npc' && nearby.npcName) {
+      nearby &&
+      !snow.partner &&
+      !taskMotion &&
+      !builder.grove.busy &&
+      !builder.active &&
+      !hudHidden &&
+      !document.querySelector('dialog[open]');
+    const cycle = el('nextTarget');
+    const people = nearby?.peer || nearby?.npcName;
+    const canCycle =
+      showControls &&
+      !encounter &&
+      seatedId < 0 &&
+      remoteAvatars.size > 0 &&
+      nearbyPlayers().length + (nearby?.peer ? Number(!!worldInteraction()) : 1) > 1;
+    cycle.hidden = !canCycle;
+    const bar = people ? npcBar : el('interactGroup');
+    if (canCycle && cycle.parentElement !== bar) bar.prepend(cycle);
+    if (showControls && people) {
       interactPrompt.hidden = true;
       npcBar.hidden = false;
       const nameTag = el('npcNameTag');
-      if (nameTag.textContent !== nearby.npcName) nameTag.textContent = nearby.npcName;
-      const spec = SPECIAL_ACTIONS[nearby.npcName];
+      if (nameTag.textContent !== nearby.label) nameTag.textContent = nearby.label;
+      npcBar.classList.toggle('live-player', !!nearby.peer);
+      el('playerDance').hidden = el('playerTwirl').hidden = !nearby.peer;
+      const spec = nearby.peer ? 'High five' : SPECIAL_ACTIONS[nearby.npcName!];
       const specBtn = el('npcSpecialBtn');
       specBtn.hidden = !spec;
       if (spec && specBtn.getAttribute('aria-label') !== spec) {
@@ -1974,19 +3343,23 @@ export function runGame(
 
     // Run every character's purposeful holiday job across the open world!
     cast.updateJobs(
-      encounter || waving > 0 || cheering > 0 || warming > 0 ? dt : ambient,
+      dt,
       time,
-      reduced(),
       ceremony.isActive(),
       controlledIds,
       p,
       (sx, sy, sz, n = 1) => {
-        if (!reduced()) yard.burst(sx, sy, sz, n);
+        yard.burst(sx, sy, sz, n);
       },
       encounter?.name ?? null,
+      snowPartner,
     );
-    encounter?.pose(reduced());
-    if (encounter?.done) encounter = null;
+    snow.update(dt, localActor);
+    encounter?.pose();
+    if (encounter?.done) {
+      if (pair?.active) stopPair('done');
+      encounter = null;
+    }
     // Live 20Hz multiplayer sync
     net.sendState(
       {
@@ -2000,14 +3373,16 @@ export function runGame(
         action: actionName === 'wish' ? 'idle' : actionName,
         seat: seatedId,
         inside: inside(),
+        room: builder.room?.id,
+        busy: busyForPlayers(),
       },
       procedural ? () => localActor.pose.snapshot() : undefined,
     );
 
-    lights.update(dt, reduced());
-    if (!reduced() && actionName === 'wave' && waving < 1.04 && waving + dt >= 1.04)
+    lights.update(dt);
+    if (actionName === 'wave' && waving < 1.04 && waving + dt >= 1.04)
       lights.show('glint', localActor.pose.palm(-1));
-    if (!reduced() && actionName === 'warm' && Math.floor(warming) !== Math.floor(warming + dt))
+    if (actionName === 'warm' && Math.floor(warming) !== Math.floor(warming + dt))
       lights.show('warmth', localActor.pose.palm(1));
     doriPos.copy(friends.swing.position);
 
@@ -2039,7 +3414,7 @@ export function runGame(
     npcPositions.set('Dori', { pos: doriPos, visible: !inside(), height: 2.35 });
 
     quests.update(dt, time, p, inside(), npcPositions, (pickupPos, message, ready) => {
-      if (!reduced()) yard.burst(pickupPos.x, pickupPos.y, pickupPos.z, ready ? 40 : 22);
+      yard.burst(pickupPos.x, pickupPos.y, pickupPos.z, ready ? 40 : 22);
       audio.cue(ready ? 'win' : 'gift');
       toast(message, ready ? 3200 : 2200);
       updateQuestHud();
@@ -2052,16 +3427,23 @@ export function runGame(
     );
     const totalBonfireWarmth = Math.max(serverBonfireFriends, dBonfire < 7.0 ? 1 : 0);
     valley.setBonfireWarmth(totalBonfireWarmth);
-    valley.update(ambient, time, p.x, p.z);
+    valley.update(dt, time, p.x, p.z);
+    if (builder.active && !builder.removeMode && velocity.lengthSq() > 0.001) {
+      if (!locked) builder.updateGhostFromPlayer(p.x, p.z, yaw);
+      updateBuildHint();
+    }
+    builder.update(dt, time, p, inside());
+    if (valleySnow) valleySnow.visible = !builder.room && !inside();
+    guide();
     audio.setSpatialMix?.(
-      clamp(1 - dBonfire / 20, 0, 1),
+      builder.room && !builder.room.layout ? 0.83 : clamp(1 - dBonfire / 20, 0, 1),
       clamp(1 - dWish / 18, 0, 1),
       totalBonfireWarmth,
     );
 
     yard.fill.position.set(p.x, p.y + 3.7, p.z + 2.8);
-    yard.update(ambient, time);
-    sleigh.update(dt, inside() || ceremony.isActive() || fixedCamera, reduced());
+    yard.update(dt, time);
+    sleigh.update(dt, inside() || ceremony.isActive() || fixedCamera);
     return true;
   }
 
@@ -2088,6 +3470,9 @@ export function runGame(
         nearby: cast.actors.filter((a) => a.nameShown).map((a) => a.name),
         interactLabel: findNearbyInteract()?.label ?? null,
         activity: activities.status,
+        winter: winter.status,
+        outings: breaks.status,
+        snowball: snow.status,
         roof: cottage.roof.visible && !!cottage.roof.parent,
         height: localActor.root.position.y,
         inside: inside(),
@@ -2105,11 +3490,31 @@ export function runGame(
         character: localActor.id,
         wishes: allWishes.length,
         online: remoteAvatars.size + 1,
+        builds: {
+          active: builder.active,
+          home: builder.owned(),
+          room: builder.room?.id,
+          chopping: builder.grove.busy,
+          firs: builder.grove.trees.map((t) => ({
+            x: t.x,
+            z: t.z,
+            visible: t.pivot.visible,
+            scale: t.pivot.scale.x,
+            fall: t.fall,
+          })),
+          ghost: builder.active ? builder.getGhostState() : null,
+          route,
+          plotTarget,
+          leg,
+          placed: builder.placedCount,
+          houses: builder.houseCount,
+          inventory: { ...builder.inventory },
+        },
       }),
     });
   }
 
   view(director.getViewMode());
   if (!fixedCamera) travel('cottage');
-  return { update, present, view, reduced, toast, initOpenWorld, openCardReader, openWishingModal };
+  return { update, present, view, toast, initOpenWorld, openCardReader, openWishingModal };
 }

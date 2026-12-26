@@ -65,6 +65,42 @@ export const cottages: Array<{
   },
 ];
 
+// The lower doors still serve West Lane deliveries. Both ends of the
+// trail lead to the same sports, with independent porches and collisions.
+export const northstar = cottages.map((c, i) => ({
+  ...c,
+  x: [-54, -43, -32][i],
+  z: [-35, -37, -35][i],
+  angle: [0.31, 0, -0.31][i],
+  w: [9.4, 9.2, 9.4][i],
+  d: 7.3,
+}));
+export const villageBuildings = [...cottages, ...northstar];
+export const summitPath = [
+  [-4, -5],
+  [-10, -6],
+  [-13.8, -8],
+  [-14.4, -13.6],
+  [-17, -16],
+  [-22, -17.6],
+  [-27, -20],
+  [-31, -23.6],
+  [-37, -24],
+  [-43, -28],
+];
+export const glades = [
+  [-17.75, 8.95],
+  [-7.6, 18.65],
+  [-39, -9],
+  [-48, 1],
+  [-46, 16],
+  [-39, 27],
+  [-27, 36],
+  [24.5, 38],
+  [38.5, 28],
+  [43, 37],
+];
+export const hilltop = (x: number, z: number) => x < -29 && x > -64 && z < -19 && z > -46;
 export function cottageDoorPose(c: (typeof cottages)[number]) {
   const localX = 1.31 * c.doorSide;
   const localZ = c.d * 0.5 + 0.1;
@@ -94,7 +130,7 @@ export const nearbyPines = [
   [-36, 2, 0.79],
   [-40, 7, 1.22],
   [-28, -12, 1.3],
-  [-17, -19, 0.89],
+  [-19, -21, 0.89],
   [15, -32, 1.14],
   [18, -35, 1.07],
   [24, -39, 1.4],
@@ -118,9 +154,9 @@ export const nearbyPines = [
   [-32, 24, 1.17],
   [-31, 19, 1.05],
   [-27, 16, 0.93],
-  [-20, 16, 1.03],
-  [-16, 21, 1.12],
-  [-16, 26, 0.86],
+  [-22.5, 14.9, 0.88],
+  [-12.8, 22.75, 0.95],
+  [-14, 27.7, 0.86],
   [-33, 28, 0.7],
   [-12, 34, 0.94],
   [12, 35, 0.76],
@@ -131,7 +167,7 @@ export const postSites = [
   [-21, 1.6],
   [-25.9, 8.3],
   [-26.7, 14.3],
-  [-18, 16.2],
+  [-14.28, 15.65],
   [-9.6, 14.4],
   [12, 2.1],
   [20.6, 17.3],
@@ -202,6 +238,22 @@ export const trails = [
     [-1, 30],
     [0, 34],
   ],
+  summitPath,
+  [
+    [-53, -29],
+    [-49, -27],
+    [-43, -28],
+    [-37, -27],
+    [-32, -30],
+  ],
+  ...northstar.map((c) => {
+    const p = cottageDoorPose(c);
+    return [
+      [c.x, -28],
+      [p.porchX, p.porchZ],
+      [p.doorX, p.doorZ],
+    ];
+  }),
 ];
 export function streamX(z: number) {
   const d = z - 17;
@@ -240,7 +292,7 @@ export function resolveWalls(x: number, z: number, upper = false): [number, numb
       z += Math.sign(v || 1) * dz * c;
     }
   }
-  for (const h of cottages) block(h.x, h.z, h.w, h.d, h.angle);
+  for (const h of villageBuildings) block(h.x, h.z, h.w, h.d, h.angle);
   if (z < -9 && Math.abs(x) < 9) {
     for (const s of [-1, 1]) {
       block(7.92 * s, -18, 0.23, 11);

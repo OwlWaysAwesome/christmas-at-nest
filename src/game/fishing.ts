@@ -89,14 +89,7 @@ export function makeFishing(ctx: WorldBuildContext, m: Palette) {
         win,
       };
     },
-    update(
-      dt: number,
-      t: number,
-      p: T.Vector3,
-      reduced: boolean,
-      toast: (s: string) => void,
-      player: Actor,
-    ) {
+    update(dt: number, t: number, p: T.Vector3, toast: (s: string) => void, player: Actor) {
       if (Math.hypot(p.x - x, p.z - z) > 3.25) elapsed = -1;
       if (elapsed >= 0) {
         elapsed += dt;
@@ -109,15 +102,11 @@ export function makeFishing(ctx: WorldBuildContext, m: Palette) {
       fish.visible = release > 0;
       if (fish.visible) {
         const k = 1 - release / 1.8;
-        fish.position.set(
-          -0.25 + 0.51 * k,
-          0.064 + Math.sin(k * Math.PI) * (reduced ? 0.47 : 1.32),
-          0.14,
-        );
-        fish.rotation.z = reduced ? 0 : 1.22 * Math.cos(k * Math.PI);
+        fish.position.set(-0.25 + 0.51 * k, 0.064 + Math.sin(k * Math.PI) * 1.32, 0.14);
+        fish.rotation.z = 1.22 * Math.cos(k * Math.PI);
       }
       ripple.visible = biting();
-      ripple.scale.setScalar(0.24 + 0.18 * (reduced ? 1 : (elapsed * 2) % 1));
+      ripple.scale.setScalar(0.24 + 0.18 * ((elapsed * 2) % 1));
       float.position.y = biting()
         ? 0.005 + 0.023 * Math.sin(t * 18)
         : 0.16 + 0.035 * Math.sin(t * 3);

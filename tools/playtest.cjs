@@ -37,6 +37,7 @@ fs.mkdirSync(out, { recursive: true });
       if (phone) assert(await page.isVisible('#loading'));
       await page.waitForFunction(() => window.__worldTaste);
       await page.evaluate(() => window.__worldTaste.ready);
+      await page.click('#skipName');
       await page.waitForTimeout(2260);
       if (phone) {
         await snapshot('mobile');
@@ -61,14 +62,14 @@ fs.mkdirSync(out, { recursive: true });
         assert((await state()).height > 1.25);
         await snapshot('mobile-jump');
         await page.tap('#pause');
-        await page.check('#reduce');
+        await page.waitForSelector('#resume:visible');
         await page.tap('#resume');
         await page.tap('#visit');
         await page.waitForSelector('#rooms:visible');
         await page.tap('#switchFloor');
         await page.tap('#exit');
         await page.waitForSelector('#stick:visible');
-        console.log('Touch stick, jump, pause, reduced motion and rooms passed.');
+        console.log('Touch stick, jump, pause and rooms passed.');
         await page.close();
         continue;
       }

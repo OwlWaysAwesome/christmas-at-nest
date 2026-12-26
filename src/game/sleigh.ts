@@ -27,7 +27,14 @@ const painted = new T.MeshStandardMaterial({
 
 function cord(g: T.Group, m: T.Material, r: number, ...path: Point[]) {
   const points = path.map((v) => new T.Vector3(...v));
-  return mesh(g, new T.TubeGeometry(new T.CatmullRomCurve3(points), path.length * 4, r, 7), m, 0, 0, 0);
+  return mesh(
+    g,
+    new T.TubeGeometry(new T.CatmullRomCurve3(points), path.length * 4, r, 7),
+    m,
+    0,
+    0,
+    0,
+  );
 }
 // Bake the little painted parts once per joint, leaving the moving pieces independent.
 function join(g: T.Group) {
@@ -38,7 +45,8 @@ function join(g: T.Group) {
   g.traverse((o) => {
     if (!(o instanceof T.Mesh) || !(o.material instanceof T.MeshStandardMaterial)) return;
     const geo = o.geometry.clone().applyMatrix4(inverse.clone().multiply(o.matrixWorld));
-    if (!geo.index) geo.setIndex(Array.from({ length: geo.attributes.position.count }, (_, i) => i));
+    if (!geo.index)
+      geo.setIndex(Array.from({ length: geo.attributes.position.count }, (_, i) => i));
     const colors = new Float32Array(geo.attributes.position.count * 3);
     for (let i = 0; i < colors.length; i += 3) o.material.color.toArray(colors, i);
     geo.setAttribute('color', new T.BufferAttribute(colors, 3));
@@ -102,7 +110,8 @@ function carriage(ctx: WorldBuildContext, train: T.Group) {
       [1.26, 1.46, z],
       [1.67, 1.44, z],
     );
-    for (let i = -3; i < 4; i++) puff(g, magic, i * 0.4, 0.67 + 0.13 * (i % 2) ** 2, z * 1.16, 0.052);
+    for (let i = -3; i < 4; i++)
+      puff(g, magic, i * 0.4, 0.67 + 0.13 * (i % 2) ** 2, z * 1.16, 0.052);
     puff(g, gold, 0, 0.72, z * 1.17, 0.1, 0.31, 0.06);
     puff(g, gold, 0, 0.72, z * 1.17, 0.27, 0.1, 0.06);
     haze(g, ctx.pbr.warmHaloMap, 1.55, 1.23, z, 1.42, 1.42, 0.78);
@@ -175,7 +184,14 @@ function reindeer(ctx: WorldBuildContext, train: T.Group, index: number) {
       [-0.47, 0.79, 1.85 * z],
       [-0.54, 1, 2 * z],
     );
-    cord(head, antler, 0.047, [-0.215, 0.6, z * 1.41], [0.04, 0.75, z * 1.6], [0.084, 0.91, z * 1.71]);
+    cord(
+      head,
+      antler,
+      0.047,
+      [-0.215, 0.6, z * 1.41],
+      [0.04, 0.75, z * 1.6],
+      [0.084, 0.91, z * 1.71],
+    );
     cord(head, antler, 0.045, [-0.4, 0.768, z * 1.8], [-0.32, 1.105, z * 2.18]);
   }
   join(head);
@@ -191,7 +207,7 @@ function reindeer(ctx: WorldBuildContext, train: T.Group, index: number) {
       join(knee);
       legs.push({ hip, knee, end, s });
     }
-  return function gallop(t: number, reduced: boolean) {
+  return function gallop(t: number) {
     const beat = t * 8.4 - index * 0.87;
     g.position.y = 0.46 + 0.108 * Math.sin(beat);
     body.rotation.z = 0.032 * Math.cos(beat);
@@ -200,7 +216,7 @@ function reindeer(ctx: WorldBuildContext, train: T.Group, index: number) {
     for (const { hip, knee, end, s } of legs) {
       const phase = beat + s * 0.49 + (end < 0 ? Math.PI : 0);
       hip.rotation.z = 0.52 * end + 0.76 * Math.sin(phase);
-      knee.rotation.z = -0.32 - (reduced ? 0.15 : 0.76) * Math.max(0, Math.cos(phase));
+      knee.rotation.z = -0.32 - 0.76 * Math.max(0, Math.cos(phase));
     }
   };
 }
@@ -242,8 +258,7 @@ export function makeSleigh(ctx: WorldBuildContext) {
     side = 1,
     span = 0,
     pass = 0,
-    speed = 0,
-    force = false;
+    speed = 0;
   // 2x faster sky crossing (was 8.2s)
   const duration = 8.2 / 2;
   function launch() {
@@ -269,7 +284,8 @@ export function makeSleigh(ctx: WorldBuildContext) {
     santa.rotation.y = side === 1 ? 0.7 : Math.PI - 0.7;
     const scale = T.MathUtils.clamp(distance / 43, 1.04, 1.66) * (camera.aspect < 1 ? 0.84 : 1);
     path.scale.setScalar(scale);
-    span = (distance * Math.tan(T.MathUtils.degToRad(camera.fov * 0.5)) * camera.aspect) / scale + 14;
+    span =
+      (distance * Math.tan(T.MathUtils.degToRad(camera.fov * 0.5)) * camera.aspect) / scale + 14;
     speed = (2 * span) / duration;
     path.visible = true;
     elapsed = 0;
@@ -280,13 +296,20 @@ export function makeSleigh(ctx: WorldBuildContext) {
     request() {
       if (!path.visible) {
         delay = 0.25;
-        force = true;
       }
     },
     get status() {
-      return { pass, active: path.visible, elapsed, delay, altitude: path.position.y, speed, duration };
+      return {
+        pass,
+        active: path.visible,
+        elapsed,
+        delay,
+        altitude: path.position.y,
+        speed,
+        duration,
+      };
     },
-    update(dt: number, hidden: boolean, reduced: boolean) {
+    update(dt: number, hidden: boolean) {
       if (hidden) {
         if (path.visible) {
           path.visible = false;
@@ -296,13 +319,11 @@ export function makeSleigh(ctx: WorldBuildContext) {
       }
       if (!mixer) return;
       if (!path.visible) {
-        if (reduced && !force) return;
         delay -= dt;
         if (delay > 0) return;
         launch();
-        force = false;
       }
-      elapsed += dt * (reduced ? 0.65 : 1);
+      elapsed += dt;
       if (elapsed > duration) {
         path.visible = false;
         delay = 36;
@@ -314,26 +335,24 @@ export function makeSleigh(ctx: WorldBuildContext) {
         0.82 * Math.cos(t * Math.PI * 2) + 0.18 * Math.sin(elapsed * 2.4),
         1.85 * Math.sin(t * Math.PI),
       );
-      train.rotation.z = 0.05 * Math.sin(t * 2 * Math.PI + Math.PI) + 0.016 * Math.sin(elapsed * 2.3);
+      train.rotation.z =
+        0.05 * Math.sin(t * 2 * Math.PI + Math.PI) + 0.016 * Math.sin(elapsed * 2.3);
       ride.position.y = 0.065 * Math.cos(elapsed * 4.8);
       mixer.update(dt * 1.2);
-      for (const step of herd) step(elapsed, reduced);
-      sparks.visible = !reduced;
-      if (!reduced) {
-        for (let i = 0; i < sparks.count; i++) {
-          const f = (i * 0.618 + elapsed * 0.98) % 1;
-          spark.position.set(
-            -1.64 - 13 * f,
-            0.22 + Math.sin(i * 253.7 + elapsed * 2.8) * (0.16 + f * 0.78) - f * f * 0.68,
-            Math.cos(i * 4) * 0.66,
-          );
-          spark.scale.setScalar((0.012 + 0.036 * Math.cos(i + elapsed * 8) ** 2) * (1 - f));
-          spark.scale.y *= 1.76;
-          spark.updateMatrix();
-          sparks.setMatrixAt(i, spark.matrix);
-        }
-        sparks.instanceMatrix.needsUpdate = true;
+      for (const step of herd) step(elapsed);
+      for (let i = 0; i < sparks.count; i++) {
+        const f = (i * 0.618 + elapsed * 0.98) % 1;
+        spark.position.set(
+          -1.64 - 13 * f,
+          0.22 + Math.sin(i * 253.7 + elapsed * 2.8) * (0.16 + f * 0.78) - f * f * 0.68,
+          Math.cos(i * 4) * 0.66,
+        );
+        spark.scale.setScalar((0.012 + 0.036 * Math.cos(i + elapsed * 8) ** 2) * (1 - f));
+        spark.scale.y *= 1.76;
+        spark.updateMatrix();
+        sparks.setMatrixAt(i, spark.matrix);
       }
+      sparks.instanceMatrix.needsUpdate = true;
     },
   };
 }

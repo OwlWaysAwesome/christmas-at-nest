@@ -1,3 +1,4 @@
+import { hilltop, glades } from '../game/layout';
 import { firLayer } from './fir';
 import { shadowTexture } from '../game/yard';
 import * as THREE from 'three';
@@ -77,10 +78,13 @@ export function terrainHeightAt(x: number, z: number) {
         Math.abs(z - 17) + Math.max(0, Math.abs(x - 16) - 5) - 2,
       ),
     );
-  const ridge = rim * (6 + 17 * fbm(x * 0.059 + 23, z * 0.054, 4) + 3 * Math.cos(x * 0.2 + z * 0.11));
+  const ridge =
+    rim * (6 + 17 * fbm(x * 0.059 + 23, z * 0.054, 4) + 3 * Math.cos(x * 0.2 + z * 0.11));
   const hills = smoothstep(29, 55, -z) * (1 - rim) * (3 + 7 * fbm(x * 0.06, z * 0.07, 3));
   const cliff =
-    4.2 * (1 - smoothstep(5.5, 11.5, Math.hypot(x, Math.max(0, z - 35) * 1.03))) * smoothstep(16, 31, z);
+    4.2 *
+    (1 - smoothstep(5.5, 11.5, Math.hypot(x, Math.max(0, z - 35) * 1.03))) *
+    smoothstep(16, 31, z);
   let y = meadow + ridge + hills;
   y = THREE.MathUtils.lerp(y, cliff, smoothstep(0, 1, cliff));
   const lake = lakeDistanceNorm(x, z);
@@ -96,6 +100,17 @@ export function terrainHeightAt(x: number, z: number) {
       -0.19,
       (1 - smoothstep(1.3, 2.14, creek)) * smoothstep(3, 4.5, z) * (1 - smoothstep(42, 46, z)),
     );
+  }
+  // Ease the switchback onto a level terrace without a seam at its edges.
+  const terrace =
+    smoothstep(13, 31, -x) *
+    (1 - smoothstep(61, 72, -x)) *
+    smoothstep(11, 23, -z) *
+    (1 - smoothstep(44, 57, -z));
+  y = THREE.MathUtils.lerp(y, 3.8, terrace);
+  for (const [gx, gz] of glades) {
+    const d = (x - gx) ** 2 + (z - gz) ** 2;
+    if (d < 58) y = THREE.MathUtils.lerp(0.14, y, smoothstep(22, 58, d));
   }
   return y;
 }
@@ -473,6 +488,7 @@ function createOpenWorldPineForest(
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r + 8.0;
 
+    if (hilltop(x, z) || glades.some(([gx, gz]) => Math.hypot(gx - x, gz - z) < 7)) continue;
     if (r < 42 + Math.sin(a * 5) * 3 || (z > 37 && Math.abs(x) < 16) || r > 71) continue;
     if (lakeDistanceNorm(x, z) < 1.16) continue;
     const y = terrainHeightAt(x, z);
@@ -517,7 +533,9 @@ function createOpenWorldPineForest(
       if (dist > 0.04) {
         const a = Math.atan2(vz, vx);
         const branchWave =
-          0.92 + 0.08 * Math.sin(a * 5.0 + jitterSeed) + 0.06 * Math.cos(a * 3.0 - jitterSeed * 1.7);
+          0.92 +
+          0.08 * Math.sin(a * 5.0 + jitterSeed) +
+          0.06 * Math.cos(a * 3.0 - jitterSeed * 1.7);
         const droop = vy < 0 ? -0.18 * (dist / radius) : 0;
         pos.setXYZ(i, vx * branchWave, vy + droop, vz * branchWave);
       }
@@ -603,7 +621,9 @@ function createOpenWorldPineForest(
     disposables.geometries.push(geo);
   }
   const stems = new THREE.InstancedMesh(trunkGeo, trunkMat, near.length);
-  near.forEach(({ x, y, z }, i) => stems.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y, z)));
+  near.forEach(({ x, y, z }, i) =>
+    stems.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y, z)),
+  );
   group.add(stems);
   disposables.materials.push(blanket, baseShadow);
   disposables.geometries.push(feet.geometry);
@@ -938,7 +958,12 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   const terrain = stageblockTerrain.mesh;
   const pools = [
     ...postSites.map(([x, z]) => [x, z, 2.2, 0.41]),
-    ...cottages.map((h) => [h.x + Math.sin(h.angle) * 3.42, h.z + Math.cos(h.angle) * 3.42, 3.4, 0.57]),
+    ...cottages.map((h) => [
+      h.x + Math.sin(h.angle) * 3.42,
+      h.z + Math.cos(h.angle) * 3.42,
+      3.4,
+      0.57,
+    ]),
     [-5, -10, 3, 0.43],
     [5, -10, 3, 0.43],
     [-24, 24, 6, 0.14],
@@ -962,7 +987,10 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
     compile(shader, r);
     shader.vertexShader =
       'attribute float spill; varying float vLight;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLight=spill;');
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n vLight=spill;',
+      );
     shader.fragmentShader =
       'varying float vLight;\n' +
       shader.fragmentShader.replace(
@@ -992,6 +1020,7 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
 
   // 7. Camera-following open-world snowfall
   const snowfall = createSnowfall(renderer, camera, disposables);
+  snowfall.points.name = 'Valley snowfall';
   root.add(snowfall.points);
 
   scene.add(root);

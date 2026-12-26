@@ -108,7 +108,7 @@ function behindBuilding(sprite: T.Sprite, camera: T.PerspectiveCamera) {
   return false;
 }
 export function fadeName(sprite: T.Sprite, distance: number, camera: T.PerspectiveCamera) {
-  const opacity = 0.83 * (1 - T.MathUtils.smoothstep(distance, 3, 7.4));
+  const opacity = 0.88 * (1 - T.MathUtils.smoothstep(distance, 2.5, 5.2));
   sprite.visible = opacity > 0.015;
   if (!sprite.visible) return;
   if (behindBuilding(sprite, camera)) {
@@ -220,14 +220,14 @@ export class Actor {
   get nameShown() {
     return !!this.labelSprite?.visible && this.root.visible;
   }
-  showName(viewer: T.Vector3, camera: T.PerspectiveCamera) {
+  showName(viewer: T.Vector3, camera: T.PerspectiveCamera, rangeScale = 1) {
     const label = this.labelSprite;
     if (!label) return;
     label.position.y =
       (this.id === 'owl' ? 1.65 : this.scale + 0.42) + this.model.position.y - this.baseOffsetY;
     fadeName(
       label,
-      viewer === this.root.position ? Infinity : viewer.distanceTo(this.root.position),
+      viewer === this.root.position ? Infinity : viewer.distanceTo(this.root.position) / rangeScale,
       camera,
     );
   }
@@ -706,12 +706,12 @@ export async function loadCast(
   function updateJobs(
     dt: number,
     t: number,
-    _reduced: boolean,
     celebrate: boolean,
     controlledIds: Set<CharacterId>,
     localPos: T.Vector3,
     onSparkle?: (x: number, y: number, z: number, count?: number) => void,
     talkingTo: string | null = null,
+    snowPartner?: string,
   ) {
     for (const [k, v] of emotes) {
       if (v.time <= dt) emotes.delete(k);
@@ -721,7 +721,7 @@ export async function loadCast(
       talkingTo === name ? null : (emotes.get(name)?.clip ?? (celebrate ? 'Cheer' : null));
 
     // 1. Barry (Old Man) — Bonfire & Cocoa Keeper
-    if (!controlledIds.has('grandpa')) {
+    if (!controlledIds.has('grandpa') && snowPartner !== 'Barry') {
       stepWorker(
         grandpa,
         grandpaJobs,
@@ -735,16 +735,17 @@ export async function loadCast(
     }
 
     // 2. Billu — Dedicated Boy Gift Wrapper & Snowman Sculptor
-    stepWorker(
-      billu,
-      helperJobs,
-      helperState,
-      dt,
-      1.65,
-      localPos,
-      emoteOf('Billu'),
-      talkingTo === 'Billu',
-    );
+    if (snowPartner !== 'Billu')
+      stepWorker(
+        billu,
+        helperJobs,
+        helperState,
+        dt,
+        1.65,
+        localPos,
+        emoteOf('Billu'),
+        talkingTo === 'Billu',
+      );
 
     // 3. Owl — Wishing Tree Star Guardian perched on the snowy Wishing Glade stump
     if (!controlledIds.has('owl')) {

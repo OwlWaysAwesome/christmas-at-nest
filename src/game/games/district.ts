@@ -1,3 +1,4 @@
+import { createMatches } from './matches';
 import * as T from 'three';
 import type { Actor, loadCast } from '../cast';
 import type { AudioModule, WorldBuildContext } from '../../world/types';
@@ -63,13 +64,21 @@ export async function createActivityVenues(
   const clickRay = new T.Raycaster();
   const clickNdc = new T.Vector2();
 
+  const matches = createMatches(ui, net, {
+    venue: () => activeVenue,
+    player: () => ctx.player,
+    spawn: (id) => cast.spawnExtraActor(id, ''),
+    clear: clearInput,
+    note: (label) => ctx.note(label),
+    bell: () => audio.cue('bell'),
+  });
   const ctx: VenueContext = {
+    matches,
     world,
     shadowMap,
     camera,
     audio,
     player: avatars.get('girl_pigtails')!,
-    reduced: false,
     view(eye, focus, fov) {
       camera.position.copy(eye);
       camera.lookAt(focus);
@@ -100,10 +109,7 @@ export async function createActivityVenues(
         el('#vWind').hidden = false;
         const spd = opts.wind.speed;
         el('#vWindArrow').style.transform = opts.wind.dir >= 0 ? 'rotate(0deg)' : 'rotate(180deg)';
-        setText(
-          '#vWindText',
-          spd < 0.4 ? 'Calm air' : `Wind ${spd.toFixed(1)} m/s`,
-        );
+        setText('#vWindText', spd < 0.4 ? 'Calm air' : `Wind ${spd.toFixed(1)} m/s`);
       } else {
         el('#vWind').hidden = true;
       }
@@ -112,9 +118,11 @@ export async function createActivityVenues(
       if (opts.prompt) {
         promptBtn.hidden = false;
         setText('#vPrompt', opts.prompt);
-        currentPromptAction = opts.prompt.toLowerCase().includes('exit') || opts.prompt.toLowerCase().includes('village')
-          ? 'exit'
-          : 'start';
+        currentPromptAction =
+          opts.prompt.toLowerCase().includes('exit') ||
+          opts.prompt.toLowerCase().includes('village')
+            ? 'exit'
+            : 'start';
       } else {
         promptBtn.hidden = true;
         currentPromptAction = null;
@@ -138,11 +146,11 @@ export async function createActivityVenues(
       noticeTimer = 1.45;
     },
     burst(pos, color, count = 65) {
-      if (ctx.reduced || !activeVenue) return;
+      if (!activeVenue) return;
       bursts[activeVenue.sport]?.burst(pos, color, count);
     },
     finish(score, headline, detail) {
-      if (!activeVenue) return;
+      if (!activeVenue || matches.locked) return;
       const sport = activeVenue.sport;
       clearInput();
       audio.cue('win');
@@ -213,10 +221,9 @@ export async function createActivityVenues(
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
-  function enter(sport: Sport, avatarId: string, reduced: boolean) {
+  function enter(sport: Sport, avatarId: string) {
     if (active) return;
     active = true;
-    ctx.reduced = reduced;
     clearInput();
     closeModal();
 
@@ -250,7 +257,8 @@ export async function createActivityVenues(
     audio.setSpatialMix?.(venue.indoors ? 0.5 : 0.15, 0, 0);
     audio.cue('woodStep');
 
-    venue.enter(player, reduced);
+    venue.enter(player);
+    matches.enter(sport);
     void net.fetchLeaderboards().then((lb) => {
       leaderboards = lb;
     });
@@ -261,6 +269,7 @@ export async function createActivityVenues(
     const sport = activeVenue.sport;
     clearInput();
     closeModal();
+    matches.exit();
     activeVenue.leave();
 
     active = false;
@@ -287,6 +296,7 @@ export async function createActivityVenues(
   // -------------------------------------------------------------------------
   el('#vStepBack').onclick = () => {
     if (!activeVenue) return;
+    if (matches.locked) return matches.leave();
     clearInput();
     activeVenue.stepBack();
   };
@@ -295,7 +305,7 @@ export async function createActivityVenues(
     if (!activeVenue) return;
     void net.fetchLeaderboards().then((lb) => {
       leaderboards = lb;
-      if (activeVenue) {
+      if (activeVenue && !matches.locked) {
         openModal(
           activeVenue.sport,
           `${activeVenue.title} Board`,
@@ -313,13 +323,14 @@ export async function createActivityVenues(
 
   el('#vPrompt').onclick = () => {
     if (!activeVenue) return;
+    if (matches.locked) return;
     if (currentPromptAction === 'exit') exitToVillage();
     else activeVenue.startActivity();
   };
 
   el('#vJumpBtn').onpointerdown = (e) => {
     e.preventDefault();
-    activeVenue?.jump();
+    if (matches.ready) activeVenue?.jump();
   };
 
   el('#vWalkDoor').onclick = () => {
@@ -369,6 +380,18 @@ export async function createActivityVenues(
     }
 
     e.stopImmediatePropagation();
+    if (matches.locked) {
+      if (e.code === 'Escape' && e.type === 'keydown' && !e.repeat) {
+        e.preventDefault();
+        matches.leave();
+        return;
+      }
+      if (!matches.ready) return;
+    }
+    if (e.type === 'keydown' && !e.repeat && e.code === 'KeyP' && !matches.locked) {
+      el('#vTogether').click();
+      return;
+    }
     if (e.type === 'keyup') {
       keys.delete(e.code);
       if ((e.code === 'Space' || e.code === 'Enter') && activeVenue?.isPlaying()) {
@@ -424,7 +447,7 @@ export async function createActivityVenues(
   window.addEventListener('blur', () => {
     if (active) {
       clearInput();
-      activeVenue?.release();
+      if (matches.ready) activeVenue?.release();
     }
   });
 
@@ -439,7 +462,7 @@ export async function createActivityVenues(
   }
 
   field.onpointerdown = (e) => {
-    if (!activeVenue || modalOpen || dragId !== undefined) return;
+    if (!matches.ready || !activeVenue || modalOpen || dragId !== undefined) return;
     field.setPointerCapture(e.pointerId);
     dragId = e.pointerId;
     downX = e.clientX;
@@ -453,7 +476,7 @@ export async function createActivityVenues(
   };
 
   field.onpointermove = (e) => {
-    if (!activeVenue || modalOpen) return;
+    if (!matches.ready || !activeVenue || modalOpen) return;
     if (activeVenue.isPlaying()) {
       if (e.pointerId === dragId || (activeVenue.sport !== 'Skiing' && e.pointerType === 'mouse')) {
         updatePointerNdc(e);
@@ -466,7 +489,7 @@ export async function createActivityVenues(
     dragId = undefined;
     pointerDown = false;
 
-    if (!activeVenue || modalOpen) return;
+    if (!matches.ready || !activeVenue || modalOpen) return;
 
     if (activeVenue.isPlaying()) {
       activeVenue.release();
@@ -511,7 +534,8 @@ export async function createActivityVenues(
 
   function update(dt: number) {
     if (!active || !activeVenue || modalOpen) return;
-    elapsed += ctx.reduced ? 0 : dt;
+    if (!matches.tick()) return;
+    elapsed += dt;
 
     const axis = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
     axes
@@ -523,12 +547,25 @@ export async function createActivityVenues(
     if (analog.lengthSq() > 0.002) axes.copy(analog);
     if (axes.lengthSq() > 0.01 && !pointerDown) pointer = null;
 
-    activeVenue.update(dt, elapsed, {
+    const input = {
       axes,
       sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
       pointer,
       pointerDown,
-    });
+    };
+    if (matches.staging) activeVenue.update(0, elapsed, input);
+    else if (matches.playing && activeVenue.sport === 'Skiing') {
+      // Keep collision steps small even when the render thread skips a frame.
+      let remaining = matches.raceStep();
+      while (remaining > 0.00001) {
+        const step = Math.min(remaining, 1 / 60);
+        activeVenue.update(step, elapsed, input);
+        remaining -= step;
+      }
+    } else activeVenue.update(dt, elapsed, input);
+    if (matches.playing && !matches.ready) {
+      el('#vHelp').hidden = el('#vTouchStick').hidden = el('#vJumpBtn').hidden = true;
+    }
 
     // activeVenue.update() may have triggered exitToVillage() via the Exit Door!
     if (!active || !activeVenue) return;
@@ -549,7 +586,14 @@ export async function createActivityVenues(
     exitToVillage,
     update,
     get status() {
-      return activeVenue ? activeVenue.getStatus() : null;
+      return activeVenue
+        ? {
+            ...activeVenue.getStatus(),
+            match: matches.table,
+            ready: matches.ready,
+            guests: [...matches.guests.values()].filter((a) => a.root.visible).length,
+          }
+        : null;
     },
   };
 }

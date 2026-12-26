@@ -46,6 +46,25 @@ export function createVenueHud() {
     </div>
   </div>
 
+  <button id="vTogether" hidden title="Play together (P)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.6m2 3a5 5 0 0 1 4 5"/></svg>
+    <span id="vTogetherLabel">Play together</span>
+  </button>
+  <aside id="vStandings" hidden aria-label="Live standings"><strong id="vTurn"></strong><div id="vLiveRows" class="vRows"></div></aside>
+  <div id="vCount" hidden role="status"></div>
+  <div id="vTable" hidden>
+    <article role="dialog" aria-modal="true" aria-labelledby="vTableTitle">
+      <div class="vEmblem">✦ &nbsp; Northstar Games &nbsp; ✦</div>
+      <h2 id="vTableTitle"></h2>
+      <p id="vRules"></p>
+      <div id="vRoster" class="vRows" aria-live="polite"></div>
+      <p id="vWaiting" role="status"></p>
+      <div class="vModalActions">
+        <button id="vLeaveMatch" class="vSecondary">Leave</button>
+        <button id="vStartMatch" class="vPrimary">Start match</button>
+      </div>
+    </article>
+  </div>
   <div id="vNote" role="status" hidden></div>
 
   <div id="vTouchStick" hidden><i></i></div>

@@ -1,3 +1,6 @@
+import { createMatchHub } from './matches.mjs';
+import { createSocialHub } from './social.mjs';
+import { planError } from './plan.mjs';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -35,6 +38,8 @@ const BONFIRE_Z = 25.0;
 
 // Live multiplayer sessions: uid -> { ws, id, uid, characterId, displayName, state, lastMsg }
 const livePlayers = new Map();
+const games = createMatchHub(livePlayers, broadcast, computeBonfireCount);
+const social = createSocialHub(livePlayers, broadcast);
 
 function corsHeaders(req) {
   const origin = req.headers.origin;
@@ -46,7 +51,7 @@ function corsHeaders(req) {
   }
   return {
     'Access-Control-Allow-Origin': allow,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, x-admin-secret',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -102,6 +107,7 @@ function sanitizeWishText(text) {
 function computeBonfireCount() {
   let n = 0;
   for (const p of livePlayers.values()) {
+    if (p.venue) continue;
     const d = Math.hypot(p.state.x - BONFIRE_X, p.state.z - BONFIRE_Z);
     if (d < 5.8 || p.state.action === 'sit' || p.state.action === 'warm') n++;
   }
@@ -127,6 +133,30 @@ function broadcast(payload, excludeUid = null) {
   }
 }
 
+const buildOwner = (uid) =>
+  crypto.createHash('sha256').update(`pub:${uid}:${NEST_SECRET}`).digest('hex').slice(0, 12);
+const indoorKinds = new Set([
+  'armchair',
+  'table',
+  'bench',
+  'presents',
+  'tree_festive',
+  'bookcase',
+  'stool',
+]);
+const buildKinds = new Set([
+  ...indoorKinds,
+  'house_custom',
+  'house_cabin',
+  'house_aframe',
+  'house_cottage',
+  'fence',
+  'campfire',
+  'lantern_post',
+  'tree_pine',
+  'snowman',
+  'arch',
+]);
 function verifyClaimToken(uid, deviceToken) {
   const claim = store.getClaim(uid);
   if (!claim || !deviceToken || typeof deviceToken !== 'string') return null;
@@ -168,6 +198,147 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       wishes: store.getWishes(),
     });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/builds') {
+    sendJson(req, res, 200, {
+      ok: true,
+      builds: store.getBuilds(),
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/builds') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      sendJson(req, res, 400, { ok: false, error: 'INVALID_JSON' });
+      return;
+    }
+    const uid = normalizeUid(body.uid);
+    const deviceToken = typeof body.deviceToken === 'string' ? body.deviceToken : '';
+    const claim = verifyClaimToken(uid, deviceToken);
+    if (!claim) {
+      sendJson(req, res, 401, { ok: false, error: 'UNAUTHORIZED' });
+      return;
+    }
+    const current = store.getBuilds();
+    const ownerId = buildOwner(uid);
+    const previous = current.find((b) => b.id === body.replaceId);
+    const reject = (message) => sendJson(req, res, 400, { ok: false, message });
+    if (body.replaceId && (!previous || previous.ownerId !== ownerId)) {
+      sendJson(req, res, 403, { ok: false, message: 'You can only edit your own creations.' });
+      return;
+    }
+    const { kind, x, z, yaw = 0 } = body;
+    if (
+      !buildKinds.has(kind) ||
+      ![x, z, yaw].every(Number.isFinite) ||
+      Math.abs(x) > 58 ||
+      Math.abs(z) > 54
+    )
+      return reject('Invalid build or placement.');
+    const isHouse = kind.startsWith('house_');
+    if (previous && previous.kind !== kind) return reject('Choose the original design.');
+    if (
+      isHouse &&
+      !previous &&
+      current.some((b) => b.ownerId === ownerId && b.kind.startsWith('house_'))
+    )
+      return reject('You already have a home. Edit or move it instead.');
+    if (!previous && current.length >= 160) return reject('The village is full of creations.');
+    const layout = body.layout ?? previous?.layout;
+    if (layout && !isHouse) return reject('Only homes have floor plans.');
+    const room = isHouse ? (body.room ?? previous?.room ?? []) : [];
+    if (
+      !Array.isArray(room) ||
+      room.length > 12 ||
+      room.some(
+        (v) =>
+          !v ||
+          !indoorKinds.has(v.kind) ||
+          ![v.x, v.z, v.yaw].every(Number.isFinite) ||
+          Math.abs(v.x) > 2.8 ||
+          Math.abs(v.z) > (layout ? 2.8 : 2.45),
+      )
+    )
+      return reject('Check the room layout.');
+    if (layout !== undefined || kind === 'house_custom') {
+      const reason = planError(layout, room);
+      if (reason) return reject(reason);
+    }
+    if (
+      current.some(
+        (b) =>
+          b.id !== previous?.id &&
+          (isHouse || b.kind.startsWith('house_')) &&
+          Math.hypot(x - b.x, z - b.z) < (isHouse && b.kind.startsWith('house_') ? 7 : 3.55),
+      ) &&
+      (!previous || previous.x !== x || previous.z !== z)
+    )
+      return reject('Keep clear of other creations.');
+    const builderName = sanitizeDisplayName(
+      body.builderName || claim.displayName,
+      claim.characterId,
+    );
+    const label =
+      typeof body.label === 'string'
+        ? sanitizeWishText(body.label).replace(/[<>]/g, '').slice(0, 36)
+        : '';
+    const accent =
+      typeof body.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.accent)
+        ? body.accent
+        : '#b8323e';
+
+    const record = {
+      id: previous?.id ?? crypto.randomUUID(),
+      layout: layout ? { tiles: layout.tiles, edges: layout.edges } : undefined,
+      room: room.map(({ kind, x, z, yaw }) => ({ kind, x, z, yaw })),
+      kind,
+      x: Math.round(x * 100) / 100,
+      z: Math.round(z * 100) / 100,
+      yaw: Math.round(yaw * 1000) / 1000,
+      label: isHouse ? label || `${builderName}'s Cabin` : label,
+      builderName,
+      ownerId,
+      accent,
+      createdAt: previous?.createdAt ?? new Date().toISOString(),
+    };
+    store.saveBuild(record);
+    broadcast({ type: 'build:place', build: record }, uid);
+    sendJson(req, res, 200, { ok: true, build: record });
+    return;
+  }
+
+  if (req.method === 'DELETE' && url.pathname.startsWith('/api/builds/')) {
+    const id = url.pathname.slice('/api/builds/'.length);
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      body = {};
+    }
+    const uid = normalizeUid(body.uid);
+    const deviceToken = typeof body.deviceToken === 'string' ? body.deviceToken : '';
+    const claim = verifyClaimToken(uid, deviceToken);
+    if (!claim) {
+      sendJson(req, res, 401, { ok: false, error: 'UNAUTHORIZED' });
+      return;
+    }
+    const ownerId = buildOwner(uid);
+    const resDel = store.removeBuild(id, ownerId);
+    if (!resDel) {
+      sendJson(req, res, 404, { ok: false, message: 'Not found.' });
+      return;
+    }
+    if (resDel.forbidden) {
+      sendJson(req, res, 403, { ok: false, message: 'You can only remove things you built.' });
+      return;
+    }
+    broadcast({ type: 'build:remove', id }, uid);
+    sendJson(req, res, 200, { ok: true, id });
     return;
   }
 
@@ -277,6 +448,7 @@ const server = http.createServer(async (req, res) => {
           isSpecial: Boolean(special),
           hasWished: store.hasWished(voterHash),
           deviceToken: providedToken,
+          ownerId: buildOwner(uid),
           returning: true,
         });
         return;
@@ -326,6 +498,7 @@ const server = http.createServer(async (req, res) => {
       isSpecial: Boolean(special),
       hasWished: store.hasWished(voterHash),
       deviceToken,
+      ownerId: buildOwner(uid),
       returning: false,
     });
     return;
@@ -493,6 +666,7 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join') {
+      if (authedUid) return;
       const uid = normalizeUid(msg.uid);
       const claim = verifyClaimToken(uid, msg.deviceToken);
       if (!claim) {
@@ -510,7 +684,10 @@ wss.on('connection', (ws) => {
         } catch {
           // ignore
         }
+        games.exit(prev);
+        social.leave(prev);
         livePlayers.delete(uid);
+        broadcast({ type: 'player:leave', id: prev.id, bonfireCount: computeBonfireCount() });
       }
 
       authedUid = uid;
@@ -537,6 +714,27 @@ wss.on('connection', (ws) => {
           inside: false,
         },
       };
+      // Stagger arrivals on the green so new players can see each other.
+      if (Math.hypot(player.state.x, player.state.z + 3.1) < 0.1) {
+        for (const [x, z] of [
+          [0, -3.1],
+          [1.78, -3.1],
+          [-1.78, -3.1],
+          [0, -1.25],
+          [1.78, -1.25],
+          [-1.78, -1.25],
+        ]) {
+          if (
+            [...livePlayers.values()].every(
+              (q) => q.state.inside || Math.hypot(q.state.x - x, q.state.z - z) > 1.05,
+            )
+          ) {
+            player.state.x = x;
+            player.state.z = z;
+            break;
+          }
+        }
+      }
       livePlayers.set(uid, player);
 
       const bonfireCount = computeBonfireCount();
@@ -544,10 +742,12 @@ wss.on('connection', (ws) => {
         JSON.stringify({
           type: 'welcome',
           selfId: publicId,
+          spawn: { x: player.state.x, z: player.state.z },
           characterId: player.characterId,
           displayName: player.displayName,
           players: [...livePlayers.values()].filter((p) => p.uid !== uid).map(serializePlayer),
           wishes: store.getWishes(),
+          builds: store.getBuilds(),
           bonfireCount,
         }),
       );
@@ -558,8 +758,26 @@ wss.on('connection', (ws) => {
 
     if (!authedUid) return;
     const player = livePlayers.get(authedUid);
-    if (!player) return;
-
+    if (!player || player.ws !== ws) return;
+    if (msg.type === 'player:name') {
+      if (typeof msg.displayName !== 'string' || msg.displayName.length > 22) return;
+      const displayName = sanitizeDisplayName(msg.displayName, player.characterId);
+      if (player.displayName === displayName) return;
+      player.displayName = displayName;
+      store.renamePlayer(authedUid, displayName);
+      broadcast({ type: 'player:name', id: player.id, displayName }, authedUid);
+      return;
+    }
+    if (msg.type === 'sport') {
+      if (msg.phase === 'watch') social.leave(player);
+      games.receive(player, msg);
+      return;
+    }
+    if (player.venue) return;
+    if (msg.type === 'social') {
+      social.receive(player, msg);
+      return;
+    }
     if (msg.type === 'state') {
       const now = Date.now();
       if (now - lastStateAt < 35) return; // cap ~28Hz per player
@@ -584,6 +802,9 @@ wss.on('connection', (ws) => {
       s.lift = Number.isFinite(msg.lift) ? Math.max(0, Math.min(1, msg.lift)) : undefined;
       if (Number.isInteger(msg.seat)) s.seat = msg.seat;
       if (typeof msg.inside === 'boolean') s.inside = msg.inside;
+      s.room = typeof msg.room === 'string' ? msg.room.slice(0, 80) : undefined;
+      s.busy = msg.busy === true;
+      social.watch(player);
 
       broadcast(
         {
@@ -617,6 +838,8 @@ wss.on('connection', (ws) => {
     if (!authedUid) return;
     const current = livePlayers.get(authedUid);
     if (current && current.ws === ws) {
+      games.exit(current);
+      social.leave(current);
       livePlayers.delete(authedUid);
       broadcast({
         type: 'player:leave',

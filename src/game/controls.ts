@@ -8,7 +8,10 @@ interface Commands {
   wave(): void;
   interact(): void;
   hug(): void;
+  dance(): void;
+  twirl(): void;
   special(): void;
+  snowball(): void;
   warmOrCheer(): void;
   lantern(): void;
   pause(): void;
@@ -71,7 +74,10 @@ export function controls(commands: Commands) {
     KeyE: commands.wave,
     KeyF: commands.interact,
     KeyG: commands.hug,
+    KeyJ: commands.dance,
+    KeyK: commands.twirl,
     KeyH: commands.special,
+    KeyT: commands.snowball,
     KeyR: commands.warmOrCheer,
     KeyL: commands.lantern,
     KeyM: commands.sound,
@@ -107,6 +113,7 @@ export function controls(commands: Commands) {
 
   const buttonBindings: Array<[string, () => void]> = [
     ['jump', commands.jump],
+    ['snowballBtn', commands.snowball],
     ['wave', commands.wave],
     ['cheerBtn', commands.warmOrCheer],
     ['lanternBtn', commands.lantern],
@@ -154,6 +161,7 @@ export function controls(commands: Commands) {
         if (down(5)) commands.lantern();
         if (down(6)) commands.hug();
         if (down(7)) commands.special();
+        if (down(12)) commands.snowball();
         if (Math.hypot(pad.axes[0], pad.axes[1]) > 0.18) {
           direction.set(pad.axes[0], pad.axes[1]).clampLength(0, 1);
         }

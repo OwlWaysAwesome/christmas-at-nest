@@ -2,13 +2,43 @@
 
 ![Christmas at Nest, with Dori, Santa, the upstairs workshop and Mirror Lake](.stageblock/friends/tour.jpg)
 
-[Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Static site ZIP](Christmas%20at%20Nest%20-%20Winter%20Games.zip) · [Earlier verification](.stageblock/friends/report.md)
+[Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Static site ZIP](Christmas%20at%20Nest%20-%20Workshop.zip) · [Earlier verification](.stageblock/friends/report.md)
+
+On your first visit, choose a nickname or select **Continue as guest**. This browser remembers your choice. To change it, open **Guide** and tap the pencil under **Village guide**. Nearby players see your name above your character. Wishes stay anonymous.
 
 Walk north into the Grand Nest Lodge. The door swings inward when you approach. The front wall opens as you cross the threshold and the roof stays in place. Visit the hearth and dining room, click the three framed photos, and climb the stairs on the right. At the top, turn left by the Christmas tree photo and cross the green runner into the workshop. Return to the right of the railing to walk back down. Outside, the watercolor greeting card is on the right of the path.
 
 Open the map to travel to the cottages on West Lane, skate on Mirror Lake, send an anonymous wish at the Wishing Tree, sit at the bonfire, or see the whole valley from Aurora Overlook. You can also walk between all six places. Try crossing the arched bridge and ringing the bell on the ridge.
 
-## Village Activities on West Lane
+## Northstar Games and homes
+
+From the village, open the map and select **Follow the Northstar trail**. Walk along the lanterns to the wooden arch and three summit lodges. Walk up to a door to play. When you leave, you return to the same porch. The original West Lane entrances also work.
+
+- Press **B** or tap the house icon to open Build. Choose **Find fir** or tap the axe marker to follow gold tracks to a red-banded tree. Walk close, then tap the trunk or press **F**. Moving interrupts the chop. Each fir yields four timber and grows back after 110 seconds.
+- For your first home, follow the tracks to the marked clearing and press **F** or tap **Draw your home**. One fir covers a 3 × 3 cabin with outer walls, a door, windows and a roof. The gold highlights are optional. Tap **×** on the route to explore on your own.
+- Under **Houses**, choose **Draw layout**. Paint a connected footprint on the 5 × 5 grid. Tap floor edges with the wall, door and window tools. Interior and exterior walls share the same controls. **Outer walls** fills empty edges around the outside.
+- Add a roof over individual squares or use **Roof all**. Switch **Ridge** to change the direction of the next section. Drag the model to turn it and use **Lift roof** to see inside. Erase a roof first to reach the floor below it. Undo reverses one stroke.
+- You can start with an open deck and finish later. The cost updates as you draw. **Use layout** keeps a draft in this browser. **Find plot** points to a clearing. Tap the snow to position your home and rotate with **Q**, **E** or the rotate button. Choose **Build**, name the house and pick a color.
+- Walk inside and open Build again. Select an item, tap the floor and choose **Craft**. A house holds up to 12 items. Use **F** by a seat to sit down.
+- In **Houses**, choose **Layout** to remodel. Green dots mark furniture. Adjust the walls or move an item before removing its floor. You pay or recover the difference in timber. Older cottages keep their original architecture until you save a replacement layout.
+- The same menu lets you rename, repaint, move or recycle your home. **Edit** selects a placed decoration. **Recycle** asks for confirmation and returns the timber, including the contents of a recycled house.
+- Each visitor identity can create one home. Offline homes stay in this browser. Shared homes use the village server and its existing visitor claims. Inventory and fir regrowth stay local. Existing saved timber carries over.
+
+Run `node --test tools/plan.test.mjs` to check the shared floor plan rules. For browser checks, run the development server on port 5181 and use Chrome. Run `node tools/homesteads.cjs` for the full home lifecycle. Append `trail` or `mobile` for the summit walk or touch controls. Use `first` or `first mobile` to check the guided build from zero timber through reload. Use `sight` to check tree visibility while approaching a fir. Use `winter` or `winter mobile` for the robin, cocoa and snowball challenge. Run `node tools/homesteads.cjs outings` for autonomous breaks, append `mobile` or `long` for a phone viewport or a second round, and use `node tools/homesteads.cjs greet` to check quest credit and taking over the feeder. Use `challenge` for starting a snowball exchange and `volley` or `volley mobile` for joining one and dodging. Set `NEST_TEST_URL` to use another local development URL. Each check uses a fresh browser context with the village sign-in request stubbed for offline play.
+
+## Northstar multiplayer
+
+Enter the same venue with friends using separate devices or browser profiles connected to the same game server. Choose **Play together** (`P`) to open a table. Other players choose **Join match** there. The host can start with two to four players. A countdown gives everyone time to get ready. Choose **Leave** or press `Esc` to step away.
+
+- **Bowling** rotates after each frame. Watch the active bowler, ball and pins on the same lane. Strikes and spares count when their bonus rolls resolve.
+- **Archery** gives everyone nine arrows, the same crosswinds and a shared pendulum clock. Rival arrows show the colors from the live standings.
+- **Skiing** starts everyone together for a 450 m race. After a fall, get up and keep racing. The server records finish times.
+
+A match lasts for one session. Scores stay on the results screen, separate from solo personal bests. Choose **Play together again** to join a new table. Walk to a station as usual to play solo, including offline.
+
+Run `node --test tools/matches.test.mjs` for the match rules. With Vite on port 5181, run `node tools/northstar.cjs Bowling`, `node tools/northstar.cjs Archery` or `node tools/northstar.cjs Skiing`. Each check launches two Chrome profiles with an isolated test database. Use `NEST_TEST_URL=http://127.0.0.1:4196/ node tools/northstar.cjs Bowling --preview` for a smoke test of a built preview.
+
+## Solo activities on West Lane
 
 The three cottages on West Lane serve as real entrance doors into three competitive village activities, each with a physical exit door that leads straight back out to the snowy lane:
 
@@ -20,16 +50,20 @@ All three activities sync personal bests to the shared village leaderboards (wit
 
 ## Things to try
 
+- Facing the lodge, look left for the red bird feeder and right for the striped cocoa stand. Press **F** or tap the prompt to feed the robin or sip cocoa.
+- Walk away from the lodge toward the basket of snowballs. Stand in the gold ring and throw when the moving target lines up with the gold pointer. Light three lamps in as few throws as possible. Your best round stays in this browser.
 - Find Dori on the cedar swing between the lodge and lake. Press H to walk behind her and push. Tap H again to queue the next push. Each timed push adds height up to about 32 degrees.
 - Wind the tabletop train upstairs. At the other desk, wrap three parcels and send them to Santa.
 - Fish by the red flag on Mirror Lake. Press F to cast, wait for the float to dip, then press F again to reel in a golden sunfish and release it. Moving away cancels the cast.
 - The lake now covers 15 times its former area, with three times the width and five times the depth on the map. The wooden pier still meets the western bank.
-- Look for Santa and three reindeer silhouetted above the chimneys. Each crossing lasts 4.1 seconds. The flight starts a few seconds after the village loads and repeats about every 55 seconds of outdoor play. Ring the bell at Aurora Overlook to call the sleigh between passes. Reduced motion keeps automatic flights off.
+- Look for Santa and three reindeer silhouetted above the chimneys. Each crossing lasts 4.1 seconds. The flight starts a few seconds after the village loads and repeats about every 55 seconds of outdoor play. Ring the bell at Aurora Overlook to call the sleigh between passes.
 - Take the star-marked gifts to the left of the lodge. Visit the three glowing door markers on West Lane in any order, pressing F at each doorstep.
 - Find the mound next to the snowman and press F to shape a snowball, add a face and scarf, and top it with a hat. Press F again to change its color.
 - Start the skating trail at the wooden pier. The first gold star starts the clock. Skate through all six in order. The best time is saved in this browser.
 
 ## Meet the villagers
+
+A green dot by a name marks a nearby player. Use the double arrow to switch between people or a nearby activity. Wave with **F** or invite them to hug (**G**), high five (**H**), dance (**J**) or twirl (**K**). Tap the checkmark or press **F** to accept. Tap the cross or press **Esc** to decline. Either player can move to end a shared action. Throw a snowball with **T** outdoors. Other players choose when to throw back.
 
 Walk up to a friend and use the hand (F), hug (G), or special action (H) icon. Try petting Debs, high-fiving Scar, dancing with Cookie, or twirling with Red. Move or jump to break away. Drag the view to take control of the camera.
 
@@ -47,6 +81,12 @@ Approach a neighbor to see a name. Step back and it fades away. Owl watches over
 | Upstairs toy workshop | Baby Bond |
 | Ice patrol | Luca, Luna, Chiggy |
 
+Scar, Invuu, Ananya, Cookie and Piyush take turns visiting the cocoa stall and robin feeder. Pairs also meet at the lodge steps for snowball fights. They give you room at the stations and stop to respond to greetings. Their throws leave your best score alone.
+
+Tap a nearby villager outdoors to start a snowball fight or join one at the lodge. The snowball button shows who you will aim at with **T**. They scoop up snow and throw back. Wait until the snowball leaves their hand, then move aside to dodge. Throw again to keep playing.
+
+Use separate browser profiles or devices to play together. Two tabs sharing one visitor profile hand off the same session. With Vite running on port 5181, run `node tools/multiplayer.cjs` for a two-player Chrome check with an isolated server on port 3047. Run `node --test tools/social.test.mjs` for server rules.
+
 Each player runs their own village routes and activities. The server shares player movement and poses, Dori’s pushes, wishes and other multiplayer events. Use the small close button on an active task to stop the route.
 
 ## Play
@@ -61,6 +101,7 @@ Use a WebGL 2 browser. For a fresh checkout, install dependencies with `npm ci` 
 | Wave to a nearby friend | F | B |
 | Hug | G | Left trigger |
 | Friend’s special action | H | Right trigger |
+| Throw a snowball | T or click a nearby villager | D-pad up |
 | Jump or stand | Space | A |
 | Wave | E | X |
 | Warm hands or cheer | R | Left bumper |
@@ -71,7 +112,7 @@ Use a WebGL 2 browser. For a fresh checkout, install dependencies with `npm ci` 
 | Sound | M | |
 | Controls | Escape | Start |
 
-On a touchscreen, use the joystick and action buttons. Tap a map pin to travel. The top left pill opens the wishes. Pick a Nest friend, enter another name, or choose Myself. Self-wishes bend the rules but still work. Visitors get one anonymous wish per profile. Everyone in the village can read online wishes. Offline wishes stay on the device. Use the controls menu to reset the camera or enable reduced motion. Append `?hud=0` to the page URL for a clean recording.
+On a touchscreen, use the joystick and action buttons. Tap a map pin to travel. Open Guide and choose Wishing Tree. Pick a Nest friend, enter another name, or choose Myself. Self-wishes bend the rules but still work. Visitors get one anonymous wish per profile. Everyone in the village can read online wishes. Offline wishes stay on the device. Use the controls menu to reset the camera. Append `?hud=0` to the page URL for a clean recording.
 
 ## Web build
 

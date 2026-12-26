@@ -39,7 +39,8 @@ export function buildYard(ctx: WorldBuildContext) {
   const dummy = new T.Object3D();
   const rand = Math.random;
   const emit = new T.MeshBasicMaterial({ color: new T.Color(3.6, 2.15, 0.76) });
-  const fill = new T.PointLight(0xffecda, 10, 8, 1.65);
+  // Keep a soft fill on the player without blowing out snow as the light crosses a fir.
+  const fill = new T.PointLight(0xffecda, 2, 8, 0.5);
   group.add(fill);
   const bursts = new T.InstancedMesh(new T.OctahedronGeometry(0.061), emit, 144);
   bursts.name = 'Wandering sparks';

@@ -60,19 +60,16 @@ export async function checkContacts() {
       for (let i = 0; i < 3; i++) push.enqueue();
       for (let t = 0; t < 18 && !push.done; t += dt) {
         push.move(dt);
-        swing.update(dt, t, player.root.position, false, false, false);
-        push.pose(false);
+        swing.update(dt, t, player.root.position, false, false);
+        push.pose();
       }
       const result = { id: player.id, dt, peaks, pushGap: Math.max(...errors) };
-      const reduced = await makeSwing(ctx, palette(ctx), shadow);
-      for (let i = 0; i < 6; i++) reduced.push(true);
-      if (reduced.status.amplitude > 0.115001) throw Error('Reduced motion swing cap');
       let seatedContacts = 0;
       const hug = new Encounter('Dori', 'hug', player, undefined, swing, () => seatedContacts++);
       for (let t = 0; t < 10 && !hug.done; t += dt) {
         hug.move(dt);
-        swing.update(dt, t, player.root.position, false, false, true, hug.squeeze);
-        hug.pose(false);
+        swing.update(dt, t, player.root.position, false, true, hug.squeeze);
+        hug.pose();
         if (Math.abs(hug.progress - 1.1) < dt) {
           const palm = swing.root.getObjectByName('GripL').getWorldPosition(new T.Vector3());
           result.seatedGap = skinDistance(player, palm);
@@ -119,7 +116,7 @@ export async function checkContacts() {
           action.move(dt);
           friend.play('Idle');
           friend.step(dt, 0, 0, 0);
-          action.pose(false);
+          action.pose();
           if (kind === 'hug' && action.squeeze > 0.6) {
             // Measure the fronts of the faces along the partner's shoulder line.
             // Their necks can be apart even when both noses turn inward.

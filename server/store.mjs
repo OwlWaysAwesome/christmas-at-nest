@@ -16,6 +16,7 @@ const DEFAULT_STATE = {
     Archery: [],
     Skiing: [],
   },
+  builds: [],
 };
 
 export function createStore() {
@@ -36,6 +37,7 @@ export function createStore() {
           Archery: Array.isArray(lb.Archery) ? lb.Archery : [],
           Skiing: Array.isArray(lb.Skiing) ? lb.Skiing : [],
         },
+        builds: Array.isArray(parsed.builds) ? parsed.builds : [],
       };
     } catch (err) {
       console.error('[store] Failed to parse state file, starting fresh:', err);
@@ -68,6 +70,12 @@ export function createStore() {
     setClaim(uid, claim) {
       state.claims[uid] = claim;
       saveSync();
+    },
+    renamePlayer(uid, displayName) {
+      const claim = state.claims[uid];
+      if (!claim || claim.displayName === displayName) return;
+      claim.displayName = displayName;
+      scheduleSave();
     },
     deleteClaim(uid) {
       if (state.claims[uid]) {
@@ -119,6 +127,26 @@ export function createStore() {
       if (list.length > 25) list.length = 25;
       saveSync();
       return { isRecord, list: list.slice(0, 12) };
+    },
+    getBuilds() {
+      return state.builds;
+    },
+    saveBuild(item) {
+      const index = state.builds.findIndex(b => b.id === item.id);
+      if (index === -1) state.builds.push(item);
+      else state.builds[index] = item;
+      saveSync();
+      return item;
+    },
+    removeBuild(id, ownerId) {
+      const idx = state.builds.findIndex((b) => b.id === id);
+      if (idx < 0) return null;
+      if (!ownerId || state.builds[idx].ownerId !== ownerId) {
+        return { forbidden: true };
+      }
+      const [removed] = state.builds.splice(idx, 1);
+      saveSync();
+      return { removed };
     },
     flush() {
       if (flushTimer) {
