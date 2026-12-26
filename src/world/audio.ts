@@ -315,6 +315,38 @@ export function createWinterAudio(): AudioModule {
       if (!ctx || !masterGain || !reverbBus || muted || disposed) return;
       const now = ctx.currentTime;
 
+      if (name === 'bowshot' || name === 'targetHit' || name === 'pinHit' || name === 'roll') {
+        if (!whiteBuf) return;
+        const roll = name === 'roll';
+        const count = name === 'pinHit' ? 9 : 1;
+        for (let i = 0; i < count; i++) {
+          const at = now + i * 0.046;
+          const noise = ctx.createBufferSource();
+          noise.buffer = whiteBuf;
+          noise.loop = roll;
+          const resonator = ctx.createBiquadFilter();
+          resonator.type = 'bandpass';
+          resonator.Q.value = roll ? 1 : 5;
+          const hz = roll
+            ? 128
+            : name === 'bowshot'
+              ? 3300
+              : name === 'targetHit'
+                ? 760
+                : 470 + Math.random() * 1200;
+          const duration = roll ? 1.63 : 0.144;
+          resonator.frequency.setValueAtTime(hz, at);
+          resonator.frequency.exponentialRampToValueAtTime(hz * (roll ? 1.4 : 0.32), at + duration);
+          const volume = ctx.createGain();
+          volume.gain.setValueAtTime(roll ? 0.098 : 0.23, at);
+          volume.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+          noise.connect(resonator).connect(volume).connect(masterGain);
+          noise.start(at);
+          noise.stop(at + duration);
+        }
+        return;
+      }
+
       if (name === 'step' || name === 'woodStep' || name === 'iceGlide') {
         if (!whiteBuf) return;
         const src = ctx.createBufferSource();

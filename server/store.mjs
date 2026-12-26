@@ -11,6 +11,11 @@ const DEFAULT_STATE = {
   claims: {},
   wishes: [],
   wishedHashes: [],
+  leaderboards: {
+    Bowling: [],
+    Archery: [],
+    Skiing: [],
+  },
 };
 
 export function createStore() {
@@ -20,11 +25,17 @@ export function createStore() {
   if (fs.existsSync(STATE_FILE)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+      const lb = parsed.leaderboards && typeof parsed.leaderboards === 'object' ? parsed.leaderboards : {};
       state = {
         version: 1,
         claims: parsed.claims && typeof parsed.claims === 'object' ? parsed.claims : {},
         wishes: Array.isArray(parsed.wishes) ? parsed.wishes : [],
         wishedHashes: Array.isArray(parsed.wishedHashes) ? parsed.wishedHashes : [],
+        leaderboards: {
+          Bowling: Array.isArray(lb.Bowling) ? lb.Bowling : [],
+          Archery: Array.isArray(lb.Archery) ? lb.Archery : [],
+          Skiing: Array.isArray(lb.Skiing) ? lb.Skiing : [],
+        },
       };
     } catch (err) {
       console.error('[store] Failed to parse state file, starting fresh:', err);
@@ -84,6 +95,30 @@ export function createStore() {
       state.wishes.push(wish);
       state.wishedHashes.push(voterHash);
       saveSync();
+    },
+    getLeaderboards() {
+      return state.leaderboards;
+    },
+    recordScore(sport, entry) {
+      if (!state.leaderboards[sport]) return null;
+      const list = state.leaderboards[sport];
+      const existing = list.find((e) => e.id === entry.id);
+      let isRecord = false;
+      if (existing) {
+        existing.name = entry.name;
+        if (entry.score > existing.score) {
+          existing.score = entry.score;
+          existing.updatedAt = entry.updatedAt;
+          isRecord = true;
+        }
+      } else {
+        list.push(entry);
+        isRecord = true;
+      }
+      list.sort((a, b) => b.score - a.score);
+      if (list.length > 25) list.length = 25;
+      saveSync();
+      return { isRecord, list: list.slice(0, 12) };
     },
     flush() {
       if (flushTimer) {

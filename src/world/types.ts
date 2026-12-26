@@ -125,6 +125,10 @@ export interface EnvModule {
 }
 
 export type AudioCueName =
+  | 'bowshot'
+  | 'targetHit'
+  | 'pinHit'
+  | 'roll'
   | 'gift'
   | 'jump'
   | 'step'

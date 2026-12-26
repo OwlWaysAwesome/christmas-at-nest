@@ -144,6 +144,7 @@ export class Actor {
   private bank = 0;
   private pitchLean = 0;
   private baseOffsetY: number;
+  floorHeight?: number;
 
   constructor(
     source: {
@@ -385,7 +386,7 @@ export class Actor {
     const p = this.root.position;
     p.x = x;
     p.z = z;
-    const gY = overrideY !== undefined ? overrideY : ground(x, z, this.upstairs);
+    const gY = overrideY ?? this.floorHeight ?? ground(x, z, this.upstairs);
     p.y = snap ? gY : gY + (p.y - gY) * Math.exp(-dt * 20);
 
     const floatLift = this.isFlying ? 0.58 + lift : lift;

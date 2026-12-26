@@ -171,6 +171,66 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/leaderboards') {
+    sendJson(req, res, 200, {
+      ok: true,
+      leaderboards: store.getLeaderboards(),
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/leaderboards') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      sendJson(req, res, 400, { ok: false, error: 'INVALID_JSON' });
+      return;
+    }
+    const sport = body.sport;
+    if (!['Bowling', 'Archery', 'Skiing'].includes(sport)) {
+      sendJson(req, res, 400, { ok: false, error: 'INVALID_SPORT' });
+      return;
+    }
+    const score = Number(body.score);
+    if (!Number.isFinite(score) || score < 0 || score > 100000) {
+      sendJson(req, res, 400, { ok: false, error: 'INVALID_SCORE' });
+      return;
+    }
+    const uid = normalizeUid(body.uid);
+    const deviceToken = typeof body.deviceToken === 'string' ? body.deviceToken : '';
+    const claim = verifyClaimToken(uid, deviceToken);
+    if (!claim) {
+      sendJson(req, res, 401, { ok: false, error: 'UNAUTHORIZED' });
+      return;
+    }
+    const name = sanitizeDisplayName(body.displayName || claim.displayName, claim.characterId);
+    if (name !== claim.displayName) {
+      claim.displayName = name;
+      store.setClaim(uid, claim);
+    }
+    const publicId = crypto
+      .createHash('sha256')
+      .update(`pub:${uid}:${NEST_SECRET}`)
+      .digest('hex')
+      .slice(0, 12);
+    const rounded = Math.round(score);
+    const resRecord = store.recordScore(sport, {
+      id: publicId,
+      name,
+      score: rounded,
+      updatedAt: new Date().toISOString(),
+    });
+    broadcast({ type: 'leaderboard:update', sport, entries: resRecord?.list || [] });
+    sendJson(req, res, 200, {
+      ok: true,
+      isRecord: Boolean(resRecord?.isRecord),
+      entries: resRecord?.list || [],
+      leaderboards: store.getLeaderboards(),
+    });
+    return;
+  }
+
   // Authenticate or claim a UID -> Character binding
   if (req.method === 'POST' && url.pathname === '/api/auth/claim') {
     let body;

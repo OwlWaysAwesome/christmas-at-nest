@@ -2,11 +2,21 @@
 
 ![Christmas at Nest, with Dori, Santa, the upstairs workshop and Mirror Lake](.stageblock/friends/tour.jpg)
 
-[Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Static site ZIP](Christmas%20at%20Nest%20-%20Together.zip) · [Earlier verification](.stageblock/friends/report.md)
+[Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Static site ZIP](Christmas%20at%20Nest%20-%20Winter%20Games.zip) · [Earlier verification](.stageblock/friends/report.md)
 
 Walk north into the Grand Nest Lodge. The door swings inward when you approach. The front wall opens as you cross the threshold and the roof stays in place. Visit the hearth and dining room, click the three framed photos, and climb the stairs on the right. At the top, turn left by the Christmas tree photo and cross the green runner into the workshop. Return to the right of the railing to walk back down. Outside, the watercolor greeting card is on the right of the path.
 
 Open the map to travel to the cottages on West Lane, skate on Mirror Lake, send an anonymous wish at the Wishing Tree, sit at the bonfire, or see the whole valley from Aurora Overlook. You can also walk between all six places. Try crossing the arched bridge and ringing the bell on the ridge.
+
+## Village Activities on West Lane
+
+The three cottages on West Lane serve as real entrance doors into three competitive village activities, each with a physical exit door that leads straight back out to the snowy lane:
+
+- **Bowling Parlor** (first cottage): Step inside the candlelit timber bowling hall for **5 rounds** with authentic ten-pin Strike (`X`), Spare (`/`), and Round 5 bonus-roll scoring on a live chalkboard. Aim with the mouse or `A`/`D`, hold Click or `Space` to swing, and release to bowl.
+- **Pinewood Archery** (middle cottage): Step through the cabin into a snow-roofed shooting pavilion looking out over the moonlit pine clearing for **3 escalating rounds** (3 arrows each, 90 pts max) from 16m calm air to 23m alpine crosswind (visible on the cloth pennant) to a 29m wind-swayed hanging target.
+- **Endless Alpine Ski Run** (third cottage): Step out onto the summit trailhead terrace and pass through the launch gate onto an infinite, progressively harder mountain descent. Carve with `A`/`D` or `←`/`→`, tuck with `W`/`↑`, brake with `S`/`↓`, and jump fallen logs with `Space`. Furthest distance in meters wins.
+
+All three activities sync personal bests to the shared village leaderboards (with offline local fallback) so friends can compete.
 
 ## Things to try
 

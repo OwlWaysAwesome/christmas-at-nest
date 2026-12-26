@@ -6,17 +6,17 @@ import type { createActivities } from './activities';
 import type { QuestActionEvent, QuestManagerHandle } from './quests';
 import type { makeSleigh } from './sleigh';
 import { createCameraBoom } from './followCamera';
-import { inLodge, landmarks, resolveWalls, lodgeFloor, nearbyPines } from './layout';
+import { inLodge, landmarks, resolveWalls, lodgeFloor, nearbyPines, type CottageActivity } from './layout';
 import type { buildLodge } from '../world/lodge';
 import { footprintTrail } from './details';
 import * as T from 'three';
 import { controls, element as el } from './controls';
 import { type Actor, type loadCast } from './cast';
 import type { buildYard } from './yard';
-import type { ValleyHandle, WishRecord } from './valley';
+import { type ValleyHandle, type WishRecord } from './valley';
 import type { WishCeremonyHandle } from './wishCeremony';
 import type { SceneDirector } from '../world/director';
-import type { AudioModule, EnvModule } from '../world/types';
+import type { AudioModule, EnvModule, WorldBuildContext } from '../world/types';
 import type { StageHandle } from '../stageblock/stage';
 import type { CottagePhotoFrame, CottageViewMode } from '../world/christmasCottage';
 import { VALLEY_LANDMARKS, isOnFrozenPond } from '../world/env';
@@ -99,6 +99,8 @@ export function runGame(
   activities: ReturnType<typeof createActivities>,
   friends: Awaited<ReturnType<typeof createFriends>>,
   quests: QuestManagerHandle,
+  worldCtx: WorldBuildContext,
+  shadowTex: T.Texture,
 ) {
   const { renderer } = stage;
   const camera = director.controls.object as T.PerspectiveCamera;
@@ -217,7 +219,7 @@ export function runGame(
     if (hasUnlockedAudio) return;
     hasUnlockedAudio = true;
     if (
-      (event.target instanceof Element && event.target.closest('#sound')) ||
+      (event.target instanceof Element && event.target.closest('#sound, #gSound')) ||
       (event instanceof KeyboardEvent && event.code === 'KeyM')
     )
       return;
@@ -435,6 +437,10 @@ export function runGame(
   async function initOpenWorld() {
     const sess = await net.autoJoin({ x: cast.start.x, y: 0, z: cast.start.y, yaw });
     setActiveWanderer(sess.characterId);
+    const directActivity = new URLSearchParams(location.search).get('activity');
+    if (directActivity === 'Bowling' || directActivity === 'Archery' || directActivity === 'Skiing') {
+      void enterCottageActivity(directActivity);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -839,6 +845,7 @@ export function runGame(
     kind:
       | 'npc'
       | 'workshop'
+      | 'cottageDoor'
       | 'friends'
       | 'activity'
       | 'wish'
@@ -851,6 +858,7 @@ export function runGame(
       | 'photo';
     label: string;
     npcName?: string;
+    activity?: CottageActivity;
     seatId?: number;
     photo?: CottagePhotoFrame;
   }
@@ -930,6 +938,13 @@ export function runGame(
         activities.giftTarget(p))
     )
       return { kind: 'activity', label: task };
+
+    // Three West Lane village cottages act as natural entrance doors to Bowling, Archery & Skiing!
+    for (const cd of cottage.cottageDoors) {
+      if (Math.hypot(p.x - cd.doorX, p.z - cd.doorZ) < 2.25) {
+        return { kind: 'cottageDoor', activity: cd.activity, label: cd.doorLabel };
+      }
+    }
 
     if (Math.hypot(p.x, p.z + 12.5) < 2.25) {
       return { kind: 'door', label: 'Step Inside Grand Lodge' };
@@ -1067,6 +1082,7 @@ export function runGame(
       doNpcWave(opt.npcName);
       return;
     }
+    if (opt.kind === 'cottageDoor' && opt.activity) return void enterCottageActivity(opt.activity);
     if (opt.kind === 'workshop') return useBench(opt.label.includes('train'));
     if (opt.kind === 'friends') {
       working();
@@ -1437,6 +1453,61 @@ export function runGame(
     setOrbit(inside() ? 14.5 : 13.8, inside() ? 1.34 : 1.346, 0, camera.aspect < 1 ? 60 : 45, true);
     closeAnyModal(menu());
   };
+  let venues: Awaited<ReturnType<typeof import('./games/district').createActivityVenues>> | undefined;
+  let enteringVenue = false;
+  let doorCooldown = 0;
+  async function enterCottageActivity(activity: CottageActivity) {
+    if (enteringVenue || venues?.active) return;
+    closeAnyModal(mapModal());
+    enteringVenue = true;
+    input.release();
+    velocity.set(0, 0);
+    const hud = el('hud');
+    try {
+      const { createActivityVenues } = await import('./games/district');
+      venues ??= await createActivityVenues(
+        worldCtx,
+        shadowTex,
+        cast,
+        audio,
+        net,
+        (exitedSport) => {
+          hud.hidden = hudHidden;
+          orbit.enabled = true;
+          input.release();
+          velocity.set(0, 0);
+          doorCooldown = 1.6;
+          // Step cleanly back out onto the porch of the exact cottage whose door you exited!
+          const door = cottage.cottageDoors.find((d) => d.activity === exitedSport);
+          if (door) {
+            yaw = door.outYaw;
+            localActor.step(0, door.porchX, door.porchZ, yaw, 0, true);
+            focusBias.set(0, 1.55, 0);
+            framing = 0;
+            manualOrbit = false;
+            setOrbit(13.2, 1.32, door.outYaw, camera.aspect < 1 ? 60 : 45, false);
+          }
+          if (!reduced()) {
+            canvas.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' });
+          }
+          snapBoom = true;
+        },
+      );
+      input.release();
+      if (document.querySelector('dialog[open]')) return;
+      if (!reduced()) {
+        canvas.animate([{ opacity: 0.28 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' });
+      }
+      venues.enter(activity, localActor.id, reduced());
+      orbit.enabled = false;
+      hud.hidden = true;
+    } catch (error) {
+      console.error(error);
+      toast('Could not step inside right now. Try again.');
+    } finally {
+      enteringVenue = false;
+    }
+  }
   el('closeMap').onclick = toggleMap;
   mapModal().oncancel = (e) => {
     e.preventDefault();
@@ -1484,7 +1555,8 @@ export function runGame(
   let downY = 0;
 
   function hitTarget(e: PointerEvent): {
-    kind: 'door' | 'owl' | 'card' | 'wish' | 'bell' | 'lantern' | 'photo';
+    kind: 'door' | 'cottageDoor' | 'owl' | 'card' | 'wish' | 'bell' | 'lantern' | 'photo';
+    activity?: CottageActivity;
     photo?: CottagePhotoFrame;
   } | null {
     const rect = canvas.getBoundingClientRect();
@@ -1507,8 +1579,16 @@ export function runGame(
     if (ray.intersectObject(valley.bellInteractive, true).length > 0) return { kind: 'bell' };
     if (ray.intersectObject(valley.lanternBasketInteractive, true).length > 0)
       return { kind: 'lantern' };
-    const door = cottage.doorInteractive;
     const p = localActor.root.position;
+    for (const cd of cottage.cottageDoors) {
+      if (
+        Math.hypot(p.x - cd.doorX, p.z - cd.doorZ) < 6.5 &&
+        ray.intersectObject(cd.doorMesh, true).length > 0
+      ) {
+        return { kind: 'cottageDoor', activity: cd.activity };
+      }
+    }
+    const door = cottage.doorInteractive;
     return Math.hypot(p.x, p.z + 12.5) < 3.3 &&
       door &&
       door.visible &&
@@ -1535,6 +1615,7 @@ export function runGame(
       cast.emoteNpc('Owl', 'Cheer', 1.5);
       audio.cue('owl');
     } else if (hit.kind === 'door') visit();
+    else if (hit.kind === 'cottageDoor' && hit.activity) void enterCottageActivity(hit.activity);
     else if (hit.kind === 'card') openCardReader();
     else if (hit.kind === 'wish') void openWishingModal();
     else if (hit.kind === 'bell') {
@@ -1546,12 +1627,17 @@ export function runGame(
   });
 
   function update(dt: number) {
+    if (venues?.active) {
+      venues.update(dt);
+      return false;
+    }
     const { direction, run } = input.read(dt);
     if (menu().open) return false;
 
     const ambient = reduced() ? 0 : dt;
     time += ambient;
     lanternCooldown = Math.max(0, lanternCooldown - dt);
+    doorCooldown = Math.max(0, doorCooldown - dt);
 
     const ceremonyAurora = ceremony.update(dt, time);
     const p = localActor.root.position;
@@ -1737,6 +1823,22 @@ export function runGame(
     cottage.showLevel(inside() ? p.y : 0);
     cottage.workshop.update(dt);
     cottage.approachDoor(p.x, p.z, reduced());
+    // Walking directly into one of the three open West Lane cottage doorways enters naturally!
+    if (
+      !inside() &&
+      !enteringVenue &&
+      doorCooldown <= 0 &&
+      !activities.status.delivery &&
+      !document.querySelector('dialog[open]') &&
+      direction.lengthSq() > 0.04
+    ) {
+      for (const cd of cottage.cottageDoors) {
+        if (Math.hypot(p.x - cd.doorX, p.z - cd.doorZ) < 0.86) {
+          void enterCottageActivity(cd.activity);
+          break;
+        }
+      }
+    }
     // Smooth 60fps remote player interpolation
     const clipMap: Record<string, string> = {
       idle: 'Idle',
@@ -1968,6 +2070,7 @@ export function runGame(
       configurable: true,
       get: () => ({
         player: [localActor.root.position.x, localActor.root.position.z],
+        games: venues?.active ? venues.status : null,
         taskMotion: taskMotion?.job,
         interaction: encounter && {
           name: encounter.name,

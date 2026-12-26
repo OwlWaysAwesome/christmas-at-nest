@@ -200,6 +200,8 @@ async function main(): Promise<void> {
     activities,
     friends,
     quests,
+    ctx,
+    shadow,
   );
   let elapsed = 0,
     frames = 0;
@@ -207,8 +209,9 @@ async function main(): Promise<void> {
   stage.onTick((rawDt) => {
     const dt = Math.min(rawDt, 0.067) * timeScale;
     rig.aspect = camera.aspect;
-    if (!game?.update(dt)) return;
+    const villageRunning = game?.update(dt);
     renderer.shadowMap.needsUpdate = true;
+    if (!villageRunning) return;
     const ambient = game.reduced() ? 0 : dt;
     elapsed += ambient;
     env.update(ambient, elapsed);

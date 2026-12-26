@@ -1,0 +1,108 @@
+import { formatScore, scoreUnitLabel, type Sport } from './events';
+import type { LeaderboardEntry } from '../net';
+import './games.css';
+
+export const sports: Sport[] = ['Bowling', 'Archery', 'Skiing'];
+
+export function icon(id: string) {
+  return '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
+}
+
+const symbols = `<svg width="0" height="0" aria-hidden="true"><defs>
+<symbol id="Archery" viewBox="0 0 24 24"><circle cx="11" cy="13" r="9"/><circle cx="11" cy="13" r="5"/><path d="M11 13 21 3m-4 4V3l3-2v3h3l-2 3z"/></symbol>
+<symbol id="Bowling" viewBox="0 0 24 24"><path d="M6 21c-4-6 2-10 1-14C5 1 12 1 10 7q-.7 2 .5 4M7 9h3"/><circle cx="16" cy="16" r="6"/><path d="M14 14h.1M17 13h.1M16 16h.1"/></symbol>
+<symbol id="Skiing" viewBox="0 0 24 24"><circle cx="16" cy="4" r="2"/><path d="M2 14l17 8 3-1M8 16l6-3-6-3 4-4 5 4 4-1M3 7l14 3"/></symbol>
+<symbol id="doorIcon" viewBox="0 0 24 24"><path d="M5 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M13 12h.01"/></symbol>
+<symbol id="windIcon" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8a2.5 2.5 0 1 1-2.5 2.5"/></symbol>
+<symbol id="boardIcon" viewBox="0 0 24 24"><path d="M6 3h12v5c0 4-2.5 7-6 7S6 12 6 8zM6 5H2c0 5 2 6 5 6m11-6h4c0 5-2 6-5 6m-5 4v5m-4 1h8"/></symbol>
+</defs></svg>`;
+
+export function createVenueHud() {
+  const ui = document.createElement('section');
+  ui.id = 'venueHud';
+  ui.hidden = true;
+  ui.setAttribute('aria-label', 'Village activity controls');
+  ui.innerHTML =
+    symbols +
+    `
+  <div id="vField"></div>
+  <div class="vTop">
+    <div class="vTopLeft">
+      <button id="vStepBack" hidden title="Step back to walk around (Esc)">${icon('doorIcon')}<span>Step back</span></button>
+      <div id="vPlace" class="vPill"></div>
+    </div>
+    <div id="vScorePill" class="vPill" hidden>
+      <span id="vProgress"></span>
+      <strong id="vPrimary"></strong>
+      <small id="vSecondary" hidden></small>
+    </div>
+    <div class="vTopRight">
+      <div id="vWind" class="vPill" hidden>
+        <span id="vWindArrow">→</span>
+        <span id="vWindText">Calm</span>
+      </div>
+      <button id="vBoardBtn" class="vIconBtn" title="Village Leaderboard" aria-label="Leaderboard">${icon('boardIcon')}</button>
+      <button id="vSound" class="vIconBtn" title="Sound (M)" aria-label="Sound"></button>
+    </div>
+  </div>
+
+  <div id="vNote" role="status" hidden></div>
+
+  <div id="vTouchStick" hidden><i></i></div>
+  <button id="vJumpBtn" hidden title="Jump (Space)">Jump</button>
+
+  <button id="vPrompt" hidden></button>
+
+  <div id="vHelp" hidden>
+    <div id="vPower" hidden><i></i></div>
+    <span id="vHintText"></span>
+  </div>
+
+  <div id="vModal" hidden>
+    <article role="dialog" aria-modal="true" aria-labelledby="vModalTitle">
+      <div class="vModalIcon" id="vModalIcon"></div>
+      <h2 id="vModalTitle"></h2>
+      <p id="vModalSub" class="vModalSub"></p>
+      <div class="vNameRow">
+        <label for="vNameInput">Your name on the board</label>
+        <input id="vNameInput" type="text" maxlength="22" autocomplete="off" placeholder="Your name" />
+      </div>
+      <div id="vLeaderboard" class="vLeaderboard"></div>
+      <div class="vModalActions">
+        <button id="vWalkDoor" class="vSecondary">Back to Door</button>
+        <button id="vExitVillage" class="vSecondary">${icon('doorIcon')} Exit to Village</button>
+        <button id="vPlayAgain" class="vPrimary">Play Again</button>
+      </div>
+    </article>
+  </div>
+  `;
+  document.body.append(ui);
+  return ui;
+}
+
+export function renderLeaderboardRows(
+  container: HTMLElement,
+  sport: Sport,
+  entries: LeaderboardEntry[],
+  selfName: string,
+) {
+  const subtitle = scoreUnitLabel(sport);
+  if (!entries.length) {
+    container.innerHTML = `<div class="vBoardHead"><span>${sport} Board</span><small>${subtitle}</small></div><p class="vEmpty">No scores on the chalkboard yet — set the first village record!</p>`;
+    return;
+  }
+  const rows = entries
+    .slice(0, 8)
+    .map((e, i) => {
+      const rank = i === 0 ? '1st' : i === 1 ? '2nd' : i === 2 ? '3rd' : `${i + 1}th`;
+      const isSelf = e.name === selfName;
+      const safeName = e.name.replace(/[<>&"]/g, '');
+      return `<div class="vBoardRow${isSelf ? ' self' : ''}${i === 0 ? ' leader' : ''}">
+        <span class="vRank">${rank}</span>
+        <span class="vPlayer">${safeName}</span>
+        <strong>${formatScore(sport, e.score)}</strong>
+      </div>`;
+    })
+    .join('');
+  container.innerHTML = `<div class="vBoardHead"><span>${sport} Board</span><small>${subtitle}</small></div>${rows}`;
+}
