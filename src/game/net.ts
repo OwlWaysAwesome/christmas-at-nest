@@ -73,6 +73,45 @@ export interface NetCallbacks {
 
 const VISITOR_KEY = 'nest_open_visitor_v2';
 const LOCAL_WISHES_KEY = 'nest_christmas_local_wishes_v1';
+const LOCAL_SCORES_KEY = 'nest_village_leaderboards_v1';
+
+export type ActivitySport = 'Bowling' | 'Archery' | 'Skiing';
+
+export interface LeaderboardEntry {
+  id: string;
+  name: string;
+  score: number;
+  updatedAt: string;
+}
+
+export type LeaderboardsMap = Record<ActivitySport, LeaderboardEntry[]>;
+
+function emptyLeaderboards(): LeaderboardsMap {
+  return { Bowling: [], Archery: [], Skiing: [] };
+}
+
+function loadLocalLeaderboards(): LeaderboardsMap {
+  try {
+    const raw = localStorage.getItem(LOCAL_SCORES_KEY);
+    if (!raw) return emptyLeaderboards();
+    const parsed = JSON.parse(raw) as Partial<LeaderboardsMap>;
+    return {
+      Bowling: Array.isArray(parsed.Bowling) ? parsed.Bowling : [],
+      Archery: Array.isArray(parsed.Archery) ? parsed.Archery : [],
+      Skiing: Array.isArray(parsed.Skiing) ? parsed.Skiing : [],
+    };
+  } catch {
+    return emptyLeaderboards();
+  }
+}
+
+function saveLocalLeaderboards(lb: LeaderboardsMap) {
+  try {
+    localStorage.setItem(LOCAL_SCORES_KEY, JSON.stringify(lb));
+  } catch {
+    // ignore
+  }
+}
 
 export function resolveServerUrl(): string {
   const params = new URLSearchParams(window.location.search);
@@ -358,6 +397,90 @@ export function createNestNetwork(cb: NetCallbacks) {
     return session.characterId;
   }
 
+  function setDisplayName(name: string) {
+    const cleaned = name.replace(/[\r\n\t<>]/g, '').trim().slice(0, 22);
+    if (!cleaned) return session.displayName;
+    session.displayName = cleaned;
+    saveVisitor(session);
+    return session.displayName;
+  }
+
+  async function fetchLeaderboards(): Promise<LeaderboardsMap> {
+    if (serverUrl && !session.offline) {
+      try {
+        const res = await fetch(`${serverUrl}/api/leaderboards`);
+        const data = (await res.json()) as { ok?: boolean; leaderboards?: LeaderboardsMap };
+        if (data.ok && data.leaderboards) return data.leaderboards;
+      } catch {
+        // fallback to local
+      }
+    }
+    return loadLocalLeaderboards();
+  }
+
+  async function submitScore(
+    sport: ActivitySport,
+    score: number,
+    displayName?: string,
+  ): Promise<{ isRecord: boolean; entries: LeaderboardEntry[]; leaderboards: LeaderboardsMap }> {
+    const name = displayName ? setDisplayName(displayName) : session.displayName;
+    const rounded = Math.max(0, Math.round(score));
+
+    // Always update local cache too so offline / instant feedback stays snappy
+    const local = loadLocalLeaderboards();
+    const list = local[sport];
+    const id = session.uid;
+    const existing = list.find((e) => e.id === id);
+    let localRecord = false;
+    if (existing) {
+      existing.name = name;
+      if (rounded > existing.score) {
+        existing.score = rounded;
+        existing.updatedAt = new Date().toISOString();
+        localRecord = true;
+      }
+    } else {
+      list.push({ id, name, score: rounded, updatedAt: new Date().toISOString() });
+      localRecord = true;
+    }
+    list.sort((a, b) => b.score - a.score);
+    if (list.length > 12) list.length = 12;
+    saveLocalLeaderboards(local);
+
+    if (serverUrl && !session.offline) {
+      try {
+        const res = await fetch(`${serverUrl}/api/leaderboards`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uid: session.uid,
+            deviceToken: session.deviceToken,
+            sport,
+            score: rounded,
+            displayName: name,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          isRecord?: boolean;
+          entries?: LeaderboardEntry[];
+          leaderboards?: LeaderboardsMap;
+        };
+        if (res.ok && data.ok && data.entries && data.leaderboards) {
+          return {
+            isRecord: Boolean(data.isRecord),
+            entries: data.entries,
+            leaderboards: data.leaderboards,
+          };
+        }
+      } catch {
+        // fallback to local result
+      }
+    }
+
+    return { isRecord: localRecord, entries: local[sport], leaderboards: local };
+  }
+
   return {
     getSession: () => session,
     autoJoin,
@@ -366,6 +489,9 @@ export function createNestNetwork(cb: NetCallbacks) {
     fetchWishes,
     submitWish,
     toggleWanderer,
+    setDisplayName,
+    fetchLeaderboards,
+    submitScore,
     dispose() {
       disposed = true;
       if (reconnectTimer !== null) clearTimeout(reconnectTimer);

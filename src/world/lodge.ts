@@ -3,7 +3,7 @@ import * as T from 'three';
 import { at, part, palette, mesh, box, puff, bake, lamp, haze } from './timber';
 import type { WorldBuildContext } from './types';
 import type { CottagePhotoFrame, CottageViewMode } from './christmasCottage';
-import { cottages, landmarks } from '../game/layout';
+import { cottages, cottageDoorPose, landmarks, type CottageActivity } from '../game/layout';
 import { contact } from '../game/yard';
 import { terrainHeightAt } from './env';
 
@@ -415,8 +415,54 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
   bake(structure);
   bake(guard);
   const workshop = makeWorkshop(hall, m, shadow);
-  // Three different trades on the west bend.
-  cottages.forEach(({ x, z, w, d, angle, name }, i) => {
+  // Subtle handcrafted carved-timber village plaques for the three West Lane cottages.
+  function cottagePlaque(parent: T.Group, title: string, accentHex: string, x: number, y: number, z: number) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 144;
+    const g2 = c.getContext('2d')!;
+    g2.fillStyle = '#2d1c16';
+    g2.fillRect(0, 0, 512, 144);
+    g2.strokeStyle = '#d4a359';
+    g2.lineWidth = 7;
+    g2.strokeRect(10, 10, 492, 124);
+    g2.fillStyle = accentHex;
+    g2.fillRect(20, 20, 472, 104);
+    g2.strokeStyle = 'rgba(255, 224, 158, 0.45)';
+    g2.lineWidth = 3;
+    g2.strokeRect(24, 24, 464, 96);
+    g2.fillStyle = '#fff3d4';
+    g2.textAlign = 'center';
+    g2.textBaseline = 'middle';
+    g2.font = '600 54px Fredoka, Nunito, sans-serif';
+    g2.fillText(title, 256, 74, 430);
+    const tex = new T.CanvasTexture(c);
+    tex.colorSpace = T.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const board = part(parent, x, y, z);
+    box(board, m.trim, 0, 0, -0.04, 1.88, 0.56, 0.1, 0.025);
+    box(board, m.snow, 0, 0.3, -0.02, 1.94, 0.1, 0.14, 0.04);
+    mesh(board, new T.PlaneGeometry(1.76, 0.48), new T.MeshStandardMaterial({ map: tex, roughness: 0.72 }), 0, 0, 0.018);
+  }
+
+  // Three village activity cottages along West Lane — each with a real hinged entrance door.
+  const cottageDoors: Array<{
+    activity: CottageActivity;
+    name: string;
+    doorLabel: string;
+    doorMesh: T.Group;
+    hinge: T.Group;
+    doorX: number;
+    doorZ: number;
+    porchX: number;
+    porchZ: number;
+    outYaw: number;
+    openAmount: number;
+    approach: boolean;
+  }> = [];
+
+  cottages.forEach((cottageSpec, i) => {
+    const { x, z, w, d, angle, name, activity, doorLabel, doorSide } = cottageSpec;
     const g = part(west, x, terrainHeightAt(x, z), z, angle);
     g.name = name;
     g.userData.stageblock = { role: 'support', boundsShape: 'cylinder' };
@@ -448,16 +494,18 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     box(apron, m.trim, 0, 0, 0, w + 0.15, 0.15, 1.19);
     box(apron, m.snow, 0, 0.152, 0, w + 0.34, 0.22, 1.26, 0.11);
     for (const s of sig) box(g, m.trim, s * (w * 0.5 - 0.09), 1.43, face + 0.74, 0.11, 2.92, 0.14);
-    const sign = i === 2 ? -1 : 1;
+    const sign = doorSide;
     if (i === 1) {
-      for (const x of [-2.4, -1.54, -0.67, 0.2, 1.07, 1.94]) {
-        const y = 2.45 - 0.18 * Math.cos(2.3 * x);
-        box(g, m.oak, x, 2.66, face + 1, 0.039, 0.36, 0.04);
-        lamp(g, m, x, y - 0.19, face + 1, 0.61);
-        haze(g, halo, x, y - 0.19, face + 1.1, 1.87, 1.87, 0.76);
+      for (const lx of [-2.4, -1.54, -0.67, 0.2, 1.07, 1.94]) {
+        const ly = 2.45 - 0.18 * Math.cos(2.3 * lx);
+        box(g, m.oak, lx, 2.66, face + 1, 0.039, 0.36, 0.04);
+        lamp(g, m, lx, ly - 0.19, face + 1, 0.61);
+        haze(g, halo, lx, ly - 0.19, face + 1.1, 1.87, 1.87, 0.76);
       }
     }
-    door(g, 1.31 * sign, 0.18, face + 0.1, 1.33, 2.29, [m.red, m.pine, m.cedar][i]);
+    // Warm recessed doorway glow behind the swinging door
+    box(g, m.glass, 1.31 * sign, 1.32, face + 0.04, 1.24, 2.18, 0.06);
+    const doorObj = door(g, 1.31 * sign, 0.18, face + 0.1, 1.33, 2.29, [m.red, m.pine, m.cedar][i]);
     box(g, m.oak, 1.31 * sign, 0.12, face + 0.35, 1.98, 0.26, 1.01);
     windowAt(g, -1.15 * sign, 1.64, face + 0.05, i === 0 ? 2.42 : 1.56, 1.31);
     if (front) windowAt(g, 0, high + 0.81, face + 0.05, 1.13, 1.24);
@@ -471,13 +519,28 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
       lamp(g, m, s, 2.39, face + 0.37);
       haze(g, halo, s, 2.4, face + 0.65, 2.5);
     }
+    // Handcrafted porch props unique to each real-life activity house!
     if (i === 0) {
+      // Bowling Parlor: wooden porch bench + turned maple bowling pins & dark hardwood ball
       box(g, m.oak, -1.3, 0.48, face + 1, 2.36, 0.17, 0.49);
       for (const s of sig) box(g, m.trim, -1.3 + s * 0.9, 0.24, face + 1, 0.14, 0.49, 0.44);
-      for (let j = 0; j < 4; j++)
-        puff(g, m.cedar, -1.99 + j * 0.53, 1.16, face + 0.32, 0.253, 0.163, 0.18);
-    } else if (i === 1) ribbon(g, 0, 3.3, face + 0.28, w - 0.45);
-    else
+      for (const px of [-2.05, -1.78, -1.52]) {
+        mesh(g, new T.CylinderGeometry(0.055, 0.095, 0.44, 10), m.snow, px, 0.79, face + 0.98);
+        mesh(g, new T.CylinderGeometry(0.06, 0.06, 0.05, 10), m.red, px, 0.9, face + 0.98);
+      }
+      puff(g, m.pine, -1.06, 0.71, face + 0.98, 0.145);
+    } else if (i === 1) {
+      // Archery Cabin: garland + woven straw practice target leaning beside the door + arrow quiver
+      ribbon(g, 0, 3.3, face + 0.28, w - 0.45);
+      const tStand = part(g, -1.65, 0.82, face + 0.72, 0.22);
+      tStand.rotation.x = -0.18;
+      mesh(tStand, new T.CylinderGeometry(0.62, 0.62, 0.14, 22).rotateX(Math.PI / 2), m.cedar, 0, 0, 0);
+      mesh(tStand, new T.CylinderGeometry(0.46, 0.46, 0.15, 20).rotateX(Math.PI / 2), m.snow, 0, 0, 0.005);
+      mesh(tStand, new T.CylinderGeometry(0.3, 0.3, 0.16, 18).rotateX(Math.PI / 2), m.red, 0, 0, 0.01);
+      mesh(tStand, new T.CylinderGeometry(0.14, 0.14, 0.17, 16).rotateX(Math.PI / 2), m.gold, 0, 0, 0.015);
+      mesh(g, new T.CylinderGeometry(0.12, 0.1, 0.55, 10), m.trim, -0.78, 0.32, face + 0.56);
+    } else {
+      // Alpine Ski Lodge: firewood stack + leaning vintage wooden skis & bamboo poles
       for (let j = 0; j < 9; j++) {
         const row = Math.floor(j / 4);
         mesh(
@@ -489,12 +552,43 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
           face + 0.45,
         ).rotation.x = 1.57;
       }
+      for (const sx of [-0.15, 0.04, 0.28, 0.46]) {
+        const ski = box(g, sx < 0.15 ? m.red : m.pine, sx, 0.96, face + 0.42, 0.1, 1.85, 0.04, 0.012);
+        ski.rotation.x = -0.22;
+        ski.rotation.z = sx < 0.15 ? 0.06 : -0.05;
+      }
+    }
     for (const s of sig)
       for (let j = 0; j < 5; j++)
         puff(g, m.snow, s * w * 0.51, 0.13, (j - 2) * 1.1, 0.66, 0.18 + j * 0.02, 0.7);
     const pad = contact(shadow, w * 1.77, d * 1.81, 0.65);
     at(g, pad, 0, 0.035, 0);
+
+    // Detach the hinged door before baking the static cottage shell so it swings smoothly!
+    g.remove(doorObj);
     bake(g);
+    cottagePlaque(
+      g,
+      ['Bowling', 'Archery', 'Skiing'][i],
+      ['#5b242c', '#18443f', '#223d58'][i],
+      1.31 * sign,
+      3.16,
+      face + 0.82,
+    );
+    const cHinge = part(g, 1.31 * sign - 0.665, 0.18, face + 0.1);
+    at(cHinge, doorObj, 0.665, 0, 0);
+    bake(doorObj);
+    const pose = cottageDoorPose(cottageSpec);
+    cottageDoors.push({
+      activity,
+      name,
+      doorLabel,
+      doorMesh: doorObj,
+      hinge: cHinge,
+      ...pose,
+      openAmount: 0,
+      approach: false,
+    });
   });
 
   let mode: CottageViewMode = 'exterior';
@@ -567,6 +661,7 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     root,
     roof,
     doorInteractive,
+    cottageDoors,
     photoFrames: frames,
     workshop,
     showLevel(height: number) {
@@ -585,6 +680,13 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     setViewMode,
     approachDoor(x: number, z: number, instant: boolean) {
       approach = Math.abs(x) < 1.72 && z <= -9.7 && z > -13.2;
+      for (const cd of cottageDoors) {
+        cd.approach = Math.hypot(x - cd.doorX, z - cd.doorZ) < 2.65;
+        if (instant) {
+          cd.openAmount = cd.approach ? 1 : 0;
+          cd.hinge.rotation.y = cd.openAmount * 1.25;
+        }
+      }
       if (instant) {
         doorOpen = approach || mode !== 'exterior' ? 1 : 0;
         draw();
@@ -598,6 +700,13 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
         reveal = k;
         doorOpen = swing;
         draw();
+      }
+      for (const cd of cottageDoors) {
+        const nextOpen = T.MathUtils.clamp(cd.openAmount + (cd.approach ? 1 : -1) * dt * 2.8, 0, 1);
+        if (nextOpen !== cd.openAmount) {
+          cd.openAmount = nextOpen;
+          cd.hinge.rotation.y = nextOpen * 1.25;
+        }
       }
       flame.children.slice(0, 9).forEach((o, i) => (o.scale.y = 0.87 + 0.26 * Math.sin(t * 7 + i * 4)));
       flame.scale.y = 0.85 + 0.13 * Math.cos(t * 11) + 0.15 * Math.sin(t * 6);

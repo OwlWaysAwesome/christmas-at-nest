@@ -17,11 +17,66 @@ export const landmarks = {
   basket: { x: 1.0, z: 35.6 },
 } as const;
 
-export const cottages = [
-  { name: 'Bakery & Cocoa Cottage', x: -20, z: -10, angle: 0.36, w: 6.8, d: 5.2 },
-  { name: 'Lanternmaker’s Cabin', x: -27, z: -2, angle: 0.54, w: 5.7, d: 5.1 },
-  { name: 'Storyteller’s Cabin', x: -33, z: 7, angle: 0.85, w: 6.2, d: 4.9 },
+export type CottageActivity = 'Bowling' | 'Archery' | 'Skiing';
+
+export const cottages: Array<{
+  name: string;
+  activity: CottageActivity;
+  doorLabel: string;
+  x: number;
+  z: number;
+  angle: number;
+  w: number;
+  d: number;
+  doorSide: -1 | 1;
+}> = [
+  {
+    name: 'Bowling Parlor',
+    activity: 'Bowling',
+    doorLabel: 'Enter Bowling Parlor',
+    x: -20,
+    z: -10,
+    angle: 0.36,
+    w: 6.8,
+    d: 5.2,
+    doorSide: 1,
+  },
+  {
+    name: 'Archery Cabin',
+    activity: 'Archery',
+    doorLabel: 'Enter Archery Range',
+    x: -27,
+    z: -2,
+    angle: 0.54,
+    w: 5.7,
+    d: 5.1,
+    doorSide: 1,
+  },
+  {
+    name: 'Alpine Ski Lodge',
+    activity: 'Skiing',
+    doorLabel: 'Step onto Ski Slope',
+    x: -33,
+    z: 7,
+    angle: 0.85,
+    w: 6.2,
+    d: 4.9,
+    doorSide: -1,
+  },
 ];
+
+export function cottageDoorPose(c: (typeof cottages)[number]) {
+  const localX = 1.31 * c.doorSide;
+  const localZ = c.d * 0.5 + 0.1;
+  const cosA = Math.cos(c.angle);
+  const sinA = Math.sin(c.angle);
+  const doorX = c.x + localX * cosA + localZ * sinA;
+  const doorZ = c.z - localX * sinA + localZ * cosA;
+  const porchDist = 1.65;
+  const porchX = doorX + sinA * porchDist;
+  const porchZ = doorZ + cosA * porchDist;
+  return { doorX, doorZ, porchX, porchZ, outYaw: c.angle };
+}
 export function lakeWobble(a: number) {
   return 1 + 0.042 * Math.sin(2 * a - 0.5) + 0.05 * Math.cos(3 * a + 1.1) + 0.024 * Math.cos(6 * a);
 }

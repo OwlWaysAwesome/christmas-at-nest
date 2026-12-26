@@ -17,6 +17,7 @@
     "@fontsource/dancing-script": "^6.0.0",
     "@fontsource/fredoka": "^5.3.1",
     "@stageblock/layout": "^2.0.0",
+    "cannon-es": "^0.20.0",
     "three": "^0.174.0"
   },
   "devDependencies": {

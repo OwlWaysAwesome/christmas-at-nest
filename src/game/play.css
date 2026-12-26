@@ -1186,3 +1186,24 @@ button.wide {
     display: none;
   }
 }
+
+@media (max-width: 435px) {
+  .status-cluster .divider,
+  #onlineText {
+    display: none;
+  }
+}
+@media (max-width: 355px) {
+  .actions {
+    gap: 2px;
+  }
+  .top {
+    gap: 2px;
+  }
+  .actions button {
+    --key: 32px;
+  }
+  .top-left .quest-chip {
+    padding: 0 5px;
+  }
+}

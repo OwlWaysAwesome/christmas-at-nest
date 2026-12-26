@@ -1,0 +1,1000 @@
+import * as T from 'three';
+import {
+  at,
+  bake,
+  box,
+  haze,
+  lamp,
+  mesh,
+  palette,
+  part,
+  puff,
+} from '../../world/timber';
+import { createSculptedRockGeometry } from '../../stageblock/geo';
+import { cloneRepeatTexture } from '../../world/pbrAssets';
+import type { Actor } from '../cast';
+import type { Venue, VenueContext, VenueInput } from './events';
+import {
+  V,
+  PI,
+  sin,
+  cos,
+  clamp,
+  lerp,
+  smooth,
+  buildExitDoor,
+  buildGarland,
+  buildNestPinePrototype,
+  createNestVenueAtmosphere,
+  createSoftDiscTexture,
+  makeCanvasTexture,
+} from './worldKit';
+
+const SLOPE = 0.245;
+const SLOPE_ANGLE = Math.atan(SLOPE);
+const CHUNK_LEN = 24;
+const NUM_CHUNKS = 14; // 336m visible ahead at all times!
+
+function trailCenter(d: number): number {
+  if (d <= 22) return 0;
+  const t = d - 22;
+  const curveAmp = lerp(5.5, 13.5, clamp(d / 1200, 0, 1));
+  return (
+    sin(t * 0.017) * curveAmp +
+    sin(t * 0.041 + 1.3) * (curveAmp * 0.34)
+  );
+}
+
+function trailHalfWidth(d: number): number {
+  // Smoothly narrows from 11.4m (22.8m wide) at start down to 7.4m (14.8m wide) deep in the mountain
+  return lerp(11.4, 7.4, clamp(d / 1500, 0, 1));
+}
+
+function rollerHeight(d: number): number {
+  if (d <= 16) return 0;
+  const amp = lerp(0.28, 0.95, clamp(d / 1100, 0, 1));
+  return sin(d * 0.09) * amp + cos(d * 0.047) * (amp * 0.55);
+}
+
+function zoneName(d: number): string {
+  if (d < 200) return 'Lantern Trail';
+  if (d < 550) return 'Timberline Pines';
+  if (d < 1000) return 'Frost Ridge';
+  if (d < 1600) return 'Avalanche Gorge';
+  return 'Aurora Abyss';
+}
+
+function hash1(n: number): number {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+function linkPole(obj: T.Object3D, a: T.Vector3, b: T.Vector3, r: number) {
+  const len = Math.max(0.001, a.distanceTo(b));
+  obj.position.lerpVectors(a, b, 0.5);
+  obj.scale.set(r, len, r);
+  obj.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
+}
+
+type HazardKind = 'pine' | 'rock' | 'log' | 'ice' | 'ramp';
+
+interface Hazard {
+  kind: HazardKind;
+  x: number; // world X
+  d: number; // mountain distance in meters
+  radius: number;
+  halfWidth?: number; // for logs/ramps/ice
+  nearMissed?: boolean;
+}
+
+interface Chunk {
+  index: number;
+  startD: number;
+  group: T.Group;
+  terrain: T.Mesh;
+  hazards: Hazard[];
+  obstacleMeshes: T.Group;
+}
+
+export function createSkiingVenue(ctx: VenueContext): Venue {
+  const root = new T.Group();
+  root.name = 'EndlessAlpineSkiRun';
+  const m = palette(ctx.world);
+  const halo = ctx.world.pbr.warmHaloMap;
+  const shadowTex = ctx.shadowMap;
+  const atmo = createNestVenueAtmosphere(root, false);
+  const pines = buildNestPinePrototype(ctx.world);
+
+  // -------------------------------------------------------------------------
+  // 1. Summit Trailhead Chalet Deck & Physical Exit Door (anchored at d = 0)
+  // -------------------------------------------------------------------------
+  const summitAnchor = part(root);
+  const chalet = part(summitAnchor);
+  const deckW = 9.2;
+  const backZ = 5.8;
+  const frontZ = -0.2;
+  const midZ = (backZ + frontZ) * 0.5;
+  const deckD = backZ - frontZ;
+
+  // Raised snowy timber terrace overlooking the alpine slope
+  box(chalet, m.stone, 0, -0.32, midZ, deckW + 0.5, 0.72, deckD + 0.5, 0.08);
+  box(chalet, m.oak, 0, 0.04, midZ, deckW, 0.1, deckD, 0.02);
+
+  // Back ski lodge cabin wall (split around the Exit Door)
+  box(chalet, m.cedar, -2.75, 1.95, backZ, 3.7, 3.9, 0.32);
+  box(chalet, m.cedar, 2.75, 1.95, backZ, 3.7, 3.9, 0.32);
+  box(chalet, m.cedar, 0, 3.18, backZ, 2.0, 1.5, 0.32);
+  // Snow-draped porch overhang above Exit Door
+  const eave = part(chalet, 0, 3.62, backZ - 1.15);
+  eave.rotation.x = -0.24;
+  box(eave, m.trim, 0, 0, 0, deckW + 0.4, 0.2, 2.6, 0.05);
+  box(eave, m.snow, 0, 0.2, 0, deckW + 0.6, 0.3, 2.75, 0.12);
+  buildGarland(chalet, m, 0, 3.15, backZ - 2.35, deckW - 0.6);
+
+  // Side terrace railings & vintage wooden ski rack beside the trailhead
+  for (const s of [-1, 1]) {
+    box(chalet, m.trim, s * (deckW / 2 - 0.12), 0.56, midZ, 0.16, 1.05, deckD);
+    box(chalet, m.snow, s * (deckW / 2 - 0.12), 1.12, midZ, 0.24, 0.12, deckD, 0.04);
+    box(chalet, m.trim, s * (deckW / 2 - 0.12), 1.75, backZ - 2.3, 0.2, 3.5, 0.2);
+    lamp(chalet, m, s * 2.75, 2.55, frontZ - 0.2, 0.92);
+    haze(chalet, halo, s * 2.75, 2.55, frontZ - 0.2, 2.8, 2.8, 0.7);
+  }
+
+  // Timber ski launch gate right at the edge of the terrace (clickable to start!)
+  const startGate = part(summitAnchor, 0, 0, -1.6);
+  for (const s of [-1, 1]) {
+    box(startGate, m.trim, s * 2.8, 1.6, 0, 0.24, 3.3, 0.24);
+    box(startGate, m.snow, s * 2.8, 3.32, 0, 0.34, 0.16, 0.34, 0.05);
+  }
+  box(startGate, m.oak, 0, 3.12, 0, 6.2, 0.26, 0.26);
+  box(startGate, m.snow, 0, 3.32, 0, 6.3, 0.16, 0.32, 0.05);
+  const { tex: startSignTex } = makeCanvasTexture(640, 144, (c) => {
+    c.fillStyle = '#1b354b';
+    c.fillRect(0, 0, 640, 144);
+    c.strokeStyle = '#e0b060';
+    c.lineWidth = 6;
+    c.strokeRect(8, 8, 624, 128);
+    c.fillStyle = '#fff2ce';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = '600 48px Fredoka, sans-serif';
+    c.fillText('ENDLESS ALPINE RUN', 320, 74, 580);
+  });
+  mesh(
+    startGate,
+    new T.PlaneGeometry(3.8, 0.85),
+    new T.MeshStandardMaterial({ map: startSignTex, roughness: 0.74 }),
+    0,
+    3.12,
+    0.15,
+  );
+  at(summitAnchor, new T.PointLight('#ffbb66', 18, 14, 1.5), 0, 3.2, 1.6);
+
+  // Leaning wooden skis beside the launch gate
+  for (const sx of [3.55, 3.75, 4.05, 4.25]) {
+    const sk = box(chalet, sx < 3.9 ? m.red : m.pine, sx, 0.92, 1.2, 0.1, 1.82, 0.04, 0.012);
+    sk.rotation.x = -0.18;
+  }
+  bake(chalet);
+
+  const exitDoor = buildExitDoor(
+    summitAnchor,
+    m,
+    halo,
+    shadowTex,
+    0,
+    0.08,
+    backZ - 0.16,
+    PI,
+    m.cedar,
+    'Exit to Village',
+  );
+
+  // -------------------------------------------------------------------------
+  // 2. Shared Procedural Materials & Obstacle Geometries for Infinite Chunks
+  // -------------------------------------------------------------------------
+  const snowNorm = cloneRepeatTexture(ctx.world.pbr.snow.normalMap, 4, 3);
+  const snowSlopeMat = new T.MeshStandardMaterial({
+    color: '#dbe8f8',
+    normalMap: snowNorm,
+    normalScale: new T.Vector2(0.32, 0.32),
+    roughness: 0.85,
+  });
+  snowSlopeMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 vSnowP;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvSnowP = (modelMatrix * vec4(position, 1.0)).xyz;',
+      );
+    shader.fragmentShader =
+      'varying vec3 vSnowP;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        /* glsl */ `
+        #include <color_fragment>
+        float cord = sin(vSnowP.x * 16.0) * 0.012;
+        float spark = fract(sin(dot(floor(vSnowP.xz * 26.0), vec2(12.9898, 78.233))) * 43758.5453);
+        diffuseColor.rgb *= (0.95 + cord);
+        diffuseColor.rgb += step(0.992, spark) * 0.32;
+        `,
+      );
+  };
+
+  const rockGeos = [11, 29, 47].map((s) =>
+    createSculptedRockGeometry({
+      style: 'stratified',
+      seed: s,
+      scale: [1.05, 0.85, 1.0],
+      cragginess: 0.52,
+    }),
+  );
+  const rockMat = m.stone;
+  const iceMat = new T.MeshStandardMaterial({
+    color: '#76b9df',
+    roughness: 0.12,
+    metalness: 0.14,
+    emissive: '#1e4b6d',
+    emissiveIntensity: 0.35,
+  });
+  const rampMat = new T.MeshStandardMaterial({
+    color: '#eaf4ff',
+    normalMap: ctx.world.pbr.snow.normalMap,
+    normalScale: new T.Vector2(0.2, 0.2),
+    roughness: 0.82,
+  });
+  const logGeo = new T.CylinderGeometry(0.24, 0.28, 3.4, 10).rotateZ(PI / 2);
+
+  // Ramp wedge geometry
+  const rampShape = new T.Shape();
+  rampShape.moveTo(0, 0);
+  rampShape.lineTo(3.6, 0);
+  rampShape.lineTo(3.6, 0.78);
+  rampShape.quadraticCurveTo(1.8, 0.12, 0, 0);
+  const rampGeo = new T.ExtrudeGeometry(rampShape, { depth: 3.1, bevelEnabled: false });
+  rampGeo.rotateY(-PI / 2);
+  rampGeo.translate(1.55, 0, 1.8);
+
+  // -------------------------------------------------------------------------
+  // 3. Infinite Ring-Buffered Mountain Chunk Builder
+  // -------------------------------------------------------------------------
+  const chunksGroup = part(root);
+  const chunks: Chunk[] = [];
+
+  function buildChunkGeometry(startD: number): T.BufferGeometry {
+    const segX = 24;
+    const segZ = 10;
+    const width = 76;
+    const geo = new T.PlaneGeometry(width, CHUNK_LEN, segX, segZ).rotateX(-PI / 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const localX = pos.getX(i);
+      const localZ = pos.getZ(i); // -CHUNK_LEN/2 .. +CHUNK_LEN/2
+      const d = startD + (CHUNK_LEN * 0.5 - localZ);
+      const cx = trailCenter(d);
+      const hw = trailHalfWidth(d);
+      const worldX = cx + localX;
+      const edge = Math.max(0, Math.abs(localX) - hw);
+      // Natural rising alpine valley snowbanks on left & right of the groomed ski corridor
+      const bank = edge > 0 ? Math.pow(edge * 0.24, 1.45) * 2.15 + sin(d * 0.14 + localX * 0.3) * 0.45 : 0;
+      const slopeY = -d * SLOPE + rollerHeight(d) + bank;
+      pos.setXYZ(i, worldX, slopeY, -d);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function populateChunk(chunk: Chunk, chunkIndex: number) {
+    chunk.index = chunkIndex;
+    const startD = chunkIndex * CHUNK_LEN;
+    chunk.startD = startD;
+    chunk.hazards = [];
+
+    // Rebuild terrain strip geometry for this segment
+    chunk.terrain.geometry.dispose();
+    chunk.terrain.geometry = buildChunkGeometry(startD);
+
+    // Clear previous chunk obstacles
+    while (chunk.obstacleMeshes.children.length > 0) {
+      chunk.obstacleMeshes.remove(chunk.obstacleMeshes.children[0]);
+    }
+
+    const g = chunk.obstacleMeshes;
+    const midD = startD + CHUNK_LEN * 0.5;
+    const hw = trailHalfWidth(midD);
+
+    // 1. Dense snow-laden Nest pine walls framing both edges of the valley
+    for (let s of [-1, 1]) {
+      for (let k = 0; k < 4; k++) {
+        const d = startD + (k + 0.5) * (CHUNK_LEN / 4) + (hash1(chunkIndex * 31 + k * 7 + s) - 0.5) * 3;
+        const cx = trailCenter(d);
+        const edgeOffset = trailHalfWidth(d) + 1.8 + hash1(chunkIndex * 17 + k * 13 + s * 5) * 11;
+        const wx = cx + s * edgeOffset;
+        const wy = -d * SLOPE + rollerHeight(d) + Math.pow((edgeOffset - trailHalfWidth(d)) * 0.24, 1.45) * 2.15;
+        const sc = 0.8 + hash1(chunkIndex * 53 + k * 11 + s) * 0.72;
+        const tree = pines.createSingleTree(sc, hash1(chunkIndex * 19 + k) * PI * 2);
+        tree.position.set(wx, wy - 0.15, -d);
+        g.add(tree);
+      }
+    }
+
+    // 2. Warm Village Lantern Posts along the early trail + Milestone Arches every ~96m!
+    if (chunkIndex > 0 && chunkIndex < 10 && chunkIndex % 2 === 1) {
+      const ld = startD + 10;
+      const cx = trailCenter(ld);
+      const ly = -ld * SLOPE + rollerHeight(ld);
+      const lhw = trailHalfWidth(ld) + 0.5;
+      for (const s of [-1, 1]) {
+        const lp = part(g, cx + s * lhw, ly, -ld);
+        box(lp, m.trim, 0, 1.35, 0, 0.16, 2.7, 0.16);
+        box(lp, m.oak, -s * 0.3, 2.45, 0, 0.76, 0.12, 0.14);
+        lamp(lp, m, -s * 0.56, 2.02, 0, 0.85);
+        haze(lp, halo, -s * 0.56, 2.02, 0, 2.6, 2.6, 0.62);
+      }
+    }
+    if (chunkIndex > 0 && chunkIndex % 4 === 0) {
+      const md = startD + 4;
+      const cx = trailCenter(md);
+      const my = -md * SLOPE + rollerHeight(md);
+      const mhw = trailHalfWidth(md) - 0.6;
+      const milestoneMeters = Math.round(md);
+      const arch = part(g, cx, my, -md);
+      for (const s of [-1, 1]) {
+        box(arch, m.trim, s * mhw, 1.9, 0, 0.24, 3.8, 0.24);
+        box(arch, m.oak, s * (mhw - 0.45), 3.35, 0, 1.1, 0.14, 0.16);
+        lamp(arch, m, s * (mhw - 0.85), 2.85, 0, 0.95);
+        haze(arch, halo, s * (mhw - 0.85), 2.85, 0, 3.4, 3.4, 0.72);
+      }
+      // Small wooden distance plaque on the right post
+      const { tex } = makeCanvasTexture(256, 96, (c) => {
+        c.fillStyle = '#251a16';
+        c.fillRect(0, 0, 256, 96);
+        c.strokeStyle = '#e0b05e';
+        c.lineWidth = 5;
+        c.strokeRect(5, 5, 246, 86);
+        c.fillStyle = '#ffeec6';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = '700 44px Fredoka, sans-serif';
+        c.fillText(`${milestoneMeters}m`, 128, 50);
+      });
+      mesh(
+        arch,
+        new T.PlaneGeometry(1.4, 0.54),
+        new T.MeshStandardMaterial({ map: tex, roughness: 0.72 }),
+        mhw - 0.9,
+        1.85,
+        0.16,
+      );
+    }
+
+    // Don't place hazards right on the launch pad (first 34m are clean run-in!)
+    if (startD < 24) return;
+
+    // 3. Escalating Interior Hazards & Natural Mountain Features
+    const difficulty = clamp((midD - 24) / 1400, 0, 1.4);
+    const hazardCount = Math.floor(lerp(2, 7.5, clamp(difficulty, 0, 1.2)));
+
+    // Keep at least one guaranteed clean navigable lane through each chunk so it's ALWAYS fair & skill-based!
+    const safeLaneOffset = (hash1(chunkIndex * 73 + 9) - 0.5) * (hw * 1.15);
+
+    for (let h = 0; h < hazardCount; h++) {
+      const seedBase = chunkIndex * 97 + h * 29;
+      const d = startD + 2.5 + hash1(seedBase + 1) * (CHUNK_LEN - 5);
+      const cx = trailCenter(d);
+      const localHw = trailHalfWidth(d) - 1.3;
+      let offset = (hash1(seedBase + 2) * 2 - 1) * localHw;
+
+      // Ensure fair navigable gap around safe lane!
+      if (Math.abs(offset - safeLaneOffset) < 2.65) {
+        offset = safeLaneOffset + (offset >= safeLaneOffset ? 2.85 : -2.85);
+        if (Math.abs(offset) > localHw) continue;
+      }
+
+      const wx = cx + offset;
+      const wy = -d * SLOPE + rollerHeight(d);
+      const roll = hash1(seedBase + 3);
+
+      // Unlock richer terrain features as player descends deeper!
+      if (d > 420 && roll < 0.14) {
+        // Glazed blue ice patch (slippery lateral grip!)
+        const patch = mesh(
+          g,
+          new T.CircleGeometry(2.35, 22).rotateX(-PI / 2),
+          iceMat,
+          wx,
+          wy + 0.04,
+          -d,
+        );
+        patch.rotation.x = SLOPE_ANGLE;
+        patch.scale.set(1.1, 1, 1.45);
+        chunk.hazards.push({ kind: 'ice', x: wx, d, radius: 2.4 });
+      } else if (d > 240 && roll >= 0.14 && roll < 0.27) {
+        // Natural snow mogul ramp (launches you cleanly into airtime!)
+        const ramp = mesh(g, rampGeo, rampMat, wx, wy - 0.04, -d);
+        ramp.rotation.x = SLOPE_ANGLE;
+        chunk.hazards.push({ kind: 'ramp', x: wx, d, radius: 1.85, halfWidth: 1.55 });
+      } else if (d > 160 && roll >= 0.27 && roll < 0.43) {
+        // Fallen snow-covered pine log (jumpable with Space!)
+        const logGroup = part(g, wx, wy + 0.22, -d);
+        logGroup.rotation.x = SLOPE_ANGLE;
+        mesh(logGroup, logGeo, m.oak, 0, 0, 0);
+        puff(logGroup, m.snow, 0, 0.2, 0, 1.45, 0.09, 0.18);
+        chunk.hazards.push({ kind: 'log', x: wx, d, radius: 0.55, halfWidth: 1.65 });
+      } else if (d > 110 && roll >= 0.43 && roll < 0.63) {
+        // Sculpted alpine boulder with snow cap
+        const rScale = 0.85 + hash1(seedBase + 4) * 0.65;
+        const rock = mesh(
+          g,
+          rockGeos[h % rockGeos.length],
+          rockMat,
+          wx,
+          wy + 0.35 * rScale,
+          -d,
+        );
+        rock.scale.setScalar(rScale);
+        rock.rotation.y = hash1(seedBase + 5) * PI * 2;
+        const cap = mesh(g, rockGeos[h % rockGeos.length], m.snow, wx, wy + 0.65 * rScale, -d);
+        cap.scale.set(rScale * 0.88, rScale * 0.32, rScale * 0.88);
+        cap.rotation.y = rock.rotation.y;
+        chunk.hazards.push({ kind: 'rock', x: wx, d, radius: 0.88 * rScale });
+      } else {
+        // Snow-laden alpine pine tree right on the slope
+        const sc = 0.68 + hash1(seedBase + 6) * 0.58;
+        const tree = pines.createSingleTree(sc, hash1(seedBase + 7) * PI * 2);
+        tree.position.set(wx, wy - 0.15, -d);
+        g.add(tree);
+        chunk.hazards.push({ kind: 'pine', x: wx, d, radius: 0.68 * sc + 0.22 });
+      }
+    }
+  }
+
+  for (let i = 0; i < NUM_CHUNKS; i++) {
+    const group = part(chunksGroup);
+    const terrain = new T.Mesh(new T.BufferGeometry(), snowSlopeMat);
+    terrain.receiveShadow = true;
+    const obstacleMeshes = part(group);
+    group.add(terrain);
+    const chunk: Chunk = { index: i, startD: i * CHUNK_LEN, group, terrain, hazards: [], obstacleMeshes };
+    populateChunk(chunk, i);
+    chunks.push(chunk);
+  }
+
+  // -------------------------------------------------------------------------
+  // 4. Handcrafted Wooden Skis, Poles, Rooster-Tail Spray & Carved Ski Tracks
+  // -------------------------------------------------------------------------
+  const skis = part(root);
+  const skiWoodMat = new T.MeshStandardMaterial({ color: '#9c2c38', roughness: 0.36 });
+  const skiTipMat = new T.MeshStandardMaterial({ color: '#e6b152', roughness: 0.42, metalness: 0.3 });
+  const poles = [-1, 1].map((s) => {
+    box(skis, skiWoodMat, s * 0.15, 0.035, 0, 0.13, 0.055, 1.78, 0.015);
+    box(skis, skiTipMat, s * 0.15, 0.048, -0.68, 0.136, 0.058, 0.14, 0.012);
+    const tip = box(skis, skiWoodMat, s * 0.15, 0.085, -0.95, 0.125, 0.05, 0.22, 0.012);
+    tip.rotation.x = 0.52;
+    box(skis, m.trim, s * 0.15, 0.085, 0, 0.14, 0.06, 0.32, 0.01);
+    const pole = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 6), m.cedar);
+    root.add(pole);
+    return pole;
+  });
+  skis.visible = false;
+  poles.forEach((pl) => (pl.visible = false));
+
+  // Carved dual ski tracks ribbon (ring buffer of world-space points relative to skier)
+  const TRACK_SAMPLES = 44;
+  const trackHistory: Array<{ x: number; d: number; y: number; air: boolean }> = [];
+  const trackGeoL = new T.BufferGeometry();
+  const trackGeoR = new T.BufferGeometry();
+  const trackPosL = new Float32Array(TRACK_SAMPLES * 3);
+  const trackPosR = new Float32Array(TRACK_SAMPLES * 3);
+  trackGeoL.setAttribute('position', new T.BufferAttribute(trackPosL, 3));
+  trackGeoR.setAttribute('position', new T.BufferAttribute(trackPosR, 3));
+  const trackMat = new T.LineBasicMaterial({ color: '#8ba8cc', transparent: true, opacity: 0.58 });
+  const trackLineL = new T.Line(trackGeoL, trackMat);
+  const trackLineR = new T.Line(trackGeoR, trackMat);
+  trackLineL.frustumCulled = trackLineR.frustumCulled = false;
+  root.add(trackLineL, trackLineR);
+
+  // Rooster-tail carving snow spray particles
+  const sprayCount = 120;
+  const sprayPos = new Float32Array(sprayCount * 3);
+  const sprayGeo = new T.BufferGeometry();
+  sprayGeo.setAttribute('position', new T.BufferAttribute(sprayPos, 3));
+  const sprayPoints = new T.Points(
+    sprayGeo,
+    new T.PointsMaterial({
+      map: createSoftDiscTexture(),
+      color: 0xf4f9ff,
+      transparent: true,
+      opacity: 0.78,
+      size: 0.36,
+      depthWrite: false,
+    }),
+  );
+  sprayPoints.frustumCulled = false;
+  sprayPoints.visible = false;
+  root.add(sprayPoints);
+
+  // -------------------------------------------------------------------------
+  // 5. Responsive Skiing Physics & Endless Run State
+  // -------------------------------------------------------------------------
+  let mode: 'roam' | 'ski' | 'crashed' = 'roam';
+  let roamX = 0;
+  let roamZ = 3.2;
+  let roamYaw = PI;
+  let stepTimer = 0;
+
+  let distance = 0; // total meters traveled down the endless mountain!
+  let skiX = 0;
+  let skiVx = 0;
+  let skiSpeed = 14;
+  let jumpY = 0;
+  let jumpVy = 0;
+  let steerSmoothed = 0;
+  let camRoll = 0;
+  let tucking = false;
+  let onIce = false;
+  let crashTimer = 0;
+  let crashYaw = 0;
+  let glideAudioTimer = 0;
+  let lastZone = 'Lantern Trail';
+  let lastMilestone = 0;
+  let nextChunkIndex = NUM_CHUNKS;
+
+  function resetWorldToSummit() {
+    distance = 0;
+    skiX = 0;
+    skiVx = 0;
+    skiSpeed = 14;
+    jumpY = 0;
+    jumpVy = 0;
+    steerSmoothed = 0;
+    camRoll = 0;
+    tucking = false;
+    onIce = false;
+    crashTimer = 0;
+    lastZone = 'Lantern Trail';
+    lastMilestone = 0;
+    trackHistory.length = 0;
+    nextChunkIndex = NUM_CHUNKS;
+
+    // Repopulate chunks 0..NUM_CHUNKS-1 fresh from the summit
+    for (let i = 0; i < NUM_CHUNKS; i++) {
+      populateChunk(chunks[i], i);
+    }
+    summitAnchor.position.set(0, 0, 0);
+    chunksGroup.position.set(0, 0, 0);
+  }
+
+  function startActivity() {
+    resetWorldToSummit();
+    mode = 'ski';
+    skis.visible = true;
+    poles.forEach((pl) => (pl.visible = true));
+    trackLineL.visible = trackLineR.visible = true;
+    ctx.audio.cue('bell');
+    ctx.note('Lantern Trail · Endless Run', 'gold');
+  }
+
+  function stepBack() {
+    if (mode === 'roam') return;
+    mode = 'roam';
+    resetWorldToSummit();
+    skis.visible = false;
+    poles.forEach((pl) => (pl.visible = false));
+    sprayPoints.visible = false;
+    trackLineL.visible = trackLineR.visible = false;
+    roamX = 0;
+    roamZ = 2.6;
+    roamYaw = 0; // face back toward the Exit Door
+    const a = ctx.player;
+    a.root.rotation.set(0, 0, 0);
+    ctx.hud({ badge: '', primary: '', secondary: '', showJump: false });
+  }
+
+  function enter(player: Actor, _reduced: boolean) {
+    mode = 'roam';
+    resetWorldToSummit();
+    roamX = 0;
+    roamZ = 2.25;
+    roamYaw = PI;
+    skis.visible = false;
+    poles.forEach((pl) => (pl.visible = false));
+    sprayPoints.visible = false;
+    trackLineL.visible = trackLineR.visible = false;
+    player.root.rotation.set(0, 0, 0);
+    player.floorHeight = 0.08;
+    player.play('Idle');
+    player.step(0, roamX, roamZ, roamYaw, 0, true, 0.08);
+    exitDoor.update(0, player.root.position, true);
+  }
+
+  function leave() {
+    mode = 'roam';
+    skis.visible = false;
+    poles.forEach((pl) => (pl.visible = false));
+    sprayPoints.visible = false;
+    ctx.player.root.rotation.set(0, 0, 0);
+  }
+
+  function triggerJump() {
+    if (mode !== 'ski' || jumpY > 0.05) return;
+    jumpVy = 6.9;
+    ctx.audio.cue('jump');
+    ctx.burst(V(skiX, 0.12, 0), 0xe6f3ff, 20);
+  }
+
+  function triggerWipeout(reason: string) {
+    if (mode !== 'ski') return;
+    mode = 'crashed';
+    crashTimer = 0;
+    crashYaw = steerSmoothed * 1.4;
+    ctx.audio.cue('pinHit');
+    ctx.burst(V(skiX, jumpY + 0.45, 0), 0xeef7ff, 95);
+    ctx.note(reason, 'rose');
+  }
+
+  const touch = matchMedia('(pointer:coarse)').matches;
+  const skiHint = touch
+    ? 'Drag Left/Right to carve · Tap Jump over fallen logs'
+    : 'A/D or ←/→ Carve  ·  W/↑ Tuck  ·  S/↓ Brake  ·  Space Jump';
+
+  return {
+    sport: 'Skiing',
+    title: 'Alpine Ski Run',
+    root,
+    indoors: false,
+    exitDoor,
+    enter,
+    leave,
+    isPlaying: () => mode !== 'roam',
+    stepBack,
+    startActivity,
+    press() {
+      if (mode === 'ski') tucking = true;
+    },
+    release() {
+      tucking = false;
+    },
+    jump: triggerJump,
+    onClickWorld(raycaster: T.Raycaster) {
+      if (raycaster.intersectObject(exitDoor.interactive, true).length > 0) return 'exit';
+      if (mode === 'roam' && raycaster.intersectObject(startGate, true).length > 0) return 'start';
+      return null;
+    },
+    update(dt: number, elapsed: number, input: VenueInput) {
+      const a = ctx.player;
+      const intensity = mode === 'ski' ? clamp(distance / 900, 0.3, 2.2) : 0.45;
+      atmo.update(elapsed, ctx.camera, sin(elapsed * 0.35) * intensity, intensity);
+
+      if (mode === 'roam') {
+        const move = input.axes;
+        const moving = move.lengthSq() > 0.01;
+        if (moving) {
+          const speed = input.sprint ? 4.3 : 2.9;
+          roamX = clamp(roamX + move.x * speed * dt, -3.5, 3.5);
+          roamZ = clamp(roamZ + move.y * speed * dt, -1.65, backZ - 0.55);
+          roamYaw = Math.atan2(move.x, move.y);
+          a.move(dt, roamX, roamZ, roamYaw, speed * move.length(), input.sprint);
+          if ((stepTimer -= dt) <= 0) {
+            ctx.audio.cue(roamZ < 0 ? 'step' : 'woodStep');
+            stepTimer = 0.3;
+          }
+        } else {
+          a.play('Idle');
+          a.step(dt, roamX, roamZ, roamYaw, 0, false, 0.08);
+        }
+
+        const doorState = exitDoor.update(dt, a.root.position);
+        if (doorState.crossed) {
+          ctx.requestExit();
+          return;
+        }
+
+        // Stepping forward right through the launch arch starts the ski run seamlessly!
+        if (roamZ < -1.35 && Math.abs(roamX) < 2.6) {
+          startActivity();
+          return;
+        }
+
+        const nearGate = roamZ < 0.8;
+        const prompt = doorState.near
+          ? touch
+            ? 'Step out to Village'
+            : 'Exit to Village · F'
+          : nearGate
+            ? touch
+              ? 'Strap on Skis · Endless Run'
+              : 'Strap on Skis (Endless Run) · F'
+            : null;
+
+        const backing = smooth(roamZ, 3.0, backZ - 0.7);
+        ctx.view(
+          V(
+            lerp(roamX * 0.48, roamX * 0.4 + 2.2, backing),
+            2.25,
+            clamp(lerp(roamZ + 2.9, roamZ - 2.3, backing), 0.1, backZ - 0.65),
+          ),
+          V(roamX * 0.2, lerp(0.65, 1.35, backing), lerp(roamZ - 14, backZ - 0.15, backing)),
+          ctx.camera.aspect < 0.85 ? 62 : 50,
+        );
+        ctx.hud({
+          prompt,
+          showJump: false,
+          hint: doorState.near
+            ? 'Walk through the open door or press F to return to West Lane'
+            : 'Step through the ski gate for the Endless Alpine Run · Turn back for the Exit Door',
+        });
+        return;
+      }
+
+      // ---------------------------------------------------------------------
+      // Endless Alpine Descent & Wipeout States
+      // ---------------------------------------------------------------------
+      const shiftY = distance * SLOPE - rollerHeight(distance);
+      summitAnchor.position.set(0, shiftY, distance);
+      chunksGroup.position.set(0, shiftY, distance);
+      summitAnchor.visible = distance < 75;
+
+      if (mode === 'crashed') {
+        crashTimer += dt;
+        a.play('Sit');
+        a.step(dt, skiX, 0, PI + crashYaw, 0, true, 0.04);
+        a.root.rotation.order = 'YXZ';
+        a.root.rotation.x = -0.35;
+        skis.position.set(skiX + 0.5, 0.08, -0.6);
+        skis.rotation.set(SLOPE_ANGLE, crashYaw + 0.8, 0.35);
+        sprayPoints.visible = false;
+
+        ctx.view(
+          V(skiX + 1.4, 2.4, 5.2),
+          V(skiX, 0.5, -1.5),
+          ctx.camera.aspect < 0.85 ? 58 : 48,
+        );
+        if (crashTimer > 1.05) {
+          const finalDist = Math.round(distance);
+          mode = 'roam';
+          skis.visible = false;
+          poles.forEach((pl) => (pl.visible = false));
+          a.root.rotation.set(0, 0, 0);
+          ctx.finish(
+            finalDist,
+            `${finalDist.toLocaleString()} meters`,
+            `Reached ${zoneName(finalDist)} · Furthest distance wins`,
+          );
+        }
+        return;
+      }
+
+      // 1. Crisp, Responsive Steering Input (Left = -X screen-left, Right = +X screen-right!)
+      const rawSteer = input.pointer
+        ? clamp(input.pointer.x * 1.85, -1, 1)
+        : clamp(input.axes.x, -1, 1);
+      const rawAccel = input.pointer ? clamp(-input.pointer.y, -1, 1) : clamp(-input.axes.y, -1, 1);
+      const isTuck = tucking || rawAccel > 0.32;
+      const isBrake = !isTuck && rawAccel < -0.32;
+
+      const airborne = jumpY > 0.04;
+      const grip = airborne ? 2.2 : onIce ? 3.4 : isBrake ? 14.5 : 11.8;
+      steerSmoothed += (rawSteer - steerSmoothed) * (1 - Math.exp(-dt * grip));
+
+      // 2. Relentless Escalating Speed Curve (gets steadily faster & harder forever!)
+      const baseCruise = 14.8 + Math.min(24.0, Math.pow(distance / 85, 0.78) * 3.15);
+      const carveDrag = Math.abs(steerSmoothed) * (onIce ? 0.5 : 1.6);
+      const targetSpeed = clamp(
+        baseCruise * (isTuck ? 1.26 : isBrake ? 0.68 : 1.0) - carveDrag,
+        9.5,
+        46.0,
+      );
+      skiSpeed += (targetSpeed - skiSpeed) * (1 - Math.exp(-dt * (isBrake ? 4.2 : 2.1)));
+
+      // Crisp lateral carving velocity scales with speed so tight high-speed slaloms stay super responsive!
+      const maxLateralSpeed = (10.5 + skiSpeed * 0.34) * (isBrake ? 1.15 : 1.0);
+      const targetVx = steerSmoothed * maxLateralSpeed;
+      skiVx += (targetVx - skiVx) * (1 - Math.exp(-dt * grip));
+
+      skiX += skiVx * dt;
+      distance += skiSpeed * dt;
+
+      // Vertical jump & gravity physics
+      if (airborne || jumpVy > 0) {
+        jumpY += jumpVy * dt;
+        jumpVy -= 21.5 * dt;
+        if (jumpY <= 0) {
+          jumpY = 0;
+          jumpVy = 0;
+          ctx.audio.cue('step');
+          ctx.burst(V(skiX, 0.08, 0), 0xeef7ff, 22);
+        }
+      }
+
+      // Soft natural snowbank push-back at the deep pine forest edge (don't clip through forest walls)
+      const cx = trailCenter(distance);
+      const hw = trailHalfWidth(distance);
+      const relX = skiX - cx;
+      const bankLimit = hw + 0.65;
+      if (Math.abs(relX) > bankLimit) {
+        skiX = cx + Math.sign(relX) * bankLimit;
+        skiVx *= -0.25;
+        skiSpeed *= 0.88;
+      }
+
+      // 3. Recycle chunks that have passed behind the skier!
+      for (const ch of chunks) {
+        if (ch.startD + CHUNK_LEN < distance - 18) {
+          populateChunk(ch, nextChunkIndex++);
+        }
+      }
+
+      // 4. Hazard Collisions, Ice Patches, Mogul Ramps & Near-Miss Thrill!
+      onIce = false;
+      for (const ch of chunks) {
+        if (ch.startD > distance + 8 || ch.startD + CHUNK_LEN < distance - 8) continue;
+        for (const hz of ch.hazards) {
+          const dz = hz.d - distance;
+          if (Math.abs(dz) > 3.2) continue;
+          const dx = skiX - hz.x;
+
+          if (hz.kind === 'ice') {
+            if (Math.hypot(dx, dz) < hz.radius) onIce = true;
+          } else if (hz.kind === 'ramp') {
+            if (Math.abs(dx) < (hz.halfWidth ?? 1.55) && Math.abs(dz) < 1.5 && jumpY < 0.35) {
+              jumpVy = 7.4 + skiSpeed * 0.14;
+              jumpY = 0.08;
+              ctx.audio.cue('jump');
+              ctx.note('Big Air!', 'mint');
+              ctx.burst(V(skiX, 0.1, 0), 0xffffff, 30);
+            }
+          } else if (hz.kind === 'log') {
+            const hitX = Math.abs(dx) < (hz.halfWidth ?? 1.65) + 0.25;
+            const hitZ = Math.abs(dz) < 0.62;
+            if (hitX && hitZ) {
+              if (jumpY < 0.48) {
+                triggerWipeout('Clipped a fallen log!');
+                return;
+              } else if (!hz.nearMissed) {
+                hz.nearMissed = true;
+                ctx.note('Clean hop!', 'mint');
+                ctx.audio.cue('gift');
+              }
+            }
+          } else {
+            // Pine tree or sculpted alpine boulder
+            const dist2D = Math.hypot(dx, dz);
+            const clearH = hz.kind === 'rock' ? 1.15 : 99;
+            if (dist2D < hz.radius + 0.22 && jumpY < clearH) {
+              triggerWipeout(hz.kind === 'pine' ? 'Hit a snow pine!' : 'Hit an alpine boulder!');
+              return;
+            }
+            if (!hz.nearMissed && dz < 0 && dist2D < hz.radius + 1.15) {
+              hz.nearMissed = true;
+              ctx.audio.cue('iceGlide');
+              ctx.burst(V(hz.x, 1.4, -dz), 0xe6f2ff, 18);
+            }
+          }
+        }
+      }
+
+      // 5. Zone & 100m Milestone Callouts
+      const curZone = zoneName(distance);
+      if (curZone !== lastZone) {
+        lastZone = curZone;
+        ctx.note(`Entering ${curZone}`, 'gold');
+        ctx.audio.cue('bell');
+      }
+      const milestone = Math.floor(distance / 100) * 100;
+      if (milestone >= 100 && milestone > lastMilestone) {
+        lastMilestone = milestone;
+        ctx.audio.cue('gift');
+      }
+
+      // Carve snow audio cue on hard turns or snowplow braking
+      glideAudioTimer -= dt;
+      if (!airborne && glideAudioTimer <= 0 && (Math.abs(steerSmoothed) > 0.48 || isBrake)) {
+        glideAudioTimer = 0.34;
+        ctx.audio.cue('iceGlide');
+      }
+
+      // 6. Skier Kinematics, Skis, Poles, Dual Carved Tracks & Rooster-Tail Snow Spray
+      const skiYaw = PI - steerSmoothed * 0.44;
+      const bankRoll = -steerSmoothed * (airborne ? 0.14 : 0.34);
+
+      a.play('Idle');
+      a.step(dt, skiX, 0, skiYaw, jumpY, true, 0.12);
+      a.root.rotation.order = 'YXZ';
+      a.root.rotation.x = airborne ? -0.14 : -SLOPE_ANGLE;
+      a.root.rotation.z = bankRoll;
+
+      const pose = a.pose;
+      const crouchAmt = (isTuck ? 0.22 : isBrake ? 0.14 : 0.08) + skiSpeed * 0.004;
+      pose.crouch(crouchAmt);
+      pose.tilt('Chest', crouchAmt * 2.2, steerSmoothed * 0.08, -steerSmoothed * 0.26);
+      pose.tilt('Head', -crouchAmt * 1.4, 0, steerSmoothed * 0.1);
+
+      skis.position.set(skiX, jumpY + 0.02, 0);
+      skis.rotation.order = 'YXZ';
+      skis.rotation.set(airborne ? 0.15 : -SLOPE_ANGLE, -steerSmoothed * 0.44, bankRoll * 0.8);
+
+      poles.forEach((pole, i) => {
+        const s = i ? 1 : -1;
+        pose.reach(s, pose.point(0.36 * s, isTuck ? 0.48 : 0.58, 0.26), 1);
+        linkPole(
+          pole,
+          pose.palm(s),
+          pose.point(0.5 * s, airborne ? 0.22 : -0.05, airborne ? -0.42 : -0.56),
+          0.014,
+        );
+      });
+
+      // Update carved ski tracks behind the skier
+      trackHistory.push({ x: skiX, d: distance, y: jumpY, air: airborne });
+      if (trackHistory.length > TRACK_SAMPLES) trackHistory.shift();
+      for (let i = 0; i < TRACK_SAMPLES; i++) {
+        const rec = trackHistory[Math.min(i, trackHistory.length - 1)] ?? { x: skiX, d: distance, y: 0, air: false };
+        const dd = rec.d - distance; // <= 0
+        const ty = -dd * SLOPE + rollerHeight(rec.d) - rollerHeight(distance) + (rec.air ? -10 : 0.04);
+        const tz = -dd;
+        trackPosL[i * 3] = rec.x - 0.15;
+        trackPosL[i * 3 + 1] = ty;
+        trackPosL[i * 3 + 2] = tz;
+        trackPosR[i * 3] = rec.x + 0.15;
+        trackPosR[i * 3 + 1] = ty;
+        trackPosR[i * 3 + 2] = tz;
+      }
+      trackGeoL.attributes.position.needsUpdate = true;
+      trackGeoR.attributes.position.needsUpdate = true;
+
+      // Rooster-tail snow spray bursting from the outside edge of the skis!
+      sprayPoints.visible = !ctx.reduced && !airborne && skiSpeed > 6;
+      if (sprayPoints.visible) {
+        const sprayBoost = 0.65 + Math.abs(steerSmoothed) * 1.4 + (isBrake ? 0.9 : 0);
+        for (let i = 0; i < sprayCount; i++) {
+          const u = (elapsed * 2.8 + i * 0.137) % 1;
+          const s = i % 2 ? 1 : -1;
+          sprayPos[i * 3] =
+            skiX + s * (0.16 + u * 0.42) - steerSmoothed * u * 1.65 * sprayBoost;
+          sprayPos[i * 3 + 1] =
+            0.08 + u * 0.55 * sprayBoost + sin(u * PI) * 0.25;
+          sprayPos[i * 3 + 2] = u * (2.6 + skiSpeed * 0.08) + 0.35;
+        }
+        sprayGeo.attributes.position.needsUpdate = true;
+      }
+
+      // 7. Dynamic Alpine Chase Camera looking downhill along -Z
+      camRoll += (-steerSmoothed * 0.045 - camRoll) * (1 - Math.exp(-dt * 6));
+      const narrow = ctx.camera.aspect < 0.85;
+      const eye = V(
+        skiX - steerSmoothed * 0.72,
+        3.25 + jumpY * 0.55,
+        6.15 + (isTuck ? -0.4 : 0),
+      );
+      const focus = V(
+        skiX + steerSmoothed * 1.15,
+        -1.35 + jumpY * 0.25,
+        -9.5,
+      );
+      const fov = narrow ? 68 : 52 + (ctx.reduced ? 0 : clamp((skiSpeed - 14) * 0.55, 0, 14));
+      ctx.view(eye, focus, fov);
+      if (!ctx.reduced) ctx.camera.rotation.z += camRoll;
+
+      const kmh = Math.round(skiSpeed * 3.6);
+      ctx.hud({
+        badge: `${curZone} · ${kmh} km/h`,
+        primary: `${Math.round(distance).toLocaleString()} m`,
+        secondary: onIce ? 'Glazed Ice!' : isTuck ? 'Tucking' : isBrake ? 'Braking' : '',
+        hint: skiHint,
+        showJump: touch,
+      });
+    },
+    getStatus() {
+      return {
+        sport: 'Skiing',
+        mode,
+        distance: Math.round(distance),
+        speedKmh: Math.round(skiSpeed * 3.6),
+        zone: zoneName(distance),
+        onIce,
+        player: mode === 'roam' ? [roamX, roamZ] : [skiX, distance],
+      };
+    },
+  };
+}
