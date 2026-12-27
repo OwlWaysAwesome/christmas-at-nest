@@ -702,7 +702,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       const d = table.length;
       finishGate.position.set(trailCenter(d), -d * SLOPE + rollerHeight(d), -d);
       if (!match.staging) ctx.note('Go! · 450 m', 'mint');
-    } else ctx.note('Lantern Trail · Endless Run', 'gold');
+    }
   }
 
   function stepBack() {
@@ -766,8 +766,8 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
 
   const touch = matchMedia('(pointer:coarse)').matches;
   const skiHint = touch
-    ? 'Drag Left/Right to carve · Tap Jump over fallen logs'
-    : 'A/D or ←/→ Carve  ·  W/↑ Tuck  ·  S/↓ Brake  ·  Space Jump';
+    ? 'Drag to steer · Jump over logs'
+    : 'A/D steer · W tuck · S brake · Space jump';
 
   return {
     sport: 'Skiing',
@@ -831,12 +831,12 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         const nearGate = roamZ < 0.8;
         const prompt = doorState.near
           ? touch
-            ? 'Step out to Village'
-            : 'Exit to Village · F'
+            ? 'Exit to village'
+            : 'Exit to village · F'
           : nearGate
             ? touch
-              ? 'Strap on Skis · Endless Run'
-              : 'Strap on Skis (Endless Run) · F'
+              ? 'Start skiing'
+              : 'Start skiing · F'
             : null;
 
         const backing = smooth(roamZ, 3.0, backZ - 0.7);
@@ -852,9 +852,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         ctx.hud({
           prompt,
           showJump: false,
-          hint: doorState.near
-            ? 'Walk through the open door or press F to return to West Lane'
-            : 'Step through the ski gate for the Endless Alpine Run · Turn back for the Exit Door',
+          hint: prompt ? '' : 'Ski through the gate to start.',
         });
         return;
       }

@@ -1,0 +1,23 @@
+Use case: illustration-story. Asset type: unlettered background painting for an interactive adventure game village map. Create a clean, airy 3:2 landscape storybook watercolor-and-fine-ink illustrated map of a Christmas alpine valley, north up. Full-bleed artwork to all four edges on warm ivory/parchment watercolor paper, styled after public/assets/nest_village_map.jpg.
+
+Visual clarity and calm hierarchy:
+- Leave 55-60% of the map as calm, uncluttered open white/warm-ivory snowfields with very soft pale ice-blue watercolor shadows so every landmark reads instantly at a glance.
+- Keep muted sage-blue watercolor pine trees sparse and tucked primarily along the outer borders and thin misty alpine mountain ridge along the top edge—no dense forest clutter between interior landmarks.
+- Avoid visual noise: no rows of glowing lampposts, berry bushes, crowded rock piles, or harsh dark outlines.
+- Strictly NO text, NO banners, NO ribbons, NO labels, NO numbers, NO compass rose, NO border frame, and NO UI icons (interactive labels are overlaid digitally).
+
+Placement blueprint (percent from left and from top):
+- Top edge (0%–12% down): soft misty pale-blue alpine peaks and faint distant evergreens.
+- Upper left (19%, 20%): three neat snow-roofed timber mountain lodges with three tiny colorful ski flags in front.
+- Top center (52%, 16%): three festive wooden market stalls with muted red-and-cream striped awnings and delicate warm fairy lights.
+- Far left middle (5%–26% across, 38%–68% down): wide uncluttered fenced snowy building meadow with clean open snow lanes, one half-built timber cottage frame near the far left edge, and a simple wooden entry archway on the right side.
+- Center-left (36%, 40%): three cozy snow-roofed cottages curving gently along West Lane.
+- Center (54%, 38%): focal Grand Nest Lodge with snowy central gable, twin dormers, warm lit windows, and open snowy plaza in front.
+- Center-right (71%, 47%): large smooth oval frozen pale-blue lake with western wooden pier, winding outlet stream, and small arched wooden footbridge.
+- Far right middle (90%, 37%): clean vertical pale-ice curling rink with small red-white-blue bullseye and two tiny flags.
+- Lower left-center (36%, 74%): graceful illuminated Christmas fir with gold star inside a low circular stone courtyard ring.
+- Lower center (53%, 80%): snowy rocky Aurora Overlook ledge with wooden bench, small bell post, and floating warm paper lanterns.
+- Lower center-right (69%, 72%): cozy campfire encircled by wooden log benches near the lake and footbridge.
+- Bottom right (86%, 80%): wooden peaked archway with subtle cranberry trim and three hanging golden bells.
+
+Connect landmarks with clean, soft pale warm-beige snow footpaths.

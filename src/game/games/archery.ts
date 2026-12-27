@@ -497,7 +497,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     pendulumPivot.rotation.z = 0;
     pendulumPhase = 0;
 
-    ctx.note(`Round ${idx + 1} of 3 · ${cfg.name}`, 'gold');
+    ctx.note(cfg.name, 'gold');
   }
 
   function shootArrow() {
@@ -596,7 +596,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     playerX = 0;
     playerZ = 1.9;
     playerYaw = 0;
-    ctx.hud({ wind: null, hint: 'Step up to the rail to shoot, or walk out the Exit Door' });
+    ctx.hud({ wind: null, hint: 'Step up to the rail to shoot.' });
   }
 
   function enter(player: Actor) {
@@ -635,8 +635,8 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
 
   const touch = matchMedia('(pointer:coarse)').matches;
   const aimHint = touch
-    ? 'Drag to aim · Hold to draw bow, release to shoot'
-    : 'Aim with mouse or arrows · Hold Click or Space to draw & release';
+    ? 'Drag to aim · Hold to draw'
+    : 'Mouse or arrows to aim · Hold click or Space to draw';
 
   return {
     sport: 'Archery',
@@ -725,12 +725,12 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
         const nearRail = playerZ < 1.35;
         const prompt = doorState.near
           ? touch
-            ? 'Step out to Village'
-            : 'Exit to Village · F'
+            ? 'Exit to village'
+            : 'Exit to village · F'
           : nearRail
             ? touch
-              ? 'Pick up Bow (3 Rounds)'
-              : 'Pick up Bow (3 Rounds) · F'
+              ? 'Pick up bow'
+              : 'Pick up bow · F'
             : null;
 
         const backing = smooth(playerZ, 2.4, pavBackZ - 0.7);
@@ -747,9 +747,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
         ctx.hud({
           prompt,
           wind: null,
-          hint: doorState.near
-            ? 'Walk through the open door or press F to return to West Lane'
-            : 'Step to the snowy rail to shoot 3 rounds · Turn back for the Exit Door',
+          hint: prompt ? '' : 'Step up to the rail to shoot.',
         });
         return;
       }
@@ -898,7 +896,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
 
       sightGroup.visible = !flying && postHitTimer < 0;
       ctx.hud({
-        badge: `Round ${roundIdx + 1}/3 (${cfg.distance}m) · Arrow ${arrowInRound + 1}/${ARROWS_PER_ROUND}`,
+        badge: `Round ${roundIdx + 1}/3 · Arrow ${arrowInRound + 1}/${ARROWS_PER_ROUND}`,
         primary: `${score} pts`,
         wind: { speed: Math.abs(wind), dir: wind >= 0 ? 1 : -1 },
         hint:
@@ -906,7 +904,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
             ? ''
             : holding
               ? drawPower >= 0.96
-                ? 'Full draw · Release to shoot'
+                ? 'Release to shoot'
                 : 'Drawing bow…'
               : aimHint,
         power: !flying && postHitTimer < 0 ? drawPower : undefined,

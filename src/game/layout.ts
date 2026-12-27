@@ -1,7 +1,11 @@
+import { streets, lots, meadow } from '../../server/valley.mjs';
 import { MathUtils } from 'three';
 
 // Coordinates are metres, with north along negative Z.
 export const landmarks = {
+  market: { x: 0, z: -60 },
+  curling: { x: 81, z: -29 },
+  bells: { x: 70, z: 48 },
   cottage: { x: 0, z: -18 },
   card: { x: 3.65, z: -7.25 },
   // Same shoreline profile, 3x the width and 5x the depth. Keep the pier on the west bank.
@@ -88,7 +92,8 @@ export const summitPath = [
   [-37, -24],
   [-43, -28],
 ];
-export const glades = [
+// Preserve the old foundations beneath pre-expansion saves.
+export const oldFoundations = [
   [-17.75, 8.95],
   [-7.6, 18.65],
   [-39, -9],
@@ -172,7 +177,130 @@ export const postSites = [
   [12, 2.1],
   [20.6, 17.3],
 ];
+// A continuous promenade joins all four sides of the valley. Short cuts
+// join it to the lower village, the original Northstar ascent and the pier.
+export const promenade = [
+  [-45, 10],
+  [-43, 1],
+  [-44, -13],
+  [-42, -20],
+  [-43, -28],
+  [-31, -29],
+  [-23, -37],
+  [-20, -50],
+  [-11, -56],
+  [0, -56],
+  [16, -54],
+  [42, -57],
+  [64, -60],
+  [86, -51],
+  [94, -35],
+  [91, -21],
+  [81, -19],
+  [76, -9],
+  [79, 8],
+  [86, 26],
+  [80, 43],
+  [70, 52],
+  [53, 49],
+  [36, 56],
+  [16, 63],
+  [0, 60],
+  [-21, 56],
+  [-43, 61],
+  [-67, 56],
+  [-78.5, 45],
+  [-78.5, 36],
+];
+export const meadowRoads = [
+  ...streets.map((z) => [
+    [-112, z],
+    [-45, z],
+  ]),
+  ...[-112, -78.5, -45].map((x) => [
+    [x, -16],
+    [x, 36],
+  ]),
+];
+// Leave breaks in the perimeter at the end of each street.
+export const fences = [
+  ...[meadow.west - 1.55, meadow.east + 1.55].flatMap((x) =>
+    streets.slice(1).map((z) => ({ x, z: z - 6.5, vertical: true })),
+  ),
+  ...[meadow.north - 1.55, meadow.south + 1.55].flatMap((z) =>
+    lots.slice(0, 6).map(({ x }) => ({ x, z, vertical: false })),
+  ),
+];
+export const meadowApproach = [
+  [0, 3],
+  [-8, 5.6],
+  [-16, 6.8],
+  [-25, 9.8],
+  [-28, 11.9],
+  [-32, 12.7],
+  [-37, 10],
+  [-45, 10],
+];
+export const outerTrails = [
+  promenade,
+  meadowApproach,
+  [
+    [-24, 29],
+    [-29, 34],
+    [-39, 37],
+    [-45, 36],
+  ],
+  [
+    [-20, -50],
+    [-11, -40],
+    [-10, -28],
+    [-12, -19],
+    [-14.4, -13.6],
+  ],
+  [
+    [9, -22],
+    [11, -33],
+    [6, -47],
+    [0, -56],
+  ],
+  [
+    [81, -19],
+    [68, -9],
+    [62, 6],
+    [51, 20],
+    [40, 22],
+    [30, 24],
+    [26, 25],
+  ],
+  [
+    [26, 25],
+    [37, 27],
+    [48, 30],
+    [59, 41],
+    [70, 52],
+  ],
+  [
+    [0, 34],
+    [-1, 45],
+    [0, 60],
+  ],
+  [
+    [-112, -16],
+    [-105, -32],
+    [-83, -45],
+    [-65, -40],
+    [-61, -32],
+    [-53, -29],
+  ],
+  [
+    [-112, 36],
+    [-99, 47],
+    [-78.5, 45],
+  ],
+  ...meadowRoads,
+];
 export const trails = [
+  ...outerTrails,
   [
     [0, -11],
     [0, -6],
@@ -255,6 +383,21 @@ export const trails = [
     ];
   }),
 ];
+// Also used for keeping the evergreen border off the walking routes.
+const segments = trails.flatMap((path) =>
+  path.slice(1).map(([x, z], i) => {
+    const [a, b] = path[i],
+      dx = x - a,
+      dz = z - b;
+    return { a, b, dx, dz, length2: dx * dx + dz * dz };
+  }),
+);
+export function nearTrail(x: number, z: number, r: number) {
+  return segments.some(({ a, b, dx, dz, length2 }) => {
+    const t = MathUtils.clamp(((x - a) * dx + (z - b) * dz) / length2, 0, 1);
+    return (x - a - t * dx) ** 2 + (z - b - t * dz) ** 2 < r * r;
+  });
+}
 export function streamX(z: number) {
   const d = z - 17;
   return 16 - 0.56 * d + 0.85 * Math.sin(0.39 * d) + Math.max(0, d - 7) * 0.56;
@@ -292,6 +435,12 @@ export function resolveWalls(x: number, z: number, upper = false): [number, numb
       z += Math.sign(v || 1) * dz * c;
     }
   }
+  if (x < meadow.east + 3 && z > meadow.north - 3 && z < meadow.south + 3) {
+    for (const fence of fences) {
+      if (Math.abs(x - fence.x) > 5 || Math.abs(z - fence.z) > 5) continue;
+      block(fence.x, fence.z, fence.vertical ? 0.21 : 8.2, fence.vertical ? 8.2 : 0.21);
+    }
+  }
   for (const h of villageBuildings) block(h.x, h.z, h.w, h.d, h.angle);
   if (z < -9 && Math.abs(x) < 9) {
     for (const s of [-1, 1]) {
@@ -321,3 +470,56 @@ export function resolveWalls(x: number, z: number, upper = false): [number, numb
   }
   return [x, z];
 }
+
+// Walkable trees use the same seeded coordinates for rendering and collisions.
+// A five-metre grid also prevents doubled trunks and keeps clear sightlines.
+export const forestSites: number[][] = [];
+const cells = new Map<number, number[][]>();
+const cell = (n: number) => Math.floor(n / 5);
+export function nearbyForest(
+  x: number,
+  z: number,
+  visit: (x: number, z: number, scale: number) => void,
+) {
+  for (let i = cell(x) - 1; i <= cell(x) + 1; i++)
+    for (let j = cell(z) - 1; j <= cell(z) + 1; j++) {
+      const entries = cells.get(i * 128 + j);
+      if (entries) for (const [u, v, s] of entries) visit(u, v, s);
+    }
+}
+function seedWoods() {
+  let seed = 202612;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 2700; i++) {
+    const x = random() * 298 - 149,
+      z = random() * 210 - 105;
+    if (
+      Math.hypot(x, z - 3) < 44 ||
+      hilltop(x, z) ||
+      lakeDistanceNorm(x, z) < 1.15 ||
+      (z > 29 && z < 51 && Math.abs(x) < 36) ||
+      (x > -118 && x < -39 && z > -22 && z < 42) ||
+      (Math.abs(x) < 15 && Math.abs(z + 60) < 12) ||
+      (Math.abs(x) < 6 && z > -50 && z < -32) ||
+      (Math.abs(x - 70) < 7 && z > 48 && z < 73) ||
+      (Math.abs(x - 81) < 9 && z > -18 && z < -5) ||
+      (Math.abs(x - 81) < 10 && Math.abs(z + 29) < 16) ||
+      Math.hypot(x - 70, z - 48) < 12 ||
+      oldFoundations.some(([a, b]) => (x - a) ** 2 + (z - b) ** 2 < 46) ||
+      nearbyPines.some(([a, b]) => (x - a) ** 2 + (z - b) ** 2 < 9) ||
+      nearTrail(x, z, 3.85)
+    )
+      continue;
+    let free = true;
+    nearbyForest(x, z, (a, b) => {
+      if ((x - a) ** 2 + (z - b) ** 2 < 10) free = false;
+    });
+    if (!free) continue;
+    const key = cell(x) * 128 + cell(z);
+    if (!cells.has(key)) cells.set(key, []);
+    const site = [x, z, 0.68 + random() ** 2 * 0.97];
+    cells.get(key)!.push(site);
+    forestSites.push(site);
+  }
+}
+seedWoods();

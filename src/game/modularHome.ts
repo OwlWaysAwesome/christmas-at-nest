@@ -214,3 +214,102 @@ export function modularHome(m: Palette, plan: Plan, accent: string) {
   }
   return { root, room, paint, roof, top, hinges, cutaway, name, hearth: undefined };
 }
+
+// Low-detail street view for houses several lots away. Reuse the same seams
+// and roof runs as the full model. Only the nearby version needs an interior.
+const cube = new T.BoxGeometry();
+export function distantHome(m: Palette, record: BuildRecord, paint: T.Material) {
+  const group = new T.Group();
+  const { layout: plan, kind } = record;
+  const block = (
+    parent: T.Group,
+    material: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) => {
+    const piece = mesh(parent, cube, material, x, y, z);
+    piece.scale.set(w, h, d);
+    return piece;
+  };
+  const alpine = kind === 'house_aframe',
+    honey = kind === 'house_cottage';
+  const high = plan ? 2.66 : alpine ? 2.57 : 3.04;
+  if (plan) {
+    for (let i = 0; i < 25; i++) {
+      if (!hasFloor(plan, i)) continue;
+      const { x, z } = tileCenter(i);
+      block(group, m.oak, x, deck - 0.3, z, P, 0.6, P);
+    }
+    for (const edge of seams) {
+      const k = plan.edges[edge.i];
+      if (k === '.' || !outer(plan, edge)) continue;
+      const g = part(group, edge.x, 0, edge.z, edge.vertical ? Math.PI / 2 : 0);
+      block(g, m.cedar, 0, high / 2, 0, P, high, 0.17);
+      block(g, m.trim, -P / 2, high / 2, 0, 0.132, high, 0.21);
+      if (k === 'd') block(g, paint, 0, 1.2, 0, 0.95, 1.95, 0.21);
+      if (k === 'p') {
+        block(g, m.glass, 0, deck + 1.32, 0, 0.9, 1, 0.19);
+        block(g, m.trim, 0, deck + 1.32, 0, 0.049, 1, 0.21);
+        block(g, m.trim, 0, deck + 1.32, 0, 1, 0.049, 0.21);
+      }
+    }
+  } else {
+    block(group, alpine ? m.trim : honey ? m.honey : m.cedar, 0, high / 2, 0, 6.46, high, 5.68);
+    for (const side of [-1, 1]) {
+      block(group, m.glass, side * 1.94, 1.65, 0, 1.05, 1.14, 5.74);
+      block(group, m.glass, 0, 1.65, side * 1.36, 6.52, 1.14, 1.05);
+    }
+    block(group, paint, 0, 1.35, 2.86, 1.35, 2.18, 0.15);
+  }
+  const wings = plan
+    ? roofRuns(plan)
+    : [
+        {
+          x: 0,
+          z: 0,
+          angle: honey ? Math.PI / 2 : 0,
+          run: honey ? 2.8 : 3.2,
+          span: honey ? 3.2 : 2.8,
+        },
+      ];
+  for (const { x, z, run, span, angle } of wings) {
+    const roof = part(group, x, high, z, angle);
+    const rise = plan ? 0.22 + run * 0.53 : alpine ? 3.78 : honey ? 2.34 : 2.04;
+    const end = new T.Shape();
+    end.moveTo(-run, 0);
+    end.lineTo(0, rise);
+    end.lineTo(run, 0);
+    mesh(
+      roof,
+      new T.ExtrudeGeometry(end, { depth: 2 * span, bevelEnabled: false }),
+      m.cedar,
+      0,
+      0,
+      -span,
+    );
+    for (const s of [-1, 1]) {
+      const slope = part(roof, (s * run) / 2, rise / 2);
+      slope.rotation.z = -s * Math.atan2(rise, run);
+      const length = Math.hypot(run, rise) + (plan ? 0.46 : 1.09);
+      block(slope, paint, 0, 0, 0, length, 0.19, span * 2 + 0.42);
+      block(slope, m.snow, 0, 0.19, 0, length + 0.04, 0.225, span * 2 + 0.5);
+    }
+  }
+  bake(group);
+  group.traverse((o) => {
+    o.castShadow = false;
+  });
+  return {
+    group,
+    dispose() {
+      group.removeFromParent();
+      group.traverse((o) => {
+        if (o instanceof T.Mesh && o.geometry !== cube) o.geometry.dispose();
+      });
+    },
+  };
+}

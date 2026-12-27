@@ -60,3 +60,27 @@ Frame snowball volleys against the red lodge doors, above the nearby action butt
 Keep the shooting lane and slope visible. Use the bowling hall’s chalkboard, brass rim and warm lettering for the lobby and result. During play, shrink the board into the upper left and reserve the center for aim. Match the colored fletchings to the score rows. On a phone, widen the ski camera at the start to show the other riders.
 
 Use the existing Three.js game loop and village socket. The server owns lobby seats, the starting clock, turn order and standings. The current bowler sends pin transforms so the other devices can watch without running independent pin simulations. Each ski camera draws the other racers relative to its own moving terrain. Reuse the cast and ski models, limit the field to four, and send movement samples at up to 18 per second. Keep the solo course and local score flow available offline.
+
+## The valley loop
+
+For a first-time builder, make the painted village a working guide. Keep the warm lodge as the point of arrival. Take the chalet lights and snow silhouettes from the existing lodge study, the survey pegs from the first home trail and the path hierarchy from a ski resort map. Connect the old village and the outer clearings by paths and map shortcuts. Mark the housing district in berry red and use matching gate lettering, street numbers and red survey caps. Preserve renovations on old saves.
+
+    Northstar       market         curling
+    Pine Meadow   lane  lodge      lake
+                  tree  lookout    camp   bells
+
+Use the existing Fredoka and Nunito, spruce #123d40, ink #142941, parchment #fff4d9, berry #a82f40, brass #ffd281 and ice #bce6ff. Fit the 3:2 map to the viewport. Use labeled pins on desktop, an indexed key and large targets on narrow screens. Keep the single Three.js stage loop, distance culling, merged static details and instanced forest. The rink, parcel stalls and bell arch stay visible during play. Use individual short feedback cues, offer replay and let Esc return to walking. Check keyboard and touch, a first house through reload, the walking route, failed placements and a complete round at each stop. Compare the same opening shot with the previous 906 calls and 2.84 million triangles at 1280 x 820.
+
+The generated background is public/assets/nest-valley.webp (1536 x 1024). The map's buttons and destination list work independently of the artwork.
+
+The final opening view in local Chrome used 666 draw calls and 1,492,814 triangles at 1280 × 820 with a pixel ratio of 1. The original opening view used 906 calls and 2,838,778 triangles. Frame rates vary by device and view. Distant homes use a simplified version of the owner's floor plan past 27 metres. The detail view retains furnishings, door hinges and roof cutaways. The extra forest uses spatially grouped instances and the camera checks only nearby trees.
+
+The marked map is in docs/Nest-Valley-Map.png. The example in docs/Pine-Meadow.jpg uses an isolated save with 24 houses. A new village starts with vacant lots. Local checks covered all 11 travel stops, walking through the west gate, all 24 previews, house edits through reload, online meetings and three complete solo games on desktop and a 390 × 844 touch viewport. Touch was emulated in Chrome.
+
+## A quieter village
+
+The lodge, lit windows and paths should hold attention during a walk. Take the cream and gold of the wooden signs and the folded edges of the village map into the controls. Keep friends on the left and the map, home and guide on the right. Drop the surrounding panels. Use shadowed pictograms with 44 to 50 pixel hit areas, a brief first step and labels on focus. Use the existing Fredoka and Nunito, snow #fff5da, honey #ffcf6e and a twilight edge #102139. Keep one selected action in gold within each tool, plain type for the rest. On phones keep a direct thumb route and a short map key. Check the view between hints, the build drawer, journal, map and new games against the earlier desktop and touch captures.
+
+The final walk is shown in [the desktop capture](docs/Village-UI.jpg) and [the touch capture](docs/Village-Mobile.jpg). The opening tip clears on movement or after seven seconds. The timber route starts from Build or the guide. Short map labels leave the painting visible. Hover or focus a destination to see its activity. The phone map uses a two-column list.
+
+Chrome checks covered widths of 320, 390, 820 and 1280 pixels. On a 320 × 620 screen, the planner now fits the grid and save action in the first view. Checked a complete first build and reload on desktop and emulated touch, all 11 stops, the friend journal, all three fair games through replay, and entering and leaving each Northstar game.

@@ -111,6 +111,23 @@ const both = (fn) => Promise.all(pages.map(fn));
     }
     const [a, b] = pages;
     await both((p) => p.waitForSelector('.live-player:visible', { timeout: 18000 }));
+    if (process.argv.includes('--valley')) {
+      const go = async (p, place) => {
+        await p.click('#mapBtn');
+        await p.click((p === b ? 'nav ' : '.atlas ') + '[data-waypoint="' + place + '"]');
+      };
+      for (const place of ['homes', 'curling', 'market', 'bells', 'cottage']) {
+        await go(a, place);
+        await wait(b, () => !document.querySelector('.live-player:not([hidden])'));
+        await go(b, place);
+        await both((p) => p.waitForSelector('.live-player:visible'));
+        const [first, second] = await both(state);
+        assert.ok(Math.hypot(first.p[0] - second.p[0], first.p[1] - second.p[1]) < 1);
+        console.log('Reunited at', place, first.p);
+      }
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (names) {
       const expectPeer = async (p, name) =>
         p.waitForFunction((n) => document.querySelector('#npcNameTag').textContent === n, name);

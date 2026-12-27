@@ -1,3 +1,7 @@
+import { fair } from './fair';
+import { districts } from './districts';
+import { destinations, villageAtlas } from './atlas';
+import { bounds, inMeadow, lotAt, lots } from '../../server/valley.mjs';
 import { snowballPlay } from './snowballPlay';
 import { villageBreaks } from './villageBreaks';
 import { winterPastimes } from './winterPastimes';
@@ -14,11 +18,13 @@ import type { makeSleigh } from './sleigh';
 import { createCameraBoom } from './followCamera';
 import {
   summitPath,
+  meadowApproach,
   inLodge,
   landmarks,
   resolveWalls,
   lodgeFloor,
   nearbyPines,
+  nearbyForest,
   type CottageActivity,
 } from './layout';
 import type { buildLodge } from '../world/lodge';
@@ -79,15 +85,6 @@ const YARD_BLOCKS: [number, number, number][] = [
   [-6.3, -9.2, 0.58],
   ...nearbyPines.map(([x, z, s]): [number, number, number] => [x, z, 0.42 + s * 0.44]),
 ];
-// Spawn, aim point relative to the player, and orbit for each destination.
-const WAYPOINTS: Record<string, number[]> = {
-  cottage: [0, -3.1, 0, 5.72, -5, 23.8, 1.492, 0, 44],
-  village: [-20, 4.4, -6.0, 2.4, -5.97, 24, 1.29, 0.91, 46],
-  lake: [14, 5.1, 8, 1.1, -5.8, 26, 1.22, -0.9, 48],
-  wishing: [-23.8, 29.16, -0.2, 5.18, -4.9, 21.5, 1.315, 0.065, 45],
-  bonfire: [23.1, 28, 2.74, 1.32, -2.85, 13.2, 1.09, 0.21, 45],
-  overlook: [0, 32.4, 0, -0.94, -10, 34, 1.125, 0, 61],
-};
 const mapModal = () => el<HTMLDialogElement>('mapModal');
 const menu = () => el<HTMLDialogElement>('menu');
 const wishModal = () => el<HTMLDialogElement>('wishModal');
@@ -216,8 +213,13 @@ export function runGame(
   const orbit = director.controls;
   const canvas = renderer.domElement;
   const tracks = footprintTrail(yard.group);
+  const areas = districts(worldCtx, shadowTex);
+  builder.protectSightline(valley.shelter);
+  builder.protectSightline(areas.gate);
+  const fairGames = fair(areas, stage.camera, audio, openModal, closeAnyModal, yard.burst);
   const allBlocks: [number, number, number][] = [
     ...YARD_BLOCKS,
+    ...areas.blocks,
     ...valley.colliders,
     [activities.friend.x, activities.friend.z, 0.67],
   ];
@@ -571,7 +573,7 @@ export function runGame(
     error.textContent = '';
     field.oninput = () => (error.textContent = '');
     el('saveName').textContent = editing ? 'Save name' : 'Enter village';
-    el('skipName').textContent = editing ? 'Cancel' : 'Continue as guest';
+    el('skipName').textContent = editing ? 'Cancel' : 'Play as guest';
     return new Promise<void>((resolve) => {
       function finish(name?: string) {
         if (name) net.setDisplayName(name);
@@ -642,20 +644,18 @@ export function runGame(
     dlg.showModal();
   }
 
-  // Teach one step at a time, then leave only journal progress in the HUD.
+  // A single first-visit cue leaves the view as soon as movement starts.
   const coarse = matchMedia('(pointer: coarse)');
   const firstTip = el('firstTip'),
-    skipTip = el('skipTip'),
-    friendTitle = el('friendTitle');
+    skipTip = el('skipTip');
   let learning = true,
-    moved = false;
+    tipStart: number | undefined;
   try {
     learning = localStorage.getItem('nest_intro_v1') !== 'done';
   } catch {}
   function finishTips() {
     learning = false;
     firstTip.hidden = skipTip.hidden = true;
-    friendTitle.textContent = 'Friends';
     try {
       localStorage.setItem('nest_intro_v1', 'done');
     } catch {}
@@ -663,37 +663,29 @@ export function runGame(
   skipTip.onclick = finishTips;
   function updateTip(nearby: InteractOption | null, p: T.Vector3) {
     if (!learning) return;
-    const hidden =
-      !!pair ||
-      (!!nearby && nearby.kind !== 'npc') ||
+    tipStart ??= time;
+    if (
+      time - tipStart > 7 ||
+      Math.hypot(p.x - cast.start.x, p.z - cast.start.y) > 1.2 ||
       builder.active ||
-      !!route ||
-      !!encounter ||
-      !!snow.partner ||
-      !!taskMotion ||
-      !!builder.grove.busy ||
+      route ||
+      encounter ||
+      pair ||
+      snow.partner ||
+      taskMotion ||
       inside() ||
-      !!builder.room;
-    if (firstTip.hidden !== hidden) firstTip.hidden = skipTip.hidden = hidden;
-    if (hidden) {
-      if (friendTitle.textContent !== 'Friends') friendTitle.textContent = 'Friends';
+      builder.room ||
+      (nearby && nearby.kind !== 'npc')
+    ) {
+      finishTips();
       return;
     }
-    const touch = coarse.matches;
-    if (!moved && Math.hypot(p.x - cast.start.x, p.z - cast.start.y) > 1.2) moved = true;
-    const friend = nearby?.kind === 'npc' ? nearby.npcName : null;
-    const title = !moved ? 'Meet friends in Nest' : friend ? 'Wave to ' + friend : 'Meet friends';
-    const message = !moved
-      ? touch
-        ? 'Use the stick · Drag to look'
-        : 'WASD to move · Drag to look'
-      : friend
-        ? touch
-          ? 'Tap the hand below'
-          : 'Press F or tap the hand'
-        : 'Walk up to a friend and wave.';
-    if (friendTitle.textContent !== title) friendTitle.textContent = title;
-    if (firstTip.textContent !== message) firstTip.textContent = message;
+    if (firstTip.hidden) {
+      firstTip.textContent = coarse.matches
+        ? 'Stick to move · Drag to look'
+        : 'WASD to move · Drag to look';
+      firstTip.hidden = skipTip.hidden = false;
+    }
   }
   function greet(name: string) {
     if (learning) finishTips();
@@ -897,9 +889,7 @@ export function runGame(
             ' of ' +
             counts.total +
             ' met. ' +
-            (coarse.matches
-              ? 'Get close and tap the hand to wave.'
-              : 'Walk up to a friend and press F to wave.');
+            (coarse.matches ? 'Tap the hand to wave.' : 'Press F to wave.');
     }
     body.innerHTML = '';
 
@@ -936,8 +926,10 @@ export function runGame(
         const pill = document.createElement('span');
         pill.className = 'quest-item-pill';
         const spec = SPECIAL_ACTIONS[q.name];
-        if (st === 'completed') pill.textContent = 'Done';
-        else if (spec) {
+        if (st === 'completed') {
+          pill.textContent = '✓';
+          pill.ariaLabel = 'Met';
+        } else if (spec) {
           const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
           const use = document.createElementNS(icon.namespaceURI, 'use');
           use.setAttribute('href', '#' + specialIcons[spec]);
@@ -951,7 +943,8 @@ export function runGame(
 
         const meta = document.createElement('div');
         meta.className = 'quest-item-meta';
-        meta.textContent = `${q.role} · ${q.zone}`;
+        meta.textContent = q.zone;
+        item.title = q.role;
 
         item.append(top, meta);
         grid.append(item);
@@ -1117,6 +1110,7 @@ export function runGame(
       | 'gather'
       | 'plot'
       | 'friends'
+      | 'fair'
       | 'winter'
       | 'activity'
       | 'wish'
@@ -1206,6 +1200,7 @@ export function runGame(
   }
   function samePlace(r: RemoteAvatar) {
     return (
+      r.actor.root.visible &&
       r.target.inside === inside() &&
       r.target.room === builder.room?.id &&
       Math.abs(r.target.y - localActor.root.position.y) < 1.45
@@ -1364,6 +1359,9 @@ export function runGame(
     if (seatedId >= 0) return { kind: 'stand', label: 'Stand up' };
     const p = localActor.root.position;
     if (encounter) return { kind: 'npc', npcName: encounter.name, label: encounter.name };
+    const gameLabel = fairGames.label(p);
+    if (gameLabel && !builder.active && !builder.grove.busy)
+      return { kind: 'fair', label: gameLabel };
     if (route === 'wood' && !inside() && !builder.active && !builder.grove.busy) {
       const fir = builder.grove.nearest(p.x, p.z);
       if (fir && fir.d < 2.45) return { kind: 'gather', gatherId: fir.id, label: fir.label };
@@ -1609,6 +1607,13 @@ export function runGame(
       return;
     }
     if (opt.kind === 'cottageDoor' && opt.activity) return void enterCottageActivity(opt.activity);
+    if (opt.kind === 'fair') {
+      working();
+      snow.cancel();
+      yaw = Math.PI;
+      fairGames.play(p);
+      return;
+    }
     if (opt.kind === 'winter') {
       const job = winter.nearby(p);
       if (job) {
@@ -1762,12 +1767,26 @@ export function runGame(
     }
   }
 
-  function travel(zone: string) {
+  function travel(zone: string, plot?: { x: number; z: number }) {
     stopPair();
     snow.cancel();
     encounter = null;
     taskMotion = null;
-    const [x, z, dx, dy, dz, r, phi, theta, fov] = WAYPOINTS[zone];
+    const stop = destinations.find((s) => s.id === zone)!;
+    let [x, z, dx, dy, dz, r, phi, theta, fov] = stop.pose;
+    route = null;
+    if (zone === 'homes') {
+      const home = plot ?? builder.owned();
+      if (home && inMeadow(home.x, home.z)) {
+        x = home.x;
+        z = home.z + 6.5;
+        dx = 0;
+        dz = -5;
+        theta = 0;
+        r = 15;
+        phi = 1.12;
+      }
+    }
     input.release();
     builder.grove.cancel();
     if (builder.active) setBuildMode(false);
@@ -1897,9 +1916,13 @@ export function runGame(
     localActor.step(0, 0, exit ? -10.1 : -13.9, exit ? 0 : Math.PI, 0, true);
     director.followMode(exit ? 'exterior' : 'floor1');
   }
+  const refreshAtlas = villageAtlas(mapModal());
   function toggleMap() {
     if (mapModal().open) closeAnyModal(mapModal());
-    else openModal(mapModal());
+    else {
+      refreshAtlas(localActor.root.position, builder.meadowCount);
+      openModal(mapModal());
+    }
   }
   const input = controls({
     jump() {
@@ -2161,6 +2184,42 @@ export function runGame(
     routeHint.hidden = true;
   };
   el('showTrail').onclick = followTrail;
+  function goToMeadow() {
+    travel('homes');
+    const p = localActor.root.position;
+    builder.update(0, time, p, false);
+    if (builder.owned()) return;
+    if (builder.meadowCount === lots.length) {
+      toast('All plots are taken in Pine Meadow.');
+      return;
+    }
+    if (!builder.canAfford('house_custom')) {
+      route = 'wood';
+      toast('Chop a marked fir');
+    } else if (!findPlot()) toast('All plots are taken in Pine Meadow.');
+    else if (plotTarget && !atPlot()) {
+      travel('homes', plotTarget);
+      route = 'plot';
+    }
+  }
+  function browsePlots() {
+    if (saving) return;
+    const before = builder.getGhostState();
+    const next = builder.findClearing(before);
+    if (!next || (next.x === before.x && next.z === before.z)) {
+      toast('No other open plots in Pine Meadow.');
+      return;
+    }
+    travel('homes', next);
+    builder.update(0, time, localActor.root.position, false);
+    plotTarget = next;
+    if (!builder.owned()) route = 'plot';
+    setBuildMode(true);
+    builder.previewAt(next.x, next.z);
+    builder.rotate(before.yaw - builder.getGhostState().yaw);
+    locked = true;
+    updateBuildHint();
+  }
   function followTrail() {
     closeAnyModal(mapModal());
     if (builder.active) setBuildMode(false);
@@ -2194,15 +2253,7 @@ export function runGame(
       hudHidden ||
       !!document.querySelector('dialog[open]');
     routeHint.hidden = !route || quiet;
-    if (quiet) return;
-    if (!route) {
-      // A nearby axe invitation is passive until the player chooses to follow it.
-      if (!mutedTrail && !home && builder.inventory.timber === 0) {
-        const fir = builder.grove.nearest(p.x, p.z);
-        if (fir && fir.d < 10) trail.show('wood', fir.pos, p, time, true);
-      }
-      return;
-    }
+    if (quiet || !route) return;
     const target =
       route === 'plot'
         ? plotTarget
@@ -2218,13 +2269,20 @@ export function runGame(
       route = null;
       return;
     }
-    const dx = target.x - p.x,
-      dz = target.z - p.z,
+    // Steer a first-time builder around West Lane and through the gate.
+    // A direct line from the lodge would run into the archery cottage.
+    let aimPoint = target;
+    if (route === 'plot' && p.x > -44 && p.x < 10 && p.z > -13 && p.z < 24) {
+      const turn = meadowApproach.find(([x]) => p.x > x + 0.8);
+      if (turn) aimPoint = { x: turn[0], z: turn[1] };
+    }
+    const dx = aimPoint.x - p.x,
+      dz = aimPoint.z - p.z,
       d = Math.hypot(dx, dz);
     if (route !== 'park') {
       if (route === 'plot' || (route === 'wood' && stage.camera.aspect < 0.9))
         framedTarget = target;
-      trail.show(route, target, p, time);
+      trail.show(route, target, p, time, false, aimPoint);
       if (route === 'wood' && d < 2.45) {
         routeHint.hidden = true;
         return;
@@ -2246,7 +2304,7 @@ export function runGame(
     const a = Math.atan2(dx, -dz) + orbit.getAzimuthalAngle();
     routeHint.querySelector('span')!.style.transform = 'rotate(' + a + 'rad)';
     // Point to the next bend but show the distance to the actual destination.
-    let remaining = d;
+    let remaining = d + Math.hypot(aimPoint.x - target.x, aimPoint.z - target.z);
     if (route === 'park') {
       for (let i = leg + 1; i < summitPath.length; i++) {
         const [x, z] = summitPath[i - 1];
@@ -2259,7 +2317,7 @@ export function runGame(
         : route === 'park'
           ? 'Northstar'
           : route === 'plot'
-            ? 'Clearing'
+            ? 'Pine Meadow ' + (lotAt(target.x, target.z)?.name ?? '')
             : 'Home') +
       '  ·  ' +
       Math.round(remaining) +
@@ -2370,30 +2428,34 @@ export function runGame(
   }
   function renderBuildDock() {
     if (!builder.active) return;
-    el('buildResources').textContent = builder.inventory.timber + ' timber';
+    const resources = el('buildResources');
+    resources.textContent = String(builder.inventory.timber);
+    resources.parentElement!.title = builder.inventory.timber + ' timber';
+    resources.setAttribute('aria-label', resources.parentElement!.title);
     const editPick = builder.editing,
       spec = getSpec(builder.selectedKind);
     const selecting = builder.removeMode;
+    el('buildRemoveBtn').hidden = !builder.placedCount;
     el('buildRemoveBtn').classList.toggle('active', selecting);
     el('buildRemoveBtn').textContent = selecting ? 'Cancel' : 'Edit';
-    el('myHouseBtn').hidden = !builder.owned() || (!!editPick && !!spec.isHouse);
+    const houseTab = document.querySelector<HTMLButtonElement>('[data-bcat="houses"]')!;
+    houseTab.textContent = builder.owned() ? 'My home' : 'Houses';
     const newHouse = !!spec.isHouse && !editPick;
     el('buildPlaceBtn').hidden = el('buildRotateBtn').hidden =
       selecting || (newHouse && !builder.draft);
     el('buildPlaceBtn').textContent = editPick ? 'Move' : spec.isHouse ? 'Build' : 'Craft';
     el('findPlot').hidden =
-      !!editPick ||
-      !!builder.owned() ||
-      buildCategory !== 'houses' ||
-      !builder.draft ||
-      !builder.canAfford('house_custom');
+      selecting ||
+      !spec.isHouse ||
+      (!editPick && (!builder.draft || !builder.canAfford('house_custom')));
+    el('findPlot').textContent = editPick ? 'Next plot' : 'Find plot';
     el('buildGatherBtn').hidden = !!editPick || !el('findPlot').hidden;
     tools.replaceChildren();
     tools.classList.toggle('home-tools', !!editPick && !!spec.isHouse);
     document
       .querySelectorAll<HTMLButtonElement>('.build-tab')
       .forEach((btn) =>
-        btn.classList.toggle('active', !selecting && btn.dataset.bcat === buildCategory),
+        btn.setAttribute('aria-pressed', String(!selecting && btn.dataset.bcat === buildCategory)),
       );
     if (selecting) {
       if (builder.owned()) action(builder.owned()!.label || 'My home', myHome, 'Edit home');
@@ -2405,12 +2467,12 @@ export function runGame(
     } else if (editPick) {
       const r = editPick.record;
       if (spec.isHouse) {
-        action('Name & paint', () => openHouse(true), r.label);
+        action('Name & paint', () => openHouse(true));
         action('Find home', () => {
           setBuildMode(false);
           route = 'home';
         });
-        action('Layout', () => drawPlan(r), 'Remodel');
+        action('Layout', () => drawPlan(r));
       }
       action(
         'Recycle',
@@ -2435,19 +2497,13 @@ export function runGame(
       const btn = action(
         plan ? 'Edit layout' : 'Draw layout',
         () => drawPlan(),
-        plan ? timber(plan) + ' timber' : 'Floors, walls, doors & roofs',
+        plan ? timber(plan) + ' timber' : undefined,
       );
       btn.id = 'designHouse';
       if (plan || builder.inventory.timber) btn.classList.add('selected');
-      if (plan)
-        action(
-          'New spot',
-          () => {
-            locked = builder.suggest();
-            updateBuildHint();
-          },
-          'Nearby clearing',
-        );
+      if (!inMeadow(localActor.root.position.x, localActor.root.position.z)) {
+        if (el('findPlot').hidden) action('Pine Meadow', goToMeadow);
+      } else if (plan) action('Next plot', browsePlots);
     } else {
       for (const item of BUILD_CATALOG.filter((c) => c.category === buildCategory)) {
         const card = action(item.name, () => pickKind(item.kind), formatCost(item.cost));
@@ -2465,27 +2521,17 @@ export function runGame(
       spec = getSpec(builder.selectedKind);
     const noPlan = spec.isHouse && !editPick && !builder.draft;
     const short = !editPick && !builder.canAfford(spec.kind);
-    const text = saving
+    const label = saving
       ? 'Saving…'
       : builder.removeMode
-        ? 'Select one of your creations to edit it.'
+        ? 'Choose an item to edit'
         : noPlan
-          ? builder.inventory.timber
-            ? ''
-            : 'One fir gives 4 timber.'
+          ? short
+            ? 'One fir gives 4 timber'
+            : ''
           : short
-            ? 'Need ' + (builder.price(spec.kind) - builder.inventory.timber) + ' more timber.'
-            : '';
-    const label =
-      text ||
-      (noPlan
-        ? ''
-        : st.reason ||
-          (editPick
-            ? 'Tap a new spot, rotate, then choose Move.'
-            : st.roomId
-              ? 'Placing in your home · Tap the floor to reposition.'
-              : 'Tap snow to move the preview.'));
+            ? 'Need ' + (builder.price(spec.kind) - builder.inventory.timber) + ' more timber'
+            : st.reason || (spec.isHouse && !editPick ? (lotAt(st.x, st.z)?.name ?? '') : '');
     hint.hidden = !label;
     const first = !!spec.isHouse && !editPick && !builder.removeMode && !saving;
     el('buildGatherBtn').classList.toggle('suggested', first && short);
@@ -2505,6 +2551,7 @@ export function runGame(
     }
     builder.setActive(next);
     el('hud').classList.toggle('building', next);
+    el('buildBtn').setAttribute('aria-pressed', String(next));
     el('buildBtn').classList.toggle('active', next);
     el('buildDock').hidden = !next;
     if (next) {
@@ -2627,9 +2674,9 @@ export function runGame(
     }
   };
   el('buildPlaceBtn').onclick = () => void confirmPlaceAtGhost();
-  el('myHouseBtn').onclick = myHome;
   el('findPlot').onclick = () => {
-    if (!findPlot()) toast('Try an open spot off the path.');
+    if (builder.editing) browsePlots();
+    else goToMeadow();
   };
   el('buildGatherBtn').onclick = () => {
     setBuildMode(false);
@@ -2756,8 +2803,10 @@ export function runGame(
     btn.onclick = () => {
       const zone = btn.dataset.waypoint!;
       closeAnyModal(mapModal());
-      canvas.animate([{ opacity: 0.22 }, { opacity: 1 }], { duration: 530, easing: 'ease-out' });
-      travel(zone);
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        canvas.animate([{ opacity: 0.22 }, { opacity: 1 }], { duration: 530, easing: 'ease-out' });
+      if (zone === 'homes') goToMeadow();
+      else travel(zone);
     };
   });
 
@@ -2962,10 +3011,16 @@ export function runGame(
         builder.spendAndRefund({ timber: 4 }, true);
         if (route === 'wood') route = null;
         if (!route && !builder.owned() && !mutedTrail) {
-          if (builder.canAfford('house_custom')) findPlot();
-          else route = 'wood';
+          if (builder.canAfford('house_custom')) {
+            if (!findPlot()) toast('All plots are taken in Pine Meadow.');
+          } else route = 'wood';
         }
-        toast('+4 timber · ' + builder.inventory.timber + ' stored', 1450);
+        toast(
+          route === 'plot' && !atPlot()
+            ? '+4 timber · Walk west or choose Pine Meadow on the map'
+            : '+4 timber · ' + builder.inventory.timber + ' stored',
+          2700,
+        );
         if (learning) finishTips();
       });
     } else if (taskMotion) {
@@ -3039,9 +3094,8 @@ export function runGame(
       velocity.lerp(direction.multiplyScalar(topSpeed), 1 - Math.exp(-dt * response));
       if (velocity.length() < 0.03) velocity.set(0, 0);
 
-      // Include the new north and east banks.
-      let x = clamp(p.x + velocity.x * dt, -62, 62);
-      let z = clamp(p.z + velocity.y * dt, -45, 52);
+      let x = clamp(p.x + velocity.x * dt, bounds.west, bounds.east);
+      let z = clamp(p.z + velocity.y * dt, bounds.north, bounds.south);
       [x, z] = resolveWalls(x, z, localActor.upstairs);
       if (!inside()) [x, z] = builder.resolveCollisions(x, z);
       // Only the stair connects the two walkable surfaces at this X,Z.
@@ -3058,6 +3112,17 @@ export function runGame(
         }
       }
 
+      nearbyForest(x, z, (a, b, s) => {
+        const dx = x - a,
+          dz = z - b,
+          r = 0.32 + s * 0.24,
+          d2 = dx * dx + dz * dz;
+        if (d2 < r * r && d2 > 0) {
+          const shift = r / Math.sqrt(d2);
+          x = a + dx * shift;
+          z = b + dz * shift;
+        }
+      });
       const distMoved = Math.hypot(x - p.x, z - p.z);
       const spd = distMoved / Math.max(0.001, dt);
       if (velocity.length() > 0.14 && waving <= 0 && wishingAnim <= 0) {
@@ -3171,10 +3236,12 @@ export function runGame(
     for (const r of remoteAvatars.values()) {
       r.actor.upstairs = r.target.inside && r.target.y > 3.4;
       const sameRoom =
+        (r.target.x - p.x) ** 2 + (r.target.z - p.z) ** 2 < 48 ** 2 &&
         r.target.inside === inside() &&
         r.target.room === builder.room?.id &&
         (!inside() || Math.abs(r.target.y - p.y) < 2.65);
       r.actor.setVisible(sameRoom);
+      r.actor.updateShadow(p);
       if (!sameRoom) continue;
       r.actor.showName(pair?.active && pair.peer === r ? r.actor.root.position : p, stage.camera);
       if (pair?.active && pair.peer === r) {
@@ -3185,7 +3252,8 @@ export function runGame(
         r.curYaw = r.actor.root.rotation.y;
         continue;
       }
-      const blend = 1 - Math.exp(-dt * 12);
+      const jumped = Math.hypot(r.curX - r.target.x, r.curZ - r.target.z) > 8;
+      const blend = jumped ? 1 : 1 - Math.exp(-dt * 12);
       r.curX = lerp(r.curX, r.target.x, blend);
       r.curY = lerp(r.curY, r.target.y, blend);
       r.curZ = lerp(r.curZ, r.target.z, blend);
@@ -3282,7 +3350,6 @@ export function runGame(
     snowButton.hidden = !target;
     if (target && snowTarget.textContent !== target) {
       snowTarget.textContent = target;
-      snowButton.title = 'Throw a snowball at ' + target + ' (T)';
       snowButton.setAttribute('aria-label', 'Throw a snowball at ' + target);
     }
     const showControls =
@@ -3316,7 +3383,6 @@ export function runGame(
       specBtn.hidden = !spec;
       if (spec && specBtn.getAttribute('aria-label') !== spec) {
         specBtn.setAttribute('aria-label', spec);
-        specBtn.title = spec + ' (H)';
         setIcon('npcSpecialBtn', specialIcons[spec]);
       }
       for (const id of ['npcWaveBtn', 'npcHugBtn', 'npcSpecialBtn']) {
@@ -3388,13 +3454,18 @@ export function runGame(
 
     for (const actor of cast.actors) {
       const isPlayerModel = actor === cast.girl || actor === cast.boy;
-      actor.setVisible(actor === localActor || (!isPlayerModel && !inside()));
+      actor.setVisible(
+        actor === localActor ||
+          (!isPlayerModel && !inside() && actor.root.position.distanceToSquared(p) < 50 ** 2),
+      );
+      actor.updateShadow(p);
       actor.showName(p, stage.camera);
     }
 
     // Feed live NPC positions into the Christmas quest system for 3D collectibles & overhead beacons
     npcPositions.clear();
     for (const w of friends.workers) {
+      w.actor.updateShadow(p);
       npcPositions.set(w.name, {
         pos: w.actor.root.position,
         visible: w.actor.root.visible,
@@ -3428,6 +3499,8 @@ export function runGame(
     const totalBonfireWarmth = Math.max(serverBonfireFriends, dBonfire < 7.0 ? 1 : 0);
     valley.setBonfireWarmth(totalBonfireWarmth);
     valley.update(dt, time, p.x, p.z);
+    areas.update(p);
+    fairGames.update(dt);
     if (builder.active && !builder.removeMode && velocity.lengthSq() > 0.001) {
       if (!locked) builder.updateGhostFromPlayer(p.x, p.z, yaw);
       updateBuildHint();
@@ -3471,6 +3544,7 @@ export function runGame(
         interactLabel: findNearbyInteract()?.label ?? null,
         activity: activities.status,
         winter: winter.status,
+        fair: fairGames.state,
         outings: breaks.status,
         snowball: snow.status,
         roof: cottage.roof.visible && !!cottage.roof.parent,

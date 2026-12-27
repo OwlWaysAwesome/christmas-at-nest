@@ -47,7 +47,7 @@ export function createPlanEditor(
   dlg.id = 'planEditor';
   dlg.setAttribute('aria-labelledby', 'planTitle');
   dlg.innerHTML = `
- <header><h2 id="planTitle">Design your home</h2><div>
+ <header><h2 id="planTitle">House plan</h2><div>
  <button id="undoPlan" title="Undo (Ctrl Z)" aria-label="Undo">↶</button>
  <button id="redoPlan" title="Redo" aria-label="Redo">↷</button>
  <button id="clearPlan">Clear</button>
@@ -110,7 +110,7 @@ export function createPlanEditor(
     const toolButton = (id: Tool) => dlg.querySelector<HTMLElement>('[data-tool="' + id + '"]')!;
     if (!timber(data)) {
       if (tool !== 'f') return mark(toolButton('f'), 'Start with the floor.');
-      return mark(cellBtns[12], 'Drag a floor. One fir covers a 3 × 3 cabin.');
+      return mark(cellBtns[12], 'Drag to draw a floor.');
     }
     if (tool === 'x') return 'Tap to remove a piece.';
     const boundary = seams.filter((e) => outer(data, e));
@@ -119,31 +119,24 @@ export function createPlanEditor(
     const outside = entrance({ ...data, edges: blankPlan().edges }).index;
     if (issue && (entrance(data).index >= 0 || planError({ ...data, edges: blankPlan().edges })))
       return issue;
-    if (tool === 'w' && open) return 'Draw along the edges to add walls.';
+    if (tool === 'w' && open) return 'Trace the edges for walls.';
     if (tool === 'p' && !data.edges.includes('p')) {
       const window =
         boundary.find((e) => !e.vertical && e.a >= 0 && data.edges[e.i] === 'w') ??
         boundary.find((e) => data.edges[e.i] === 'w');
       if (window) return mark(edgeBtns[window.i], 'Tap a wall to fit a window.');
     }
-    if (open && tool === 'f')
-      return mark(get('outlinePlan'), 'Outer walls follow the shape of your floor.');
+    if (open && tool === 'f') return mark(get('outlinePlan'), 'Add walls around the floor.');
     if (issue || (!data.edges.includes('d') && !open)) {
       if (tool === 'd' && outside >= 0)
-        return mark(edgeBtns[outside], 'Tap an outside wall for the front door.');
-      return mark(toolButton('d'), 'Choose Door for the entrance.');
+        return mark(edgeBtns[outside], 'Tap an outer wall for the door.');
+      return mark(toolButton('d'), 'Add a front door.');
     }
     if (tool === 'd' && !data.edges.includes('p') && boundary.some((e) => data.edges[e.i] === 'w'))
-      return mark(toolButton('p'), 'Try a window, or go straight to the roof.');
+      return mark(toolButton('p'), 'Add windows or a roof.');
     if (data.tiles.includes('f'))
-      return mark(
-        get('coverPlan'),
-        tool === 'n' ? 'Tap tiles to roof them, or cover all.' : 'Roof all covers the whole floor.',
-      );
-    return mark(
-      get('usePlan'),
-      short ? 'Keep this plan while you gather timber.' : 'Ready to preview on the snow.',
-    );
+      return mark(get('coverPlan'), tool === 'n' ? 'Tap tiles or choose Roof all.' : 'Add a roof.');
+    return mark(get('usePlan'), short ? 'Keep this plan for later.' : 'Ready to preview.');
   }
   function describe(message = '') {
     const issue = planError(data, record?.room);
@@ -179,7 +172,7 @@ export function createPlanEditor(
     get('woodLeft').textContent =
       diff > balance
         ? 'Chop ' + Math.ceil((diff - balance) / 4) + ' more fir' + (diff - balance > 4 ? 's' : '')
-        : 'You have ' + balance + ' timber';
+        : balance + ' available';
     get('usePlan').disabled = !!issue || (!!record && diff > balance);
     get('usePlan').textContent = record
       ? 'Save layout'
@@ -389,7 +382,7 @@ export function createPlanEditor(
       dot.style.top = 50 + (20 * item.z) / pitch + '%';
       board.append(dot);
     }
-    get('planTitle').textContent = existing ? 'Remodel your home' : 'Design your home';
+    get('planTitle').textContent = existing ? 'Remodel' : 'House plan';
     get('hideRoof').textContent = 'Lift roof';
     show(dlg);
     stage ??= planModel(get('scaleHouse'));

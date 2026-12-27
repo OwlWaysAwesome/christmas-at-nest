@@ -119,13 +119,21 @@ export function buildTrail(parent: T.Group) {
     pegs.instanceMatrix.needsUpdate = true;
     pegs.instanceColor!.needsUpdate = true;
   }
-  function show(mark: Mark, target: Point, p: Point, time: number, passive = false) {
+  function show(
+    mark: Mark,
+    target: Point,
+    p: Point,
+    time: number,
+    passive = false,
+    guide = target,
+  ) {
     group.visible = true;
-    const dx = target.x - p.x,
-      dz = target.z - p.z,
+    const dx = guide.x - p.x,
+      dz = guide.z - p.z,
       d = Math.hypot(dx, dz);
     const tree = mark === 'wood';
-    pin.visible = mark !== 'home';
+    pin.visible =
+      mark !== 'home' && (mark !== 'plot' || Math.hypot(target.x - p.x, target.z - p.z) < 24);
     pin.material.map = tree ? axe : cabin;
     pin.material.opacity = passive ? 1 - T.MathUtils.smoothstep(d, 7, 10) : 1;
     pin.position.set(
@@ -134,11 +142,11 @@ export function buildTrail(parent: T.Group) {
       target.z,
     );
     pin.scale.setScalar((passive ? 0.84 : 0.9) + Math.min(0.6, d * 0.017));
-    pegs.visible = mark === 'plot';
+    pegs.visible = mark === 'plot' && pin.visible;
     if (pegs.visible) stake(target);
     obj.rotation.y = Math.atan2(-dx, -dz);
     tracks.count = 0;
-    const end = d - (tree ? 1.2 : mark === 'plot' ? 3.85 : 0.85);
+    const end = d - (guide !== target ? 0 : tree ? 1.2 : mark === 'plot' ? 3.85 : 0.85);
     if (!passive)
       for (let i = 0; i < 7; i++) {
         const step = 1.05 + i * 0.92;

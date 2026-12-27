@@ -20,6 +20,7 @@
 
 #vField {
   cursor: grab;
+  background: linear-gradient(#0d1d3699, transparent 135px), linear-gradient(to top, #0c182eb8, transparent 145px);
 }
 #venueHud.playing #vField {
   cursor: crosshair;
@@ -63,12 +64,11 @@
 
 .vPill,
 #venueHud button {
-  background: var(--glass);
+  background: none;
   color: #fff7e2;
-  border: 1px solid rgba(255, 240, 206, 0.28);
+  border: 0;
   border-radius: 999px;
-  backdrop-filter: blur(14px);
-  box-shadow: 0 6px 18px rgba(8, 17, 32, 0.32);
+  box-shadow: none;
   height: 42px;
   display: inline-flex;
   align-items: center;
@@ -85,8 +85,16 @@
   transition: transform 0.14s, background 0.16s;
 }
 #venueHud button:hover {
-  background: rgba(38, 64, 94, 0.92);
+  color: #ffdc85;
 }
+#venueHud:is(.skiing,.playing) #vPlace {
+  display: none;
+}
+.vTop, .vTop button, #vHelp, #vNote {
+  text-shadow:0 1px 3px #061329, 0 2px 9px #07162add;
+}
+.vTop button svg {filter:drop-shadow(0 1px 3px #07162a)}
+#venueHud .vTop .vPill {padding-inline:4px}
 
 #venueHud .vIconBtn {
   width: 42px;
@@ -138,33 +146,26 @@
   left: 50%;
   top: 20%;
   translate: -50% 0;
-  padding: 10px 22px;
-  border-radius: 999px;
-  background: rgba(16, 30, 48, 0.88);
-  border: 1px solid rgba(255, 223, 154, 0.45);
+  padding: 8px 10px;
   font: 600 21px Fredoka, sans-serif;
   color: #ffd97e;
   pointer-events: none;
   white-space: nowrap;
-  box-shadow: 0 10px 28px rgba(6, 12, 26, 0.48);
 }
 #vNote.mint {
   color: #9bf0cb;
-  border-color: rgba(155, 240, 203, 0.45);
 }
 #vNote.rose {
   color: #ffadb8;
-  border-color: rgba(255, 173, 184, 0.45);
 }
 
 #vPrompt {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--bottom) + 64px);
+  bottom: var(--bottom);
   translate: -50% 0;
   color: #3a2210 !important;
-  background: linear-gradient(135deg, #ffe69d, #f5b64d) !important;
-  border: 1.5px solid #fff5cf !important;
+  background: #ffda89 !important;
   font-weight: 850 !important;
   padding: 0 20px !important;
   height: 44px !important;
@@ -179,14 +180,11 @@
   flex-direction: column;
   align-items: center;
   gap: 7px;
-  background: var(--glass);
-  border: 1px solid rgba(255, 240, 206, 0.25);
-  border-radius: 22px;
-  padding: 10px 18px;
+  width: max-content;
+  padding: 8px 4px;
   pointer-events: none;
   max-width: 92vw;
   text-align: center;
-  backdrop-filter: blur(12px);
 }
 
 #vHintText {
@@ -216,8 +214,8 @@
   width: 92px;
   height: 92px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 245, 220, 0.48);
-  background: rgba(16, 34, 54, 0.5);
+  border: 1.5px solid #fff8dc82;
+  background: #11294138;
   display: grid;
   place-items: center;
   pointer-events: auto;
@@ -229,17 +227,20 @@
   background: rgba(255, 247, 224, 0.85);
 }
 
-#vJumpBtn {
+#venueHud #vJumpBtn {
   position: absolute;
   bottom: calc(var(--bottom) + 74px);
   right: 20px;
-  width: 68px;
-  height: 68px !important;
-  border-radius: 50% !important;
-  padding: 0 !important;
-  background: linear-gradient(145deg, #e05663, #aa2b3a) !important;
-  border: 2px solid #fff3d6 !important;
-  font-weight: 850 !important;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  padding: 0;
+  background: #ffdc8e;
+  color: #152b43;
+}
+#vJumpBtn svg {
+  width: 26px;
+  height: 26px;
 }
 
 #vModal {
@@ -404,7 +405,7 @@
   #vStepBack span {
     display: none;
   }
-  #vStepBack {
+  #venueHud #vStepBack {
     width: 42px;
     padding: 0;
   }
