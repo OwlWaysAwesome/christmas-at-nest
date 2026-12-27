@@ -135,12 +135,53 @@ const { chromium } = require('playwright-core'),
     }
     if (mobile && !process.argv.includes('first'))
       await p.addInitScript(() => localStorage.setItem('nest_woodlot_v2', '28'));
+    if (process.argv.includes('plots'))
+      await p.addInitScript(() => {
+        localStorage.setItem('nest_woodlot_v2', '28');
+        localStorage.setItem(
+          'nest_floorplan_v1',
+          JSON.stringify({ tiles: 'f'.repeat(25), edges: '.'.repeat(60) }),
+        );
+      });
     await p.goto(url.href);
     if (!process.argv.includes('winter')) await p.click('#skipName', { timeout: 30000 });
     await until(() => window.__nest?.builds, 24000);
     await p.waitForSelector('#hud:visible', { timeout: 7000 });
 
-    if (process.argv.includes('challenge')) {
+    if (process.argv.includes('plots')) {
+      for (const [x, z] of [
+        [0, 3],
+        [-8, 5.6],
+        [-16, 6.8],
+        [-25, 9.8],
+        [-28, 11.9],
+        [-32, 12.7],
+        [-37, 10],
+        [-45, 10],
+        [-51, 10],
+      ]) {
+        await walk(x, z, 0.67);
+        const {
+          p: [u, v],
+        } = await state();
+        assert.ok(
+          Math.hypot(u - x, v - z) < 1.4,
+          'Walking route blocked at ' + [x, z] + ' from ' + [u, v],
+        );
+      }
+      await shot('meadow-walk');
+      await press('b');
+      const sites = new Set();
+      for (let n = 0; n < 24; n++) {
+        const { builds } = await state();
+        const { x, z, valid, reason } = builds.ghost;
+        assert.ok(valid, reason + ' at ' + [x, z]);
+        sites.add([x, z].join(','));
+        await p.getByText('Next plot', { exact: true }).click({ timeout: 4000 });
+      }
+      assert.equal(sites.size, 24);
+      console.log('Walked from the lodge and previewed all 24 plots');
+    } else if (process.argv.includes('challenge')) {
       await until(() => !!window.__nest.snowball.target);
       const target = await p.textContent('#snowTarget');
       assert.ok(
@@ -360,9 +401,10 @@ const { chromium } = require('playwright-core'),
       const { plotTarget, route } = (await state()).builds;
       console.log({ plotTarget, route });
       assert.equal(route, 'plot');
-      await walk(-8.15, 3.18);
+      await hit('#mapBtn');
       await shot('toward');
-      await walk(-11.5, 6.6);
+      await hit((mobile ? 'nav ' : '.atlas ') + '[data-waypoint="homes"]');
+      await until(() => window.__nest.builds.route === 'plot' && window.__nest.player[0] < -45);
       await shot('plot');
       assert.equal((await state()).label, 'Draw your home');
       await hit('#interactBtn');
@@ -496,9 +538,7 @@ const { chromium } = require('playwright-core'),
       await design();
       await p.tap('#findPlot', { timeout: 4000 });
       await shot('marker');
-      await walk(-4.2, 0.65);
-      await walk(-4.18, 4.36);
-      await walk(-6.8, 7.8);
+      assert.equal((await state()).label, 'Preview home');
       await press('b');
 
       await shot('plan', 1250);
@@ -535,6 +575,12 @@ const { chromium } = require('playwright-core'),
       await press('b');
       await design();
       await shot('ready', 1300);
+      assert.equal(await p.isDisabled('#buildPlaceBtn'), true);
+      assert.match((await state()).builds.ghost.reason, /Pine Meadow/);
+      await click('#findPlot');
+      await until(() => window.__nest.interactLabel === 'Preview home');
+      await press('f');
+      await shot('meadow');
       await click('#buildPlaceBtn');
       await p.fill('#houseNameInput', 'Maple Hollow', { timeout: 3000 });
       await click('#houseSubmitBtn');
@@ -542,12 +588,13 @@ const { chromium } = require('playwright-core'),
       await shot('placed');
 
       const home = (await state()).builds.home;
-      await walk(-11, 2.44);
+      await walk(-44, 10);
+      await walk(-42.25, 13.94);
       await wait(560);
       await press('f');
       await until(() => window.__nest.builds.inventory.timber === 4);
-      await walk(-10.1, 8.2);
-      await walk(-10.5, 13);
+      await click('#mapBtn');
+      await click('.atlas [data-waypoint="homes"]');
       await walk(home.x, home.z + 5.2);
       await shot('porch');
       await walk(home.x, home.z + 0.47, 0.27);

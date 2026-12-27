@@ -735,7 +735,6 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     resetRack(true);
     ballMesh.visible = ballShade.visible = true;
     drawChalkboard();
-    ctx.note('Round 1 of 5', 'gold');
     ctx.audio.cue('bell');
   }
 
@@ -753,7 +752,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     ctx.hud({
       badge: '',
       primary: '',
-      hint: 'Walk to the lane to bowl, or step out the Exit Door',
+      hint: 'Walk to the lane to bowl.',
     });
   }
 
@@ -782,8 +781,8 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
 
   const touch = matchMedia('(pointer:coarse)').matches;
   const aimHint = touch
-    ? 'Drag to position & aim · Hold to swing, release to bowl'
-    : 'A/D or Mouse to aim · Hold Click or Space to swing & release';
+    ? 'Drag to aim · Hold to swing'
+    : 'A/D or mouse to aim · Hold click or Space to swing';
 
   return {
     sport: 'Bowling',
@@ -857,12 +856,12 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         const nearLane = playerZ < 1.95 && Math.abs(playerX) < 2.65;
         const prompt = doorState.near
           ? touch
-            ? 'Step out to Village'
-            : 'Exit to Village · F'
+            ? 'Exit to village'
+            : 'Exit to village · F'
           : nearLane
             ? touch
-              ? 'Bowl 5 Rounds'
-              : 'Step up to Lane (5 Rounds) · F'
+              ? 'Bowl'
+              : 'Bowl · F'
             : null;
 
         // Cozy third-person room view showing both the lane ahead and the warm hall;
@@ -878,9 +877,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
 
         ctx.hud({
           prompt,
-          hint: doorState.near
-            ? 'Walk through the open door or press F to return to West Lane'
-            : 'Walk up to the maple lane to bowl · Turn back for the Exit Door',
+          hint: prompt ? '' : 'Walk to the lane to bowl.',
         });
         return;
       }
@@ -996,7 +993,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
           ? `Frame ${bowler?.frame} / 5`
           : `Round ${roundIdx + 1} / ${TOTAL_ROUNDS} · Roll ${rollInRound + 1}`,
         primary: `${watching ? bowler?.score : total} pts`,
-        hint: rollTime < 0 ? (holding ? 'Release at peak power to bowl' : aimHint) : '',
+        hint: rollTime < 0 ? (holding ? 'Release at full power' : aimHint) : '',
         power: rollTime < 0 ? power : undefined,
       });
 

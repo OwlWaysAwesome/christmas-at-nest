@@ -1,6 +1,7 @@
+import { lots, lotAt, siteError } from '../../server/valley.mjs';
 import { winterObstacles } from './winterPastimes';
 import { createSightline } from './sightline';
-import { modularHome } from './modularHome';
+import { distantHome, modularHome } from './modularHome';
 import {
   type Plan,
   blankPlan,
@@ -24,7 +25,6 @@ import { contact } from './yard';
 import {
   villageBuildings as cottages,
   cottageDoorPose,
-  glades,
   nearbyPines,
   postSites,
   trails,
@@ -208,6 +208,7 @@ type PlacedEntry = {
   record: BuildRecord;
   spec: BuildCatalogItem;
   root: T.Group;
+  distant?: ReturnType<typeof distantHome>;
   house?: ReturnType<typeof home> | ReturnType<typeof modularHome>;
   flameMat?: T.ShaderMaterial;
   flameLight?: T.PointLight;
@@ -514,7 +515,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
   }
   function roomAt(x: number, z: number, margin = 0) {
     for (const e of placed.values())
-      if (e.house) {
+      if (e.house && Math.abs(x - e.record.x) < 7 && Math.abs(z - e.record.z) < 7) {
         const p = localPoint(e.record, x, z);
         if (e.record.layout) {
           if (
@@ -591,11 +592,19 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     }
     sightline.protect(root);
     placedGroup.add(root);
+    const distant = house && distantHome(m, record, house.paint);
+    if (distant) {
+      distant.group.position.copy(root.position);
+      distant.group.rotation.copy(root.rotation);
+      distant.group.visible = false;
+      placedGroup.add(distant.group);
+    }
     const entry = {
       record,
       spec,
       root,
       house,
+      distant,
       flameMat: built?.flameMat,
       flameLight: built?.flameLight,
       age: animate ? 0 : 2,
@@ -611,6 +620,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
   function removeRecord(id: string) {
     const e = placed.get(id);
     if (!e) return;
+    e.distant?.dispose();
     e.root.removeFromParent();
     e.root.traverse((o) => {
       if (o instanceof T.Mesh && o.name === 'Foundation shadow') {
@@ -700,15 +710,9 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     }
     if (editing?.index !== undefined) return 'Choose a spot inside your home';
     if (spec.isHouse && owned() && !editing) return 'You have a home · Select My home to edit it';
-    if (
-      x < -55 ||
-      x > 47 ||
-      z < -38 ||
-      z > 43 ||
-      hilltop(x, z) ||
-      isOnFrozenPond(x, z) ||
-      (Math.abs(x - streamX(z)) < 2 + pad && z > 4)
-    )
+    const site = siteError(kind, x, z, editing?.record);
+    if (site) return site;
+    if (hilltop(x, z) || isOnFrozenPond(x, z) || (Math.abs(x - streamX(z)) < 2 + pad && z > 4))
       return 'Find level snow away from water and venues';
     if (Math.abs(x) < 9 + pad && z < -8 + pad && z > -26 - pad)
       return 'Leave space around the lodge';
@@ -856,6 +860,11 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     refresh();
   }
   function position(x: number, z: number) {
+    const lot = getSpec(kind).isHouse && lotAt(x, z);
+    if (lot) {
+      x = lot.x;
+      z = lot.z;
+    }
     ghost.x = Math.round(x * 10) / 10;
     ghost.z = Math.round(z * 10) / 10;
     refresh();
@@ -885,6 +894,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     for (const t of grove.trees) push(t.x, t.z, 0.49);
     for (const [bx, bz, r] of barriers) push(bx, bz, r ?? 0.34);
     for (const { record: r, spec, house } of placed.values()) {
+      if (Math.abs(r.x - x) > 7 || Math.abs(r.z - z) > 7) continue;
       if (!house) {
         if (spec.kind !== 'arch') push(r.x, r.z, spec.footprint * 0.85);
         continue;
@@ -1016,7 +1026,8 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     sightline.update(camera, player, reveal > 0.01 || active);
     // Only crossing a house threshold should open its walls and roof.
     for (const e of placed.values()) {
-      if (e.house) e.house.cutaway(e === current, e.root.worldToLocal(camera.position.clone()));
+      if (e.house && e.root.visible)
+        e.house.cutaway(e === current, e.root.worldToLocal(camera.position.clone()));
     }
   }
   function update(dt: number, elapsed: number, p: T.Vector3, inside: boolean) {
@@ -1024,7 +1035,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     player.copy(p);
     current = inside ? undefined : roomAt(p.x, p.z);
     if (inside) return;
-    grove.tick(dt);
+    grove.tick(dt, p);
     hares(dt, elapsed, p);
     let smoke: PlacedEntry | undefined,
       range = 40;
@@ -1035,6 +1046,10 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
         e.age += dt * 1.66;
         root.scale.y = 0.01 + 0.99 * T.MathUtils.smoothstep(e.age, 0, 1);
       }
+      const editingBuilding = editing?.record === record && editing.index === undefined;
+      if (e.distant) e.distant.group.visible = !editingBuilding && d >= 27 && d < 92;
+      if (!editingBuilding) root.visible = d < (house ? 27 : 48);
+      if (!root.visible) continue;
       if (e.flameMat) e.flameMat.uniforms.uTime.value = elapsed;
       if (e.flameLight) e.flameLight.intensity = d > 18 ? 0 : 8 + Math.sin(elapsed * 6);
       if (house) {
@@ -1104,29 +1119,33 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       }
     return use;
   }
-  function findClearing() {
+  function findClearing(after?: { x: number; z: number }) {
     const before = { ...ghost },
       original = kind;
     kind = 'house_custom';
-    const plots = glades
-      .filter(([x, z]) => {
+    const plots = lots
+      .filter(({ x, z }) => {
         ghost.x = x;
         ghost.z = z;
         return (
-          Math.hypot(x - player.x, z - player.z) > 4.35 &&
+          (after || Math.hypot(x - player.x, z - player.z) > 4.35) &&
           (!editing || Math.hypot(x - editing.record.x, z - editing.record.z) > 0.5) &&
           !validate()
         );
       })
-      .map(([x, z]) => ({ x, z, d: Math.hypot(player.x - x, player.z - z) }))
-      .sort((a, b) => a.d - b.d);
+      .map(({ x, z }) => ({ x, z, d: Math.hypot(player.x - x, player.z - z) }));
     Object.assign(ghost, before);
     kind = original;
-    return plots[0];
+    if (after) {
+      const index = plots.findIndex((p) => p.x === after.x && p.z === after.z);
+      return plots[index + 1] ?? plots[0];
+    }
+    return plots.sort((a, b) => a.d - b.d)[0];
   }
   return {
     group,
     grove,
+    protectSightline: sightline.protect,
     inventory,
     frame,
     update,
@@ -1158,6 +1177,13 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     get placedCount() {
       return placed.size;
     },
+    get meadowCount() {
+      const objects = [...placed.values()];
+      const pad = getSpec('house_custom').footprint;
+      return lots.filter(({ x, z }) =>
+        objects.some((e) => Math.hypot(x - e.record.x, z - e.record.z) < pad + e.spec.footprint),
+      ).length;
+    },
     get houseCount() {
       return [...placed.values()].filter((e) => e.house).length;
     },
@@ -1177,10 +1203,14 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     suggest() {
       const x = player.x,
         z = player.z;
-      const lot = findClearing();
+      const lot = getSpec(kind).isHouse && findClearing();
       if (lot && Math.hypot(x - lot.x, z - lot.z) < 14.99) {
         position(lot.x, lot.z);
         return true;
+      }
+      if (getSpec(kind).isHouse) {
+        position(x, z - 5.5);
+        return false;
       }
       for (let r = 4.7; r <= 14.75; r += 0.5)
         for (let i = 0; i < 42; i++) {

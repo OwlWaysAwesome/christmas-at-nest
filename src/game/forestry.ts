@@ -42,6 +42,22 @@ const sites = [
   [-8.8, -28.6],
   [-4, -31],
   [4.5, -28.7],
+  [-42, 7.45],
+  [-42, 14.8],
+  [-53, 39],
+  [-68, 40],
+  [-89, 40],
+  [-109, 39],
+  [-65, -20],
+  [-81, -20],
+  [-100, -20],
+  [-115, 0],
+  [-115, 22],
+  [13, -53],
+  [67, -23],
+  [63, 49],
+  [49, 25],
+  [-29, 51],
 ];
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 export function forestry(
@@ -214,9 +230,12 @@ export function forestry(
     }
     return yaw;
   }
-  function tick(dt: number) {
+  function tick(dt: number, player: T.Vector3) {
     const now = Date.now();
     for (const t of trees) {
+      const nearby = (t.x - player.x) ** 2 + (t.z - player.z) ** 2 < 46 ** 2;
+      t.pivot.visible = t.shade.visible = nearby;
+      if (!nearby && !t.fall) continue;
       t.kick = Math.max(0, t.kick - dt * 3.85);
       if (t.fall > 0) {
         t.fall += dt;

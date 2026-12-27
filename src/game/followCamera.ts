@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { villageBuildings as cottages, nearbyPines } from './layout';
+import { villageBuildings as cottages, nearbyPines, nearbyForest } from './layout';
 import { terrainHeightAt } from '../world/env';
 
 // Constrain the rendered view, never the player's orbit. This lets the camera
@@ -44,6 +44,25 @@ export function createCameraBoom(camera: T.PerspectiveCamera) {
     hit = new T.Vector3(),
     ray = new T.Ray(),
     local = new T.Ray();
+  // Query only the grid cells along the boom. Each seeded fir has a unique
+  // X coordinate. Cache its base height after the first pass through the woods.
+  const heights = new Map<number, number>();
+  const canopy = new T.Box3();
+  let reach = 0;
+  function checkFir(x: number, z: number, scale: number) {
+    const along = (x - anchor.x) * view.x + (z - anchor.z) * view.z;
+    if (along < 0 || along > reach + 4) return;
+    let y = heights.get(x);
+    if (y === undefined) {
+      y = terrainHeightAt(x, z);
+      heights.set(x, y);
+    }
+    const radius = 1.78 * scale;
+    canopy.min.set(x - radius, y + 0.67 * scale, z - radius);
+    canopy.max.set(x + radius, y + 5.8 * scale, z + radius);
+    if (!canopy.containsPoint(anchor) && ray.intersectBox(canopy, hit))
+      reach = Math.min(reach, hit.distanceTo(anchor) - 0.2);
+  }
   let clearance = 1;
   return function present(
     rig: T.PerspectiveCamera,
@@ -86,6 +105,11 @@ export function createCameraBoom(camera: T.PerspectiveCamera) {
         limit = Math.min(limit, Math.max(0.035, (hit.distanceTo(local.origin) - 0.19) / distance));
       }
     }
+    reach = limit * distance;
+    for (let s = 0; s < reach + 2; s += 4) {
+      nearbyForest(anchor.x + s * view.x, anchor.z + s * view.z, checkFir);
+    }
+    if (distance > 0) limit = Math.max(0.035, reach / distance);
     clearance =
       snap || limit < clearance
         ? limit

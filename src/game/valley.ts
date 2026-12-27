@@ -1,7 +1,7 @@
 import { createBonfireFlameMesh } from '../world/flame';
 import { firLayer } from '../world/fir';
 import { postSites, streamX } from './layout';
-import { part, palette, box, bake, lamp, puff, mesh } from '../world/timber';
+import { part, palette, box, bake, lamp, puff, mesh, haze } from '../world/timber';
 import { createBeveledBoxGeometry, createSculptedRockGeometry } from '../stageblock/geo';
 import * as T from 'three';
 import { VALLEY_LANDMARKS, terrainHeightAt } from '../world/env';
@@ -34,6 +34,7 @@ export interface ValleyHandle {
   seats: SeatAnchor[];
   lanternPosts: T.Vector3[];
   card: GreetingCardHandle;
+  shelter: T.Group;
   wishingTreeRoot: T.Group;
   wishingTreeTop: T.Vector3;
   bellInteractive: T.Object3D;
@@ -705,6 +706,58 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
   overlookGroup.position.set(ox, oy, oz);
   group.add(overlookGroup);
 
+  // The ridge shelter faces the lodge. Keep the bench entrances, central trail
+  // and open sky above the lantern basket clear.
+  const shelter = part(overlookGroup, -3.38, 0, 0.5);
+  shelter.name = 'Aurora pavilion';
+  const corners = 8;
+  for (let i = 0; i < corners; i++) {
+    const angle = ((i + 0.5) * TAU) / corners;
+    const x = Math.sin(angle) * 2.52,
+      z = Math.cos(angle) * 2.52;
+    if (i === 0 || i >= 3) {
+      box(shelter, m.red, x, 1.5, z, 0.24, 3.65, 0.24);
+      box(shelter, m.trim, x, 0.25, z, 0.4, 0.72, 0.4);
+      for (const h of [0.62, 2.95]) box(shelter, m.gold, x, h, z, 0.36, 0.12, 0.36);
+      colliders.push([ox - 3.38 + x, oz + 0.5 + z, 0.42]);
+    }
+    const wall = part(shelter, 0, 0, 0, (i * TAU) / corners);
+    box(wall, m.red, 0, 3.24, 2.33, 2.09, 0.24, 0.27);
+    for (const k of [-1, 0, 1])
+      puff(wall, m.glass, 0.65 * k, 3.04 + 0.06 * Math.abs(k), 2.45, 0.081, 0.115, 0.081);
+    if (i === 0 || i >= 5) {
+      for (const h of [0.38, 1.08]) box(wall, m.trim, 0, h, 2.33, 2.02, 0.14, 0.18);
+      box(wall, m.snow, 0, 1.2, 2.33, 2.05, 0.12, 0.21, 0.055);
+      for (const side of [-1, 1])
+        box(wall, m.red, 0, 0.73, 2.33, 1.94, 0.13, 0.13).rotation.z = side * 0.35;
+    }
+  }
+  for (const [height, radius, mat] of [
+    [4.16, 3.12, m.trim],
+    [4.34, 3.2, m.snow],
+  ] as const) {
+    mesh(
+      shelter,
+      new T.CylinderGeometry(0.17, radius, 1.72, corners),
+      mat,
+      0,
+      height,
+      0,
+    ).rotation.y = Math.PI / 8;
+  }
+  puff(shelter, m.red, 0, 5.25, 0, 0.25);
+  mesh(
+    shelter,
+    new T.ExtrudeGeometry(starShape(5, 0.42, 0.21), { depth: 0.085, bevelEnabled: false }),
+    m.light,
+    0,
+    5.84,
+    0,
+  );
+  lamp(shelter, m, 0, 2.69, 0, 1.58);
+  haze(shelter, haloMap, 0, 2.67, 0, 4);
+  bake(shelter);
+
   const benchGroup = new T.Group();
   benchGroup.position.set(-2.35, 0, 0.5);
   const benchSeat = new T.Mesh(createBeveledBoxGeometry(4.6, 0.15, 0.76), woodMat);
@@ -936,6 +989,7 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
     seats,
     lanternPosts,
     card,
+    shelter,
     wishingTreeRoot,
     wishingTreeTop,
     bellInteractive: bellArch,

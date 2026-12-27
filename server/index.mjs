@@ -1,3 +1,4 @@
+import { bounds, siteError } from './valley.mjs';
 import { createMatchHub } from './matches.mjs';
 import { createSocialHub } from './social.mjs';
 import { planError } from './plan.mjs';
@@ -236,10 +237,14 @@ const server = http.createServer(async (req, res) => {
     if (
       !buildKinds.has(kind) ||
       ![x, z, yaw].every(Number.isFinite) ||
-      Math.abs(x) > 58 ||
-      Math.abs(z) > 54
+      x < bounds.west ||
+      x > bounds.east ||
+      z < bounds.north ||
+      z > bounds.south
     )
       return reject('Invalid build or placement.');
+    const site = siteError(kind, x, z, previous);
+    if (site) return reject(site);
     const isHouse = kind.startsWith('house_');
     if (previous && previous.kind !== kind) return reject('Choose the original design.');
     if (
@@ -784,9 +789,9 @@ wss.on('connection', (ws) => {
       lastStateAt = now;
 
       const s = player.state;
-      if (Number.isFinite(msg.x)) s.x = Math.max(-62, Math.min(62, msg.x));
+      if (Number.isFinite(msg.x)) s.x = Math.max(bounds.west, Math.min(bounds.east, msg.x));
       if (Number.isFinite(msg.y)) s.y = Math.max(-2, Math.min(24, msg.y));
-      if (Number.isFinite(msg.z)) s.z = Math.max(-52, Math.min(62, msg.z));
+      if (Number.isFinite(msg.z)) s.z = Math.max(bounds.north, Math.min(bounds.south, msg.z));
       if (Number.isFinite(msg.yaw)) s.yaw = msg.yaw;
       if (Number.isFinite(msg.vx)) s.vx = Math.max(-12, Math.min(12, msg.vx));
       if (Number.isFinite(msg.vz)) s.vz = Math.max(-12, Math.min(12, msg.vz));

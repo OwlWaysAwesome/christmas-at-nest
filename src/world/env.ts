@@ -1,4 +1,6 @@
-import { hilltop, glades } from '../game/layout';
+import { forestSites, oldFoundations, outerTrails, promenade } from '../game/layout';
+import { bounds, meadow as subdivision } from '../../server/valley.mjs';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { firLayer } from './fir';
 import { shadowTexture } from '../game/yard';
 import * as THREE from 'three';
@@ -62,8 +64,8 @@ export function isOnFrozenPond(x: number, z: number) {
 }
 
 export function terrainHeightAt(x: number, z: number) {
-  const r = Math.hypot(x, z - 5);
-  const rim = smoothstep(42, 85, r + 5 * Math.cos(z * 0.09) + 3 * Math.sin(x * 0.2));
+  const edge = Math.max(bounds.west - x, x - bounds.east, bounds.north - z, z - bounds.south);
+  const rim = smoothstep(-10, 29, edge + 4 * Math.cos(z * 0.09) + 4 * Math.sin(x * 0.2));
   const valley = 0.12 + 0.36 * (fbm(0.16 * x, 0.16 * z, 2) - 0.45);
   const meadow =
     valley *
@@ -80,7 +82,9 @@ export function terrainHeightAt(x: number, z: number) {
     );
   const ridge =
     rim * (6 + 17 * fbm(x * 0.059 + 23, z * 0.054, 4) + 3 * Math.cos(x * 0.2 + z * 0.11));
-  const hills = smoothstep(29, 55, -z) * (1 - rim) * (3 + 7 * fbm(x * 0.06, z * 0.07, 3));
+  const hills =
+    smoothstep(29, 58, -z) * (1 - rim) * (2 + 4 * fbm(x * 0.045, z * 0.047, 3)) +
+    smoothstep(43, 72, Math.hypot(x, z)) * (1 - rim) * (0.4 + 3 * fbm(x * 0.04, z * 0.052, 3));
   const cliff =
     4.2 *
     (1 - smoothstep(5.5, 11.5, Math.hypot(x, Math.max(0, z - 35) * 1.03))) *
@@ -108,10 +112,27 @@ export function terrainHeightAt(x: number, z: number) {
     smoothstep(11, 23, -z) *
     (1 - smoothstep(44, 57, -z));
   y = THREE.MathUtils.lerp(y, 3.8, terrace);
-  for (const [gx, gz] of glades) {
+  for (const [gx, gz] of oldFoundations) {
     const d = (x - gx) ** 2 + (z - gz) ** 2;
     if (d < 58) y = THREE.MathUtils.lerp(0.14, y, smoothstep(22, 58, d));
   }
+  // Feather the four clearings into the surrounding hills. No per-plot
+  // height queries or seams between neighbouring foundations.
+  const district = Math.max(
+    subdivision.west - x,
+    x - subdivision.east,
+    subdivision.north - z,
+    z - subdivision.south,
+  );
+  if (district < 11) y = THREE.MathUtils.lerp(0.14, y, smoothstep(1, 11, district));
+  if (z < -45) y = THREE.MathUtils.lerp(4.8, y, smoothstep(8, 15, Math.hypot(x * 0.7, z + 60)));
+  if (x > 63)
+    y = THREE.MathUtils.lerp(
+      2.7,
+      y,
+      smoothstep(0, 11, Math.max(Math.abs(x - 81) - 6, Math.abs(z + 29) - 11)),
+    );
+  if (z > 30) y = THREE.MathUtils.lerp(2.2, y, smoothstep(8, 17, Math.hypot(x - 70, z - 48)));
   return y;
 }
 
@@ -453,7 +474,7 @@ function createFrozenIceSheet(
 }
 
 // ---------------------------------------------------------------------------
-// Open-World Instanced Pine Forest (380+ snow-laden spruces across the 180m valley)
+// Instanced firs in the central village and the wooded perimeter
 // ---------------------------------------------------------------------------
 function createOpenWorldPineForest(
   ctx: WorldBuildContext,
@@ -462,111 +483,8 @@ function createOpenWorldPineForest(
   const group = new THREE.Group();
   group.name = 'DistantWinterPines';
 
-  interface PineSpec {
-    x: number;
-    z: number;
-    y: number;
-    scale: number;
-    rotY: number;
-    leanX: number;
-    leanZ: number;
-    tint: THREE.Color;
-  }
-
-  const pines: PineSpec[] = [];
-  const palette = [
-    new THREE.Color('#20403e'),
-    new THREE.Color('#274b47'),
-    new THREE.Color('#1c393c'),
-    new THREE.Color('#2d524c'),
-  ];
-
-  // Deterministic scattered forest groves encircling the open world + dotted scenic groves
-  for (let i = 0; i < 680; i++) {
-    const a = hash2(i, 1.7) * Math.PI * 2;
-    const r = 13.0 + Math.sqrt(hash2(i, 2.9)) * 66.0;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r + 8.0;
-
-    if (hilltop(x, z) || glades.some(([gx, gz]) => Math.hypot(gx - x, gz - z) < 7)) continue;
-    if (r < 42 + Math.sin(a * 5) * 3 || (z > 37 && Math.abs(x) < 16) || r > 71) continue;
-    if (lakeDistanceNorm(x, z) < 1.16) continue;
-    const y = terrainHeightAt(x, z);
-    const scale = 0.63 + hash2(i, 3.3) * 0.75;
-    const tint = palette[Math.floor(hash2(i, 7.8) * palette.length)].clone();
-    tint.offsetHSL(0, 0, (hash2(i, 8.4) - 0.5) * 0.05);
-
-    if (z > 29 && z < 53 && x > -34 && x < 36) continue;
-    pines.push({
-      x,
-      z,
-      y,
-      scale,
-      rotY: hash2(i, 4.1) * Math.PI * 2,
-      leanX: (hash2(i, 5.5) - 0.5) * 0.06,
-      leanZ: (hash2(i, 6.2) - 0.5) * 0.06,
-      tint,
-    });
-  }
-
-  const horizonCount = pines.length;
-  for (const [x, z, scale] of nearbyPines) {
-    pines.push({
-      x,
-      z,
-      scale,
-      y: terrainHeightAt(x, z),
-      rotY: x + z,
-      leanX: 0,
-      leanZ: 0.013,
-      tint: palette[0],
-    });
-  }
-  function makeBoughTier(radius: number, height: number, jitterSeed: number, snowStrength: number) {
-    const geo = new THREE.ConeGeometry(radius, height, 12, 3, false);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vy = pos.getY(i);
-      const vz = pos.getZ(i);
-      const dist = Math.hypot(vx, vz);
-      if (dist > 0.04) {
-        const a = Math.atan2(vz, vx);
-        const branchWave =
-          0.92 +
-          0.08 * Math.sin(a * 5.0 + jitterSeed) +
-          0.06 * Math.cos(a * 3.0 - jitterSeed * 1.7);
-        const droop = vy < 0 ? -0.18 * (dist / radius) : 0;
-        pos.setXYZ(i, vx * branchWave, vy + droop, vz * branchWave);
-      }
-    }
-    geo.computeVertexNormals();
-    const norm = geo.attributes.normal;
-    const colors = new Float32Array(pos.count * 3);
-    const pineBase = new THREE.Color('#214549');
-    const snowDust = new THREE.Color('#d4e4f6');
-    const c = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      const ny = norm.getY(i);
-      const hNorm = (pos.getY(i) + height * 0.5) / height;
-      const snowBlend =
-        smoothstep(0.02, 0.38, ny) * smoothstep(0.12, 0.35, hNorm) * (0.62 + snowStrength * 0.4);
-      c.copy(pineBase).lerp(snowDust, snowBlend);
-      if (ny < 0.0) c.multiplyScalar(0.76);
-      colors[i * 3] = c.r;
-      colors[i * 3 + 1] = c.g;
-      colors[i * 3 + 2] = c.b;
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return geo;
-  }
-
+  const near = nearbyPines.map(([x, z, scale]) => ({ x, z, scale, y: terrainHeightAt(x, z) }));
   const trunkGeo = new THREE.CylinderGeometry(0.13, 0.26, 2.9, 7);
-  const tier1Geo = makeBoughTier(1.75, 2.35, 1.2, 0.45);
-  const tier2Geo = makeBoughTier(1.36, 2.05, 2.7, 0.62);
-  const tier3Geo = makeBoughTier(0.96, 1.8, 4.3, 0.78);
-  const tier4Geo = makeBoughTier(0.6, 1.35, 5.9, 0.88);
-
   const trunkMat = new THREE.MeshStandardMaterial({
     color: '#4e3c32',
     map: ctx.pbr.oak.map,
@@ -582,7 +500,6 @@ function createOpenWorldPineForest(
     emissiveIntensity: 0.34,
   });
 
-  const near = pines.splice(horizonCount);
   const blanket = foliageMat.clone();
   blanket.normalScale.setScalar(0.075);
   const baseShadow = new THREE.MeshBasicMaterial({
@@ -598,27 +515,30 @@ function createOpenWorldPineForest(
     near.length,
   );
   group.add(feet);
-  for (let j = 0; j < 5; j++) {
-    const geo = firLayer([1.94, 1.68, 1.38, 1.09, 0.76][j], 2.07 - 0.055 * j, 1.74 * j);
-    const rows = new THREE.InstancedMesh(geo, blanket, near.length);
+  const skirts = [1.94, 1.68, 1.38, 1.09, 0.76].map((r, j) =>
+    firLayer(r, 2.07 - 0.055 * j, 1.74 * j).translate(0, 1.42 + j * 1.035, 0),
+  );
+  const canopy = mergeGeometries(skirts);
+  for (const geo of skirts) geo.dispose();
+  disposables.geometries.push(canopy);
+  const clusters = new Map<number, THREE.Matrix4[]>();
+  near.forEach(({ x, y, z, scale }, i) => {
+    const key = Math.floor(x / 28) * 32 + Math.floor(z / 28);
+    if (!clusters.has(key)) clusters.set(key, []);
+    const pose = new THREE.Matrix4()
+      .makeRotationY(x + z)
+      .scale(new THREE.Vector3().setScalar(scale));
+    clusters.get(key)!.push(pose.setPosition(x, y, z));
+    feet.setMatrixAt(
+      i,
+      new THREE.Matrix4().makeScale(scale * 6, 1, scale * 6).setPosition(x, y + 0.05, z),
+    );
+  });
+  for (const cluster of clusters.values()) {
+    const rows = new THREE.InstancedMesh(canopy, blanket, cluster.length);
+    cluster.forEach((pose, i) => rows.setMatrixAt(i, pose));
     rows.castShadow = rows.receiveShadow = true;
-    near.forEach((pine, i) => {
-      const pose = new THREE.Object3D(),
-        s = pine.scale;
-      pose.position.set(pine.x, pine.y + s * (1.42 + j * 1.035), pine.z);
-      pose.rotation.y = pine.rotY;
-      pose.scale.setScalar(s);
-      pose.updateMatrix();
-      rows.setMatrixAt(i, pose.matrix);
-      if (j === 0) {
-        pose.position.y = pine.y + 0.05;
-        pose.scale.setScalar(s * 6);
-        pose.updateMatrix();
-        feet.setMatrixAt(i, pose.matrix);
-      }
-    });
     group.add(rows);
-    disposables.geometries.push(geo);
   }
   const stems = new THREE.InstancedMesh(trunkGeo, trunkMat, near.length);
   near.forEach(({ x, y, z }, i) =>
@@ -627,55 +547,68 @@ function createOpenWorldPineForest(
   group.add(stems);
   disposables.materials.push(blanket, baseShadow);
   disposables.geometries.push(feet.geometry);
-  const count = pines.length;
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
-  const tier1 = new THREE.InstancedMesh(tier1Geo, foliageMat, count);
-  const tier2 = new THREE.InstancedMesh(tier2Geo, foliageMat, count);
-  const tier3 = new THREE.InstancedMesh(tier3Geo, foliageMat, count);
-  const tier4 = new THREE.InstancedMesh(tier4Geo, foliageMat, count);
-
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < count; i++) {
-    const p = pines[i];
-    dummy.position.set(p.x, p.y + 0.55 * p.scale, p.z);
-    dummy.rotation.set(p.leanX, p.rotY, p.leanZ);
-    dummy.scale.setScalar(p.scale);
-    dummy.updateMatrix();
-    trunks.setMatrixAt(i, dummy.matrix);
-
-    const tiers: Array<[THREE.InstancedMesh, number, number]> = [
-      [tier1, 1.9, 0],
-      [tier2, 3.15, 0.85],
-      [tier3, 4.3, 1.7],
-      [tier4, 5.25, 2.55],
-    ];
-    for (const [mesh, yOff, rotOff] of tiers) {
-      dummy.position.set(p.x, p.y + yOff * p.scale, p.z);
-      dummy.rotation.set(p.leanX, p.rotY + rotOff, p.leanZ);
-      dummy.scale.setScalar(p.scale);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, p.tint.clone().lerp(new THREE.Color(0xffffff), 0.72));
+  // One low-poly silhouette per tree, including snowy skirts and trunk.
+  // Cluster by region so a view down one lane never submits the whole forest.
+  const trunk = new THREE.CylinderGeometry(0.12, 0.24, 2.4, 7).translate(0, 1.1, 0);
+  const bark = new Float32Array(trunk.attributes.position.count * 3);
+  for (let i = 0; i < bark.length; i += 3) bark.set([0.155, 0.062, 0.036], i);
+  trunk.setAttribute('color', new THREE.BufferAttribute(bark, 3));
+  const layers: THREE.BufferGeometry[] = [trunk];
+  for (let level = 0; level < 4; level++) {
+    const radius = 1.87 - level * 0.395;
+    const ring = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.01, -0.4),
+        new THREE.Vector2(radius, -0.72),
+        new THREE.Vector2(radius, -0.19),
+        new THREE.Vector2(0.01, 1.77),
+      ],
+      10,
+    );
+    const attr = ring.attributes.position;
+    const colors = new Float32Array(attr.count * 3);
+    for (let i = 0; i < attr.count; i++) {
+      const wave = Math.sin(Math.floor(i / 4) * Math.PI * 0.8 + level);
+      attr.setY(i, attr.getY(i) + 0.105 * wave);
+      colors.set(
+        i % 4 < 2 ? [0.014, 0.07, 0.08] : i % 4 === 2 ? [0.46, 0.62, 0.72] : [0.85, 0.94, 1],
+        i * 3,
+      );
     }
+    ring.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    layers.push(ring.rotateY(level * 1.4).translate(0, 1.65 + level * 1.12, 0));
   }
-
-  for (const m of [trunks, tier1, tier2, tier3, tier4]) {
-    m.instanceMatrix.needsUpdate = true;
-    m.castShadow = false;
-    m.receiveShadow = true;
-    group.add(m);
+  const fir = mergeGeometries(layers);
+  for (const layer of layers) layer.dispose();
+  const groups = new Map<number, number[][]>();
+  for (const site of forestSites) {
+    const cell = Math.floor(site[0] / 48) * 32 + Math.floor(site[1] / 48);
+    if (!groups.has(cell)) groups.set(cell, []);
+    groups.get(cell)!.push(site);
   }
-  for (const m of [tier1, tier2, tier3, tier4]) {
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  const pose = new THREE.Object3D();
+  for (const sites of groups.values()) {
+    const batch = new THREE.InstancedMesh(fir, foliageMat, sites.length);
+    sites.forEach(([x, z, s], i) => {
+      pose.position.set(x, terrainHeightAt(x, z) - 0.15, z);
+      pose.rotation.set(0.03 * Math.cos(z), x * z, 0.025 * Math.sin(x));
+      pose.scale.setScalar(s);
+      pose.updateMatrix();
+      batch.setMatrixAt(i, pose.matrix);
+      batch.setColorAt(i, new THREE.Color().setScalar(0.66 + 0.3 * hash2(x, z)));
+    });
+    batch.receiveShadow = true;
+    batch.computeBoundingSphere();
+    group.add(batch);
   }
-
-  disposables.geometries.push(trunkGeo, tier1Geo, tier2Geo, tier3Geo, tier4Geo);
+  disposables.geometries.push(trunkGeo, fir);
   disposables.materials.push(trunkMat, foliageMat);
+  baseShadow.addEventListener('dispose', () => baseShadow.map?.dispose());
   return group;
 }
 
 // ---------------------------------------------------------------------------
-// Open-World Falling Snow (follows camera smoothly across the entire 180m world!)
+// Camera-relative snowfall
 // ---------------------------------------------------------------------------
 function createSnowfall(
   renderer: THREE.WebGLRenderer,
@@ -874,10 +807,10 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   const sCam = sunLight.shadow.camera;
-  sCam.left = -40;
-  sCam.right = 40;
-  sCam.top = 48;
-  sCam.bottom = -45;
+  const extent = matchMedia('(pointer:coarse)').matches ? 17 : 22;
+  sCam.left = sCam.bottom = -extent;
+  sCam.right = sCam.top = extent;
+  const keyOffset = sunLight.position.clone().sub(sunLight.target.position);
   sCam.near = 2;
   sCam.far = 140;
   sunLight.shadow.bias = -0.00045;
@@ -889,17 +822,17 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   hemiLight.name = 'TwilightSkyHemisphere';
   root.add(hemiLight);
 
-  // 4. STAGEBLOCK SPLATMAP + SPLINE-CARVED OPEN-WORLD TERRAIN (180m x 180m!)
+  // Extend terrain beyond the last walkable ridge while keeping a fixed vertex budget.
   const snowNormal = cloneRepeatTexture(pbr.snow.normalMap, 1, 1);
   const snowArm = cloneRepeatTexture(pbr.snow.armMap, 1, 1);
   disposables.textures.push(snowNormal, snowArm);
 
   const stageblockTerrain = createTerrain({
     name: 'StageblockOpenWorldSnowTerrain',
-    size: [180, 180],
-    segments: [300, 300],
+    size: [316, 226],
+    segments: [356, 256],
     heightFn: terrainHeightAt,
-    splatResolution: 512,
+    splatResolution: 640,
     cliffSlopeThreshold: 0.78,
     highAltitudeHeight: 5.5,
     noiseBlend: 0.16,
@@ -908,13 +841,13 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
     // Paint smooth open-world packed snow footpaths linking all landmarks!
     carves: trails.map((path, i) => ({
       points: path.map(([x, z]) => [x, 0, z] as [number, number, number]),
-      width: i === 0 ? 2.35 : 1.7,
+      width: path === promenade || i === outerTrails.length ? 2.55 : 1.8,
       shoulderWidth: 1.16,
       depth: 0,
       bankRaise: 0.024,
       profile: 'road',
       splatChannel: 3,
-      splatWeight: 0.73,
+      splatWeight: i < outerTrails.length ? 1 : 0.78,
     })),
     layers: [
       {
@@ -957,6 +890,12 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   // The snow shader only interpolates one scalar, independent of lamp count.
   const terrain = stageblockTerrain.mesh;
   const pools = [
+    [0, -58, 4, 0.55],
+    [-5, -57, 3, 0.6],
+    [5, -57, 3, 0.6],
+    [70, 49, 4, 0.6],
+    [-45, 10, 3, 0.5],
+    [81, -21, 3, 0.25],
     ...postSites.map(([x, z]) => [x, z, 2.2, 0.41]),
     ...cottages.map((h) => [
       h.x + Math.sin(h.angle) * 3.42,
@@ -1047,12 +986,24 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
       auroraCurrent += (auroraTarget - auroraCurrent) * Math.min(1, dt * 2.4);
       sky.material.uniforms.uTime.value = elapsed;
       sky.material.uniforms.uAuroraBoost.value = auroraCurrent;
+      // Follow the visible patch of snow with a fixed-resolution shadow map.
+      const focus = sunLight.target.position;
+      camera.getWorldDirection(focus).multiplyScalar(15).add(camera.position);
+      focus.set(
+        Math.round(focus.x),
+        Math.round(terrainHeightAt(focus.x, focus.z)),
+        Math.round(focus.z),
+      );
+      sunLight.position.copy(keyOffset).add(focus);
       sky.mesh.position.copy(camera.position);
       mirrorLake.update(elapsed);
       snowfall.update(elapsed);
     },
     dispose() {
       scene.remove(root);
+      distantPines.traverse((o) => {
+        if (o instanceof THREE.InstancedMesh) o.dispose();
+      });
       stageblockTerrain.dispose();
       if (scene.environment === envRT.texture) scene.environment = null;
       envRT.dispose();

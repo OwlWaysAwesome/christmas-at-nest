@@ -139,22 +139,50 @@
 
     <section id="hud" hidden aria-label="Nest open-world controls">
       <div class="top">
-        <div class="top-left">
-          <button id="questJournalBtn" title="Friend journal (Q)" aria-label="Open friend journal and quests">
-            <span class="star-glyph" aria-hidden="true">✦</span>
-            <span class="friend-progress"><span><strong id="friendTitle">Friends</strong>
-              <b id="questCountText">0/25</b></span>
-              <span id="firstTip" hidden></span>
-            </span>
-          </button>
-          <button id="skipTip" hidden aria-label="Dismiss tips" title="Dismiss tips"><svg><use href="#close"/></svg></button>
-        </div>
+        <button id="questJournalBtn" aria-label="Friends" aria-describedby="questCountText" aria-keyshortcuts="Q">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <circle fill="#ffd17a" cx="21.5" cy="12.5" r="5"/>
+            <path fill="#ffd17a" d="M14 26v-2a8 7 0 0 1 16 0v2z"/>
+            <path fill="#fff5da" d="M2 27v-2a9 8 0 0 1 18 0v2z"/>
+            <circle fill="#fff5da" cx="11" cy="11" r="6"/>
+            <path fill="#ffcf6e" stroke="none" d="m26 0 1.4 3.6L31 5l-3.6 1.4L26 10l-1.4-3.6L21 5l3.6-1.4z"/>
+          </svg>
+          <span class="caption">Friends <b id="questCountText">0/25</b> · Q</span>
+        </button>
         <nav class="actions" aria-label="Village">
-          <button id="mapBtn" title="Village map (Tab)"><svg><use href="#mapIcon"/></svg>Map</button>
-          <button id="buildBtn" title="Build and decorate (B)"><svg><use href="#buildIcon"/></svg>Build</button>
-          <button id="pause" title="Village guide (Esc)"><svg><use href="#guideIcon"/></svg>Guide</button>
+          <button id="mapBtn" aria-label="Village map" aria-keyshortcuts="Tab">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path fill="#fff5da" d="m2 8 9-4 10 4 9-4v21l-9 4-10-4-9 4z"/>
+              <path fill="#ffce76" d="M11 4v21l10 4V8z"/>
+              <path stroke-dasharray="1 3" stroke-width="1.8" d="M5 23Q8 13 14 18t10-1"/>
+              <circle fill="#e85850" cx="23" cy="9" r="4.2"/><path d="M23 13v3"/>
+            </svg>
+            <span class="caption">Map · Tab</span>
+          </button>
+          <button id="buildBtn" aria-label="Build" aria-keyshortcuts="B">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path fill="#ffcf6e" d="M5 15 16 5l11 10v13H5z"/>
+              <path fill="#b94e40" d="M21 10V4h5v10"/>
+              <path fill="#fffbeb" d="M1 15 15 2.5q1-1 2 0L31 15l-3 3L16 8 4 18z"/>
+              <path fill="#984341" d="M12.6 28v-7.5a3.4 3.4 0 0 1 6.8 0V28Z"/>
+              <path d="M3 28h26" stroke="#fffbeb" stroke-width="2.5"/>
+            </svg>
+            <span class="caption">Build · B</span>
+          </button>
+          <button id="pause" aria-label="Village guide" aria-keyshortcuts="Escape">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path fill="#ffca72" d="M1.5 7q7-2 14.5 1 7-3 14.5-1v20Q22 25 16 29q-6-4-14.5-2z"/>
+              <path fill="#fff5da" d="M3 4q8-1 13 3 5-4 13-3v19q-7-1-13 3-5-4-13-3z"/>
+              <path d="M16 7v19M6.5 10l6 1.2m-6 3 6 1.2m-6 3 4 .6"/>
+              <path fill="#e85850" d="M21 5v11l2.5-2 2.5 1V4"/>
+            </svg>
+            <span class="caption">Guide · Esc</span>
+          </button>
         </nav>
       </div>
+      <button id="skipTip" hidden aria-label="Dismiss movement tip" aria-describedby="firstTip">
+        <span id="firstTip" hidden></span><svg><use href="#close"/></svg>
+      </button>
       <button id="questTracker" class="quest-tracker" hidden title="Open Christmas Quests">
         <span class="quest-tracker-star">✦</span>
         <span id="questTrackerText"></span>
@@ -172,12 +200,12 @@
 
         <button id="snowballBtn" type="button" hidden aria-label="Throw a snowball" aria-keyshortcuts="T">
           <svg aria-hidden="true"><use href="#snowballIcon"/></svg>
-          <span id="snowTarget"></span><kbd>T</kbd>
+          <span class="caption"><span id="snowTarget"></span> · T</span>
         </button>
         <div id="playerInvite" class="npc-actions" hidden role="group" aria-label="Player invitation">
           <span id="inviteLabel" aria-live="polite"></span>
-          <button id="acceptInvite" class="npc-btn" aria-label="Accept" title="Accept (F)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 13 5 5L20 6"/></svg><kbd>F</kbd>
+          <button id="acceptInvite" class="npc-btn" aria-label="Accept" aria-keyshortcuts="F">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 13 5 5L20 6"/></svg>
           </button>
           <button id="cancelInvite" class="npc-btn" aria-label="Cancel" title="Cancel (Esc)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -188,20 +216,20 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 6 6 6-6 6m9-12 6 6-6 6"/></svg>
           </button>
           <span id="npcNameTag" class="npc-name-tag"></span>
-          <button id="npcWaveBtn" type="button" class="npc-btn" aria-label="Wave" title="Wave (F)">
-            <svg aria-hidden="true"><use href="#hand" /></svg><kbd>F</kbd>
+          <button id="npcWaveBtn" type="button" class="npc-btn" aria-label="Wave" aria-keyshortcuts="F">
+            <svg aria-hidden="true"><use href="#hand" /></svg>
           </button>
-          <button id="npcHugBtn" type="button" class="npc-btn" aria-label="Hug" title="Hug (G)">
-            <svg aria-hidden="true"><use href="#hugIcon" /></svg><kbd>G</kbd>
+          <button id="npcHugBtn" type="button" class="npc-btn" aria-label="Hug" aria-keyshortcuts="G">
+            <svg aria-hidden="true"><use href="#hugIcon" /></svg>
           </button>
-          <button id="npcSpecialBtn" type="button" class="npc-btn" hidden>
-            <svg aria-hidden="true"><use href="#sparkleIcon" /></svg><kbd>H</kbd>
+          <button id="npcSpecialBtn" aria-keyshortcuts="H" type="button" class="npc-btn" hidden>
+            <svg aria-hidden="true"><use href="#sparkleIcon" /></svg>
           </button>
-          <button id="playerDance" type="button" class="npc-btn" aria-label="Dance together" title="Dance together (J)" hidden>
-            <svg aria-hidden="true"><use href="#danceIcon" /></svg><kbd>J</kbd>
+          <button id="playerDance" type="button" class="npc-btn" aria-label="Dance together" aria-keyshortcuts="J" hidden>
+            <svg aria-hidden="true"><use href="#danceIcon" /></svg>
           </button>
-          <button id="playerTwirl" type="button" class="npc-btn" aria-label="Twirl" title="Twirl (K)" hidden>
-            <svg aria-hidden="true"><use href="#twirlIcon" /></svg><kbd>K</kbd>
+          <button id="playerTwirl" type="button" class="npc-btn" aria-label="Twirl" aria-keyshortcuts="K" hidden>
+            <svg aria-hidden="true"><use href="#twirlIcon" /></svg>
           </button>
         </div>
 
@@ -210,28 +238,28 @@
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
           </button>
           <div id="extraActions" hidden>
-          <button
-            id="lanternBtn"
-            class="act-lantern"
-            title="Release Sky Lantern (L)"
-            aria-label="Release Sky Lantern"
-          >
-            <svg><use href="#lanternIcon" /></svg><kbd>L</kbd>
-          </button>
-          <button
-            id="cheerBtn"
-            class="act-cheer"
-            title="Warm Hands / Cheer (R)"
-            aria-label="Warm hands or cheer"
-          >
-            <svg><use href="#sparkleIcon" /></svg><kbd>R</kbd>
-          </button>
-          <button id="wave" title="Wave (E)" aria-label="Wave">
-            <svg><use href="#hand" /></svg><kbd>E</kbd>
-          </button>
+            <button
+              id="lanternBtn"
+              class="act-lantern"
+              title="Release Sky Lantern (L)"
+              aria-label="Release Sky Lantern"
+            >
+              <svg><use href="#lanternIcon" /></svg>
+            </button>
+            <button
+              id="cheerBtn"
+              class="act-cheer"
+              title="Warm Hands / Cheer (R)"
+              aria-label="Warm hands or cheer"
+            >
+              <svg><use href="#sparkleIcon" /></svg>
+            </button>
+            <button id="wave" title="Wave (E)" aria-label="Wave">
+              <svg><use href="#hand" /></svg>
+            </button>
           </div>
-          <button id="jump" title="Jump / Stand (Space)" aria-label="Jump">
-            <svg><use href="#jumpIcon" /></svg><kbd>Space</kbd>
+          <button id="jump" aria-label="Jump or stand">
+            <svg><use href="#jumpIcon" /></svg>
           </button>
         </div>
       </div>
@@ -244,11 +272,18 @@
       </div>
       <div id="buildDock" hidden aria-label="Village build and craft tools">
         <div class="build-head">
-          <div class="build-resources" id="buildResources"></div>
+          <div class="build-resources">
+            <svg viewBox="0 0 32 28" aria-hidden="true">
+              <path d="m2 15 13-8q6-3 8 6l-14 9" fill="#c58a50"/>
+              <path d="m13 17 11-7c5-3 9 5 5 8l-12 7" fill="#e0a765"/>
+              <path d="m8 8 10-6c6-3 10 6 6 9l-11 6" fill="#e7b574"/>
+              <g fill="#ffe3a3"><circle cx="6" cy="19" r="5"/><circle cx="16" cy="21" r="5"/><circle cx="11" cy="12" r="5"/></g>
+            </svg>
+            <span id="buildResources" role="img"></span>
+          </div>
           <div class="build-tools">
             <button id="buildGatherBtn" title="Find a fir">Find fir</button>
             <button id="findPlot" hidden>Find plot</button>
-            <button id="myHouseBtn" hidden>My home</button>
             <button id="buildRemoveBtn">Edit</button>
             <button id="buildRotateBtn" title="Rotate (Q or E)" aria-label="Rotate"><svg><use href="#rotateIcon"/></svg></button>
             <button id="buildPlaceBtn" class="build-place-btn">Craft</button>
@@ -259,7 +294,7 @@
         </div>
         <div id="buildStatusHint" class="build-hint" role="status"></div>
         <div class="build-tabs" role="group">
-          <button type="button" class="build-tab active" data-bcat="houses">Houses</button>
+          <button type="button" class="build-tab" data-bcat="houses">Houses</button>
           <button type="button" class="build-tab" data-bcat="decor">Decor</button>
           <button type="button" class="build-tab" data-bcat="lights">Garden</button>
           <button type="button" class="build-tab" data-bcat="furniture">Furniture</button>
@@ -271,80 +306,39 @@
       <div id="toast" hidden role="status"></div>
     </section>
 
-    <!-- Anonymous Wishing Tree Modal -->
+    <dialog id="fair" aria-labelledby="fairTitle">
+      <header>
+        <div><h2 id="fairTitle"></h2><span id="fairTally"></span></div>
+        <button id="fairClose" aria-label="Return to the village"><svg><use href="#close"/></svg></button>
+      </header>
+      <section>
+        <div aria-live="polite"><strong id="fairStatus"></strong><p id="fairNote"></p></div>
+        <button id="fairStart">Start</button>
+        <div id="fairKeys" hidden>
+          <button><kbd>1</kbd><span></span></button>
+          <button><kbd>2</kbd><span></span></button>
+          <button><kbd>3</kbd><span></span></button>
+        </div>
+        <div id="fairAim" hidden>
+          <label>Aim <input id="fairSlider" type="range" min="-100" max="100" value="0" step="5"/></label>
+          <div id="fairMeter"><div id="fairPointer"></div></div>
+          <button id="fairRelease">Release <kbd>F</kbd></button>
+        </div>
+      </section>
+    </dialog>
     <dialog id="mapModal" aria-label="Travel around Nest">
       <div class="atlas">
-        <img
-          src="./assets/nest_village_map.jpg"
-          alt="Illustrated winter village, north at the top"
-        />
+        <img src="./assets/nest-valley.webp" width="1536" height="1024" loading="lazy"
+          alt="Nest in winter. Pine Meadow is west, the market north, the rink east and the bells southeast." />
         <button id="closeMap" class="modal-close" aria-label="Close map">
           <svg><use href="#close" /></svg>
         </button>
-        <button
-          data-waypoint="cottage"
-          class="pin"
-          style="left: 50%; top: 33%"
-          aria-label="Grand Nest Lodge"
-          title="Travel to Grand Nest Lodge"
-        >
-          <span>✦</span>
-        </button>
-        <button
-          data-waypoint="village"
-          class="pin"
-          style="left: 24.6%; top: 40%"
-          aria-label="Cozy Village Cottages"
-          title="Travel to Cozy Village Cottages"
-        >
-          <span>✦</span>
-        </button>
-        <button
-          data-waypoint="lake"
-          class="pin"
-          style="left: 74.5%; top: 47%"
-          aria-label="Frozen Mirror Lake"
-          title="Travel to Frozen Mirror Lake"
-        >
-          <span>✦</span>
-        </button>
-        <button
-          data-waypoint="wishing"
-          class="pin"
-          style="left: 23%; top: 74%"
-          aria-label="Wishing Tree Sanctuary"
-          title="Travel to Wishing Tree Sanctuary"
-        >
-          <span>✦</span>
-        </button>
-        <button
-          data-waypoint="bonfire"
-          class="pin"
-          style="left: 81%; top: 77%"
-          aria-label="Bonfire Camp"
-          title="Travel to Bonfire Camp"
-        >
-          <span>✦</span>
-        </button>
-        <button
-          data-waypoint="overlook"
-          class="pin"
-          style="left: 50%; top: 85%"
-          aria-label="Aurora Overlook"
-          title="Travel to Aurora Overlook"
-        >
-          <span>✦</span>
-        </button>
       </div>
-      <button id="showTrail">✦  Follow the Northstar trail</button>
-      <nav aria-label="Travel destinations">
-        <button data-waypoint="cottage">Grand Nest Lodge</button
-        ><button data-waypoint="village">West Lane Cottages</button
-        ><button data-waypoint="lake">Frozen Mirror Lake</button
-        ><button data-waypoint="wishing">Wishing Tree Sanctuary</button
-        ><button data-waypoint="bonfire">Bonfire Camp</button
-        ><button data-waypoint="overlook">Aurora Overlook</button>
-      </nav>
+      <footer>
+        <span id="mapLocation"></span>
+        <button id="showTrail">Northstar trail ↗</button>
+      </footer>
+      <nav aria-label="Travel destinations"></nav>
     </dialog>
     <dialog id="wishModal" class="glass-modal wish-modal" aria-labelledby="wishTitle">
       <button id="closeWish" class="modal-close" aria-label="Close">
@@ -529,15 +523,15 @@
 
     <dialog id="nameDialog" class="glass-modal" aria-labelledby="nameTitle">
       <img src="./gift.svg" width="58" height="58" alt="" />
-      <h2 id="nameTitle">Your village name</h2>
-      <p id="nameHint">Friends will see it above your character.</p>
+      <h2 id="nameTitle">Choose a name</h2>
+      <p id="nameHint">Visible to other players</p>
       <form id="nameForm" class="nest-form">
         <input id="playerName" aria-label="Nickname" aria-describedby="nameHint nameError"
           placeholder="Nickname" maxlength="22" autocomplete="nickname" enterkeyhint="go"
           spellcheck="false" autofocus />
         <p id="nameError" class="form-error" role="alert"></p>
         <button class="primary wide" id="saveName">Enter village</button>
-        <button type="button" id="skipName">Continue as guest</button>
+        <button type="button" id="skipName">Play as guest</button>
       </form>
     </dialog>
 
@@ -551,28 +545,28 @@
         <span id="guideName"></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
       </button>
-      <p id="goal"></p>
       <div id="outings">
         <button id="guideFriends">
           <svg><use href="#hand"/></svg>
-          <span>Meet friends<small>Wave to add someone to your journal.</small></span>
+          <span>Friends</span>
         </button>
         <button id="guideFir">
           <svg><use href="#buildIcon"/></svg>
-          <span>Find a red-banded fir<small>Chop a marked tree for timber, then open Build.</small></span>
+          <span>Find timber</span>
         </button>
         <button id="guidePark">
           <svg><use href="#mapIcon"/></svg>
-          <span>Walk to Northstar<small>Follow the trail for archery, bowling or skiing.</small></span>
+          <span>Northstar trail</span>
         </button>
         <button id="wishBtn">
           <svg><use href="#sparkleIcon"/></svg>
-          <span>Wishing Tree<small>Leave an anonymous wish for a friend.</small></span>
+          <span>Wishing Tree</span>
           <span class="wish-total"><b id="wishCount">0</b> <span id="wishNoun">Wishes</span></span>
         </button>
       </div>
       <details id="tips">
         <summary>Controls and settings</summary>
+        <p id="goal"></p>
         <dl>
           <div><dt>Move</dt><dd>WASD or arrows</dd></div>
           <div><dt>Sprint</dt><dd>Hold Shift</dd></div>
@@ -584,7 +578,7 @@
           <div><dt>Wave or cheer</dt><dd>E wave · R cheer</dd></div>
           <div><dt>Release a lantern</dt><dd>L</dd></div>
           <div><dt>Map and journal</dt><dd>Tab map · Q journal</dd></div>
-          <div><dt>Build a home</dt><dd>B build · Q and E rotate</dd></div>
+          <div><dt>Build a home</dt><dd>B build in Pine Meadow · Q and E rotate</dd></div>
         </dl>
         <p id="padInfo" hidden>Left stick moves, right stick looks. A jumps, B interacts, X waves and Y visits the lodge. Use LT for a hug, RT for a special action or D-pad up to throw snow.</p>
         <button id="center">Reset camera</button><button id="swapCharBtn">Switch character</button>

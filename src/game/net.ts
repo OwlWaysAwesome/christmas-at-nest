@@ -1,3 +1,4 @@
+import { siteError } from '../../server/valley.mjs';
 import { type Plan, planError } from '../../server/plan.mjs';
 import type { WishRecord } from './valley';
 
@@ -675,6 +676,18 @@ export function createNestNetwork(cb: NetCallbacks) {
       builds.some((b) => b.kind.startsWith('house_') && b.ownerId === session.uid)
     )
       return { ok: false, message: 'Edit your existing home instead.' };
+    const problem = siteError(payload.kind, payload.x, payload.z, prev);
+    if (problem) return { ok: false, message: problem };
+    if (
+      payload.kind.startsWith('house_') &&
+      builds.some(
+        (b) =>
+          b !== prev &&
+          b.kind.startsWith('house_') &&
+          Math.hypot(b.x - payload.x, b.z - payload.z) < 7,
+      )
+    )
+      return { ok: false, message: 'That plot is already taken.' };
     if (!prev && builds.length >= 160) {
       return { ok: false, message: 'Village build limit reached.' };
     }

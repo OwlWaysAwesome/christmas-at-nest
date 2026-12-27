@@ -1,30 +1,48 @@
 # Christmas at Nest
 
-![Christmas at Nest, with Dori, Santa, the upstairs workshop and Mirror Lake](.stageblock/friends/tour.jpg)
+![Christmas at Nest. Select Map in the game to explore all 11 destinations.](docs/Nest-Valley-Map.png)
 
-[Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Static site ZIP](Christmas%20at%20Nest%20-%20Workshop.zip) · [Earlier verification](.stageblock/friends/report.md)
+[Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Static site ZIP](Christmas%20at%20Nest%20-%20Valley%20UI.zip) · [Earlier verification](.stageblock/friends/report.md)
 
-On your first visit, choose a nickname or select **Continue as guest**. This browser remembers your choice. To change it, open **Guide** and tap the pencil under **Village guide**. Nearby players see your name above your character. Wishes stay anonymous.
+[Desktop view](docs/Village-UI.jpg) · [Phone view](docs/Village-Mobile.jpg)
+
+Hover over an icon for its shortcut. Open the book for **Controls and settings**. On a phone, use the stick to walk and drag the village to look around. Tap the three dots for more actions.
+
+On your first visit, choose a nickname or select **Play as guest**. This browser remembers your choice. To change it, open **Guide** and tap the pencil under **Village guide**. Nearby players see your name above your character. Wishes stay anonymous.
 
 Walk north into the Grand Nest Lodge. The door swings inward when you approach. The front wall opens as you cross the threshold and the roof stays in place. Visit the hearth and dining room, click the three framed photos, and climb the stairs on the right. At the top, turn left by the Christmas tree photo and cross the green runner into the workshop. Return to the right of the railing to walk back down. Outside, the watercolor greeting card is on the right of the path.
 
-Open the map to travel to the cottages on West Lane, skate on Mirror Lake, send an anonymous wish at the Wishing Tree, sit at the bonfire, or see the whole valley from Aurora Overlook. You can also walk between all six places. Try crossing the arched bridge and ringing the bell on the ridge.
+Open the map to travel to the cottages on West Lane, skate on Mirror Lake, send an anonymous wish at the Wishing Tree, sit at the bonfire, or see the whole valley from Aurora Overlook. All 11 destinations are connected on foot. Try crossing the arched bridge and ringing the bell on the ridge.
+
+## The valley loop
+
+[Open the marked village map](docs/Nest-Valley-Map.png). Press **Tab** or choose **Map** to travel. The walking area measures 226 by 155 metres. Follow the lanterns through the woods or take a shortcut between landmarks. On a phone the numbers match the names below the map.
+
+Press **F** or tap the nearby prompt to play. Scores for these solo games stay in this browser. Press **Esc** or the close button to return to your walk.
+
+- **Winter Market** sits behind the lodge. Pack as many parcels as you can in 25 seconds. Use 1, 2 and 3 or tap the matching color. Each mix-up costs two seconds.
+- **Curling Rink** is east of Mirror Lake. At the launch end, aim with A/D, the arrow keys or the slider. Press F or tap Release as the pointer reaches gold. Compensate for a different curl on each of three throws. A center hit scores five points.
+- **Bell Grove** is southeast of camp. Watch the bells and repeat their order with 1, 2 and 3 or the three buttons. Each of five rounds adds a ring.
 
 ## Northstar Games and homes
 
-From the village, open the map and select **Follow the Northstar trail**. Walk along the lanterns to the wooden arch and three summit lodges. Walk up to a door to play. When you leave, you return to the same porch. The original West Lane entrances also work.
+**Pine Meadow** is the house-building district west of West Lane. The numbered signs A1 through D6 mark 24 plots. See the [street view](docs/Pine-Meadow.jpg) and [west gate](docs/Pine-Meadow-Lanes.jpg) with 24 test homes. Walk through the timber arch or travel by map. Each house snaps to the center of a plot so the lanes stay open. Homes saved before this expansion can be renovated in place. All moves and new homes use the meadow.
 
-- Press **B** or tap the house icon to open Build. Choose **Find fir** or tap the axe marker to follow gold tracks to a red-banded tree. Walk close, then tap the trunk or press **F**. Moving interrupts the chop. Each fir yields four timber and grows back after 110 seconds.
-- For your first home, follow the tracks to the marked clearing and press **F** or tap **Draw your home**. One fir covers a 3 × 3 cabin with outer walls, a door, windows and a roof. The gold highlights are optional. Tap **×** on the route to explore on your own.
+From the village, open the map and select **Northstar trail**. Walk along the lanterns to the wooden arch and three summit lodges. Walk up to a door to play. When you leave, you return to the same porch. The original West Lane entrances also work.
+
+- Press **B** or tap the house icon to open Build. Choose **Find fir** or open **Village guide** and select **Find timber** to follow gold tracks to a red-banded tree. Walk close, then tap the trunk or press **F**. Moving interrupts the chop. Each fir yields four timber and grows back after 110 seconds.
+- For your first home, follow the tracks to Pine Meadow and press **F** or tap **Draw your home**. One fir covers a 3 × 3 cabin with outer walls, a door, windows and a roof. The gold highlights are optional. Tap **×** on the route to explore on your own.
 - Under **Houses**, choose **Draw layout**. Paint a connected footprint on the 5 × 5 grid. Tap floor edges with the wall, door and window tools. Interior and exterior walls share the same controls. **Outer walls** fills empty edges around the outside.
 - Add a roof over individual squares or use **Roof all**. Switch **Ridge** to change the direction of the next section. Drag the model to turn it and use **Lift roof** to see inside. Erase a roof first to reach the floor below it. Undo reverses one stroke.
-- You can start with an open deck and finish later. The cost updates as you draw. **Use layout** keeps a draft in this browser. **Find plot** points to a clearing. Tap the snow to position your home and rotate with **Q**, **E** or the rotate button. Choose **Build**, name the house and pick a color.
+- You can start with an open deck and finish later. The cost updates as you draw. **Use layout** keeps a draft in this browser. **Find plot** takes you to an available plot. Choose **Next plot** to tour the neighborhood or tap another nearby plot and rotate with **Q**, **E** or the rotate button. Choose **Build**, name the house and pick a color.
 - Walk inside and open Build again. Select an item, tap the floor and choose **Craft**. A house holds up to 12 items. Use **F** by a seat to sit down.
-- In **Houses**, choose **Layout** to remodel. Green dots mark furniture. Adjust the walls or move an item before removing its floor. You pay or recover the difference in timber. Older cottages keep their original architecture until you save a replacement layout.
+- In **My home**, choose **Layout** to remodel. Green dots mark furniture. Adjust the walls or move an item before removing its floor. You pay or recover the difference in timber. Older cottages keep their original architecture until you save a replacement layout.
 - The same menu lets you rename, repaint, move or recycle your home. **Edit** selects a placed decoration. **Recycle** asks for confirmation and returns the timber, including the contents of a recycled house.
 - Each visitor identity can create one home. Offline homes stay in this browser. Shared homes use the village server and its existing visitor claims. Inventory and fir regrowth stay local. Existing saved timber carries over.
 
-Run `node --test tools/plan.test.mjs` to check the shared floor plan rules. For browser checks, run the development server on port 5181 and use Chrome. Run `node tools/homesteads.cjs` for the full home lifecycle. Append `trail` or `mobile` for the summit walk or touch controls. Use `first` or `first mobile` to check the guided build from zero timber through reload. Use `sight` to check tree visibility while approaching a fir. Use `winter` or `winter mobile` for the robin, cocoa and snowball challenge. Run `node tools/homesteads.cjs outings` for autonomous breaks, append `mobile` or `long` for a phone viewport or a second round, and use `node tools/homesteads.cjs greet` to check quest credit and taking over the feeder. Use `challenge` for starting a snowball exchange and `volley` or `volley mobile` for joining one and dodging. Set `NEST_TEST_URL` to use another local development URL. Each check uses a fresh browser context with the village sign-in request stubbed for offline play.
+Run `node --test tools/*.test.mjs` for the shared rules and `node tools/valley-server.mjs` to fill the district in an isolated local database. With Vite on port 5181, run `node tools/valley.cjs` and `node tools/valley.cjs mobile` for the three new games. Run `node tools/homesteads.cjs plots` for the walk from the lodge and the 24 plot previews. Run `node tools/multiplayer.cjs --valley` for a two-player trip through the new destinations.
+
+For browser checks, run the development server on port 5181 and use Chrome. Run `node tools/homesteads.cjs` for the full home lifecycle. Append `trail` or `mobile` for the summit walk or touch controls. Use `first` or `first mobile` to check the guided build from zero timber through reload. Use `sight` to check tree visibility while approaching a fir. Use `winter` or `winter mobile` for the robin, cocoa and snowball challenge. Run `node tools/homesteads.cjs outings` for autonomous breaks, append `mobile` or `long` for a phone viewport or a second round, and use `node tools/homesteads.cjs greet` to check quest credit and taking over the feeder. Use `challenge` for starting a snowball exchange and `volley` or `volley mobile` for joining one and dodging. Set `NEST_TEST_URL` to use another local development URL. Each check uses a fresh browser context with the village sign-in request stubbed for offline play.
 
 ## Northstar multiplayer
 
@@ -122,7 +140,7 @@ The web ZIP contains just the static site. The local app connects to port 3001. 
 
 ## Verification
 
-The playable build uses [shared landmark positions](src/game/layout.ts). The [Playwright walkthrough](tools/village.cjs) checks the HUD, all six map destinations, ceremony, walk and run, entry on foot, photos, both floors, wrapping, the train, swing, fishing, the far side of the lake, card, camp, ice, bridge, overlook, snowman, deliveries and timed star trail. It uses local Chrome and an isolated set of test visitors. Start Vite on 5180, then run the following in separate terminals from the project root.
+The playable build uses [shared landmark positions](src/game/layout.ts). The [Playwright walkthrough](tools/village.cjs) checks the HUD, the six original map destinations, ceremony, walk and run, entry on foot, photos, both floors, wrapping, the train, swing, fishing, the far side of the lake, card, camp, ice, bridge, overlook, snowman, deliveries and timed star trail. It uses local Chrome and an isolated set of test visitors. Start Vite on 5180, then run the following in separate terminals from the project root.
 
 ```sh
 NEST_BIND=127.0.0.1 PORT=3016 DATA_DIR=.stageblock/astra/test-store npm run server
@@ -163,4 +181,5 @@ Each armature in **Christmas Cast.blend** has one looping animation enabled. Use
 - Poly Haven's Snow 02 and Wooden Planks textures from the project, CC0. [Reference credits](refs/CREDITS.md) cover the supplied video and photographic studies used during design.
 - Three.js with the existing Stageblock renderer. Mesh processing uses glTF Transform, meshoptimizer and Sharp. Local Fredoka and Nunito fonts are SIL OFL. Runtime notices are in `public/licenses/`.
 - The game synthesizes wind, fire, footsteps and interaction sounds using Web Audio. The existing spatial sound and winter lullaby are in `src/world/audio.ts`.
+- The interactive map combines the [generated painting](public/assets/nest-valley.webp) with [travel markers](src/game/atlas.ts). The [image prompt](docs/map-prompt.txt) records the art direction for the built-in image generator.
 - The original village map, three framed pictures and watercolor card art are in `public/assets/`.

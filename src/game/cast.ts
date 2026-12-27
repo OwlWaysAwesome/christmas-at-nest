@@ -48,22 +48,17 @@ export function makeNameplate(label: string): T.Sprite {
   canvas.height = 84;
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, 320, 84);
-  ctx.font = '650 34px Nunito, system-ui, sans-serif';
-  const metrics = ctx.measureText(label);
-  const pw = Math.min(300, Math.max(110, metrics.width + 44));
-  const px = (320 - pw) / 2;
-
-  ctx.fillStyle = 'rgba(24, 37, 60, 0.67)';
-  ctx.strokeStyle = 'rgba(255, 244, 209, 0.29)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(px, 14, pw, 54, 27);
-  ctx.fill();
-  ctx.stroke();
-
+  ctx.font = '850 33px Nunito, system-ui, sans-serif';
+  ctx.shadowColor = '#102139';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 2;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#132942bb';
+  ctx.lineWidth = 5;
   ctx.fillStyle = '#fff5da';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.strokeText(label, 160, 42, 265);
   ctx.fillText(label, 160, 42, 265);
 
   const tex = new T.CanvasTexture(canvas);
@@ -108,7 +103,7 @@ function behindBuilding(sprite: T.Sprite, camera: T.PerspectiveCamera) {
   return false;
 }
 export function fadeName(sprite: T.Sprite, distance: number, camera: T.PerspectiveCamera) {
-  const opacity = 0.88 * (1 - T.MathUtils.smoothstep(distance, 2.5, 5.2));
+  const opacity = 1 - T.MathUtils.smoothstep(distance, 2.1, 3.25);
   sprite.visible = opacity > 0.015;
   if (!sprite.visible) return;
   if (behindBuilding(sprite, camera)) {
@@ -133,6 +128,7 @@ export class Actor {
   readonly penumbra: T.Mesh;
   readonly isFlying: boolean;
   readonly pose: Pose;
+  private readonly casters: T.Mesh[] = [];
   private gestureName = '';
   private gestureTime = 0;
   private warmWeight = 0;
@@ -178,7 +174,15 @@ export class Actor {
         if (!(n instanceof T.Mesh)) return;
         n.castShadow = true;
         n.receiveShadow = false;
-        n.frustumCulled = false;
+        // A padded bind-pose sphere covers the limbs during gestures. Avoid
+        // recomputing skinned vertices or drawing every rig behind the camera.
+        if (n instanceof T.SkinnedMesh) {
+          if (!n.geometry.boundingSphere) n.geometry.computeBoundingSphere();
+          n.boundingSphere = n.geometry.boundingSphere!.clone();
+          n.boundingSphere.radius *= 1.65;
+        }
+        n.frustumCulled = true;
+        this.casters.push(n);
         if (n.material instanceof T.MeshStandardMaterial) {
           n.material.envMapIntensity = 0.68;
           n.material.emissiveMap = n.material.map;
@@ -230,6 +234,11 @@ export class Actor {
       viewer === this.root.position ? Infinity : viewer.distanceTo(this.root.position) / rangeScale,
       camera,
     );
+  }
+  updateShadow(viewer: T.Vector3) {
+    if (!this.root.visible) return;
+    const near = this.root.position.distanceToSquared(viewer) < 13 ** 2;
+    for (const mesh of this.casters) mesh.castShadow = near;
   }
   setVisible(visible: boolean) {
     this.root.visible = visible;

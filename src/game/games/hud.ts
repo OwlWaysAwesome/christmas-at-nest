@@ -28,7 +28,7 @@ export function createVenueHud() {
   <div id="vField"></div>
   <div class="vTop">
     <div class="vTopLeft">
-      <button id="vStepBack" hidden title="Step back to walk around (Esc)">${icon('doorIcon')}<span>Step back</span></button>
+      <button id="vStepBack" hidden aria-label="Step back" title="Step back to walk around (Esc)">${icon('doorIcon')}<span>Step back</span></button>
       <div id="vPlace" class="vPill"></div>
     </div>
     <div id="vScorePill" class="vPill" hidden>
@@ -68,7 +68,7 @@ export function createVenueHud() {
   <div id="vNote" role="status" hidden></div>
 
   <div id="vTouchStick" hidden><i></i></div>
-  <button id="vJumpBtn" hidden title="Jump (Space)">Jump</button>
+  <button id="vJumpBtn" hidden aria-label="Jump">${icon('jumpIcon')}</button>
 
   <button id="vPrompt" hidden></button>
 
