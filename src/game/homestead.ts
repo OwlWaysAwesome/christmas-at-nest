@@ -2,6 +2,8 @@ import * as T from 'three';
 import { part, box, mesh, bake, lamp, puff, type Palette } from '../world/timber';
 import { createBonfireFlameMesh } from '../world/flame';
 import { plaque } from './trail';
+import { roofLights, windowGarland, doorWreath } from './exteriorDecor';
+import type { Exterior } from '../../server/plan.mjs';
 import type { BuildRecord } from './net';
 
 export const halfWidth = 3.2,
@@ -12,7 +14,13 @@ export function localPoint(r: BuildRecord, x: number, z: number) {
     s = Math.sin(r.yaw);
   return { x: (x - r.x) * c - (z - r.z) * s, z: (x - r.x) * s + (z - r.z) * c };
 }
-export function home(m: Palette, kind: string, accent: string, preview: boolean) {
+export function home(
+  m: Palette,
+  kind: string,
+  accent: string,
+  preview: boolean,
+  exterior?: Exterior,
+) {
   const root = new T.Group(),
     foot = part(root),
     roof = part(root),
@@ -52,6 +60,7 @@ export function home(m: Palette, kind: string, accent: string, preview: boolean)
       [rear, s * 1.96, -D, Math.PI],
     ] as const) {
       const w = part(g, x, 1.58, z, a);
+      if (exterior?.garlands) windowGarland(w, m, exterior.style, true);
       box(w, m.trim, 0, 0, 0.151, 1.46, 1.56, 0.14, 0.044);
       box(w, m.glass, 0, 0, 0.235, 1.24, 1.27, 0.03);
       box(w, m.trim, 0, 0, 0.26, 1.3, 0.066, 0.054);
@@ -71,22 +80,18 @@ export function home(m: Palette, kind: string, accent: string, preview: boolean)
   for (let i = 0; i < 5; i++) box(door, m.trim, 0.23 * (i + 1), 1.113, 0.068, 0.018, 2.17, 0.018);
   box(door, m.gold, 1.17, 1, 0.079, 0.094, 0.26, 0.046);
   puff(door, m.gold, 1.17, 1, 0.14, 0.071);
-  mesh(door, new T.TorusGeometry(0.347, 0.095, 7, 24), m.pine, 0.69, 1.53, 0.119);
-  for (let i = 0; i < 10; i++)
-    puff(
-      door,
-      i % 2 ? m.red : m.light,
-      0.69 + 0.34 * Math.cos(i * 0.628),
-      1.53 + 0.34 * Math.sin(i * 0.628),
-      0.205,
-      0.04,
-    );
+  if (exterior?.wreath ?? true)
+    doorWreath(part(door, 0.69, 1.53, 0.139), m, exterior?.style ?? 'classic');
   for (const side of [-1, 1]) lamp(front, m, side * 0.936, 2.1, D + 0.294, 0.72);
   // Separate gables and trim let the camera see the furnished room from any angle.
+  for (let j = -9; j <= 9; j++)
+    box(roof, m.cedar, 0, H - 0.03, (j * D * 2) / 19, W * 2, 0.08, (D * 2) / 19 - 0.006);
+  for (let j = -2; j <= 2; j++) box(roof, m.trim, j * 1.36, H - 0.125, 0, 0.145, 0.16, 2 * D);
   const run = honey ? D : W,
     span = honey ? W : D;
   const pitch = Math.atan2(rise, run);
   const g = part(roof, 0, H, 0, honey ? Math.PI / 2 : 0);
+  if (exterior?.lights) roofLights(g, exterior.style, run, span, rise, true);
   const triangle = new T.Shape();
   triangle.moveTo(-run, 0);
   triangle.lineTo(run, 0);
@@ -108,7 +113,6 @@ export function home(m: Palette, kind: string, accent: string, preview: boolean)
     box(slope, m.snow, 0, 0.265, 0, len + 0.098, 0.34, span * 2 + 1.51, 0.13);
     for (let i = 0; i < 12; i++) {
       const x = ((i + 0.5) * len) / 12 - len / 2;
-      puff(slope, m.light, x, -0.146, span + 0.72, 0.053);
       puff(slope, m.snow, x, 0.21, span + 0.71, 0.23, 0.146 + 0.04 * Math.cos(i * 3), 0.114);
     }
   }
@@ -151,7 +155,8 @@ export function home(m: Palette, kind: string, accent: string, preview: boolean)
   function name(r: BuildRecord) {
     plaque(canopy, r.label || 'Home', 2.758, 0, 0.532, 0.602, 'Built by ' + r.builderName);
   }
-  function cutaway(open: boolean, camera: T.Vector3) {
+  function cutaway(open: boolean, camera: T.Vector3, face?: number) {
+    if (face !== undefined) camera.set(10 * Math.sin(face), 0, 10 * Math.cos(face));
     roof.visible = !open;
     front.visible = !open || camera.z < 1.6;
     door.visible = front.visible;

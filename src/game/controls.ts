@@ -4,6 +4,10 @@ export const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 
 interface Commands {
+  view(): void;
+  chat(): void;
+  bonk(): void;
+  card(): void;
   jump(): void;
   wave(): void;
   interact(): void;
@@ -70,6 +74,11 @@ export function controls(commands: Commands) {
       };
 
   const shortcuts: Record<string, () => void> = {
+    KeyV: commands.view,
+    Enter: commands.chat,
+    Slash: commands.chat,
+    KeyX: commands.bonk,
+    KeyC: commands.card,
     Space: commands.jump,
     KeyE: commands.wave,
     KeyF: commands.interact,
@@ -97,7 +106,13 @@ export function controls(commands: Commands) {
     ) {
       return;
     }
-    if (modalOpen()) return;
+    if (
+      modalOpen() ||
+      (e.code === 'Enter' &&
+        e.target instanceof HTMLButtonElement &&
+        e.target.matches(':focus-visible'))
+    )
+      return;
     if (
       e.code === 'Space' &&
       e.target instanceof HTMLButtonElement &&
@@ -112,6 +127,8 @@ export function controls(commands: Commands) {
   window.addEventListener('keyup', (e) => keys.delete(e.code));
 
   const buttonBindings: Array<[string, () => void]> = [
+    ['chatToggle', commands.chat],
+    ['bonk', commands.bonk],
     ['jump', commands.jump],
     ['snowballBtn', commands.snowball],
     ['wave', commands.wave],
@@ -133,7 +150,7 @@ export function controls(commands: Commands) {
   }
 
   function read(dt: number) {
-    if (modalOpen()) {
+    if (modalOpen() || document.activeElement === element('chatLine')) {
       direction.set(0, 0);
       return { direction, run: false };
     }
@@ -177,5 +194,5 @@ export function controls(commands: Commands) {
     thumb.style.transform = 'translate(' + direction.x * 52 + '%,' + direction.y * 52 + '%)';
     return { direction, run };
   }
-  return { read, release };
+  return { read, release, held: (key: string) => keys.has(key) };
 }

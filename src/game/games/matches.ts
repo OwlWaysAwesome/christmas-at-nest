@@ -16,6 +16,8 @@ type Handlers = {
   clear: () => void;
   note: (msg: string) => void;
   bell: () => void;
+  reward: (sport: Sport, score: number) => string;
+  switchSport: (sport: Sport) => void;
 };
 export type Matches = ReturnType<typeof createMatches>;
 
@@ -43,6 +45,7 @@ export function createMatches(
     localDistance = 0,
     awaiting = false,
     clock = 0;
+  let snow: { from: string; to: string } | undefined;
   const samples = new Map<string, Sample>();
   const models = new Map<string, Actor>();
   const pool = new Map<string, Promise<Actor>>();
@@ -71,10 +74,12 @@ export function createMatches(
     }
   }
   function reset() {
+    el('vMatchSwitch').hidden = el('vMatchChoices').hidden = true;
     if (running || staging) h.venue()?.stepBack();
     hideActors();
     models.clear();
     samples.clear();
+    snow = undefined;
     requested = staging = running = awaiting = false;
     table = null;
     localDistance = lastSample = lastBoard = clock = 0;
@@ -242,6 +247,10 @@ export function createMatches(
       }
       return;
     }
+    if (msg.phase === 'dust') {
+      if (table?.id === msg.id && running) snow = msg;
+      return;
+    }
     if (msg.phase === 'sample') {
       if (table?.id === msg.id && !isResult()) samples.set(msg.from, msg);
       return;
@@ -263,6 +272,26 @@ export function createMatches(
       hideActors();
       board.hidden = signal.hidden = true;
       showPanel();
+      const self = me();
+      if (self?.done && previous?.phase !== 'result')
+        el('vRules').textContent += h.reward(msg.sport, msg.sport === 'Skiing' ? 450 : self.score);
+      const choice = el('vMatchSwitch');
+      const alternatives = el('vMatchChoices');
+      choice.hidden = false;
+      choice.onclick = () => {
+        alternatives.replaceChildren();
+        for (const sport of ['Bowling', 'Archery', 'Skiing'] as const) {
+          if (sport === msg.sport) continue;
+          const button = document.createElement('button');
+          button.textContent = sport;
+          button.onclick = () => {
+            reset();
+            h.switchSport(sport);
+          };
+          alternatives.append(button);
+        }
+        alternatives.hidden = !alternatives.hidden;
+      };
       return;
     }
     if (!msg.start) {
@@ -287,6 +316,7 @@ export function createMatches(
     if (previous?.turn !== msg.turn) {
       h.clear();
       samples.clear();
+      snow = undefined;
       if (running && msg.turn === net.selfId) {
         h.bell();
         h.note('Your frame');
@@ -398,6 +428,14 @@ export function createMatches(
       clock = t;
       return dt / 1000;
     },
+    toss() {
+      if (running && canPlay()) net.sendSport({ phase: 'dust', id: table!.id });
+    },
+    takeToss() {
+      const hit = snow;
+      snow = undefined;
+      return hit;
+    },
     sample(data: number[]) {
       if (!running || !canPlay() || performance.now() - lastSample < 55) return;
       lastSample = performance.now();
@@ -408,7 +446,14 @@ export function createMatches(
         data: data.map((x) => Math.round(Math.max(-999, Math.min(999, x)) * 1000) / 1000),
       });
     },
-    report(event: { pins?: number; x?: number; y?: number }) {
+    report(event: {
+      golden?: boolean;
+      bonus?: number;
+      perfect?: boolean;
+      pins?: number;
+      x?: number;
+      y?: number;
+    }) {
       if (!running || !canPlay()) return;
       awaiting = true;
       net.sendSport({ phase: 'score', id: table!.id, index: me()!.count, ...event });

@@ -59,8 +59,10 @@ export function createVenueHud() {
       <p id="vRules"></p>
       <div id="vRoster" class="vRows" aria-live="polite"></div>
       <p id="vWaiting" role="status"></p>
+      <div id="vMatchChoices" hidden class="vModalActions"></div>
       <div class="vModalActions">
         <button id="vLeaveMatch" class="vSecondary">Leave</button>
+        <button id="vMatchSwitch" hidden>Switch sport</button>
         <button id="vStartMatch" class="vPrimary">Start match</button>
       </div>
     </article>
@@ -72,6 +74,8 @@ export function createVenueHud() {
 
   <button id="vPrompt" hidden></button>
 
+  <button id="vBoost" hidden>Boost</button>
+  <div id="vBalls" hidden><button title="Ember Fastball" aria-label="Ember Fastball">1</button><button title="Frost Spinner" aria-label="Frost Spinner">2</button><button title="Ironwood Crusher" aria-label="Ironwood Crusher">3</button></div>
   <div id="vHelp" hidden>
     <div id="vPower" hidden><i></i></div>
     <span id="vHintText"></span>
@@ -86,11 +90,13 @@ export function createVenueHud() {
         <label for="vNameInput">Your name on the board</label>
         <input id="vNameInput" type="text" maxlength="22" autocomplete="off" placeholder="Your name" />
       </div>
-      <div id="vLeaderboard" class="vLeaderboard"></div>
+      <div id="vChoices" hidden class="vModalActions"></div>
+      <div id="vLeaderboard"  class="vLeaderboard"></div>
       <div class="vModalActions">
         <button id="vWalkDoor" class="vSecondary">Back to Door</button>
         <button id="vExitVillage" class="vSecondary">${icon('doorIcon')} Exit to Village</button>
-        <button id="vPlayAgain" class="vPrimary">Play Again</button>
+        <button id="vSwitch" class="vSecondary">Switch sport</button>
+        <button id="vPlayAgain"  class="vPrimary">Play Again</button>
       </div>
     </article>
   </div>
@@ -107,7 +113,7 @@ export function renderLeaderboardRows(
 ) {
   const subtitle = scoreUnitLabel(sport);
   if (!entries.length) {
-    container.innerHTML = `<div class="vBoardHead"><span>${sport} Board</span><small>${subtitle}</small></div><p class="vEmpty">No scores on the chalkboard yet — set the first village record!</p>`;
+    container.innerHTML = `<div class="vBoardHead"><span>${sport} Board</span><small>${subtitle}</small></div><p class="vEmpty">No scores on the chalkboard yet. Set the first village record!</p>`;
     return;
   }
   const rows = entries

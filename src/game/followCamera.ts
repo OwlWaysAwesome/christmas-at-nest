@@ -1,3 +1,5 @@
+import { seams, pitch, outer } from '../../server/plan.mjs';
+import type { BuildRecord } from './net';
 import * as T from 'three';
 import { villageBuildings as cottages, nearbyPines, nearbyForest } from './layout';
 import { terrainHeightAt } from '../world/env';
@@ -63,7 +65,9 @@ export function createCameraBoom(camera: T.PerspectiveCamera) {
     if (!canopy.containsPoint(anchor) && ray.intersectBox(canopy, hit))
       reach = Math.min(reach, hit.distanceTo(anchor) - 0.2);
   }
-  let clearance = 1;
+  const matrix = new T.Matrix4();
+  let boom = 0,
+    clearance = 1;
   return function present(
     rig: T.PerspectiveCamera,
     target: T.Vector3,
@@ -71,6 +75,8 @@ export function createCameraBoom(camera: T.PerspectiveCamera) {
     indoor: boolean,
     dt: number,
     snap: boolean,
+    home?: BuildRecord,
+    eyeHeight = 1.25,
   ) {
     if (camera.fov !== rig.fov) {
       camera.fov = rig.fov;
@@ -79,21 +85,58 @@ export function createCameraBoom(camera: T.PerspectiveCamera) {
     camera.position.copy(rig.position);
     camera.quaternion.copy(rig.quaternion);
     if (indoor) {
-      // Follow the stair from its open end. Keep the railing to the left of the avatar.
-      const rise = T.MathUtils.smootherstep(player.y, 0.68, 3.55);
-      const stairs =
-        T.MathUtils.smootherstep(player.x, 4.3, 6.46) *
-        T.MathUtils.smoothstep(player.y, 0.48, 1.88);
-      camera.position.x = T.MathUtils.lerp(camera.position.x, 6.88, stairs);
-      const distance = camera.position.z - target.z;
-      camera.position.z -= rise * Math.max(0, distance - 8.6) * 0.78;
-      camera.position.y = Math.min(camera.position.y, 6.61);
-      camera.position.y = Math.max(camera.position.y, 6.49 * rise);
-      camera.position.x = T.MathUtils.clamp(camera.position.x, -7, 7);
-      camera.lookAt(target);
+      // The virtual orbit keeps its zoom. Only shorten the rendered boom.
+      anchor.copy(player);
+      anchor.y += eyeHeight;
+      view.subVectors(rig.position, target);
+      const desired = view.length();
+      view.normalize();
+      ray.set(anchor, view);
+      local.copy(ray);
+      if (home) {
+        matrix.makeRotationY(home.yaw).setPosition(home.x, player.y, home.z).invert();
+        local.applyMatrix4(matrix);
+      }
+      let distance = desired <= 0.85 ? 0 : desired;
+      function wall(x: number, z: number, w: number, d: number, low: number, high: number) {
+        canopy.min.set(x - w / 2, low, z - d / 2);
+        canopy.max.set(x + w / 2, high, z + d / 2);
+        if (local.intersectBox(canopy, hit))
+          distance = Math.min(distance, Math.max(0, hit.distanceTo(local.origin) - 0.155));
+      }
+      if (home) {
+        wall(0, 0, 18, 18, -1, 0.035);
+        wall(0, 0, 18, 18, home.layout ? 2.18 : 2.1, 6);
+        if (home.layout) {
+          for (const e of seams)
+            if (home.layout.edges[e.i] !== '.' || outer(home.layout, e))
+              wall(e.x, e.z, e.vertical ? 0.22 : pitch, e.vertical ? pitch : 0.22, -1, 4);
+        } else {
+          for (const side of [-1, 1]) {
+            wall(3.2 * side, 0, 0.23, 6, -1, 4);
+            wall(0, side * 2.8, 7, 0.23, -1, 4);
+          }
+        }
+      } else {
+        for (const side of [-1, 1]) {
+          wall(7.9 * side, -18, 0.43, 11, 0, 8);
+          wall(0, -18 + 5.5 * side, 17, 0.5, 0, 8);
+        }
+        wall(0, -18, 17, 12, 6.8, 11);
+        wall(0, -18, 17, 12, -1, 0.43);
+        wall(-1.08, -18, 13.62, 11, 3.13, 3.74);
+        wall(5.65, -21.98, 4.4, 3, 3.26, 3.74);
+        if (player.x > 3)
+          for (let j = 0; j < 17; j++)
+            wall(6.82, -14.1 - ((j + 0.5) * 6.4) / 17, 2.16, 0.387, 0, 0.45 + ((j + 1) * 3.3) / 17);
+      }
+      boom = Math.min(distance, snap ? distance : T.MathUtils.damp(boom, distance, 9, dt));
+      camera.position.copy(anchor).addScaledVector(view, boom);
+      camera.quaternion.copy(rig.quaternion);
       clearance = 1;
-      return;
+      return boom;
     }
+    boom = 0;
     anchor.copy(player);
     anchor.y += 1.16;
     const distance = anchor.distanceTo(rig.position);

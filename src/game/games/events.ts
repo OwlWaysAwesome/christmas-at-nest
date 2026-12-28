@@ -30,6 +30,8 @@ export interface VenueContext {
     wind?: { speed: number; dir: number } | null;
     prompt?: string | null;
     showJump?: boolean;
+    boost?: number;
+    rushing?: boolean;
   }): void;
   note(label: string, accent?: 'gold' | 'mint' | 'rose'): void;
   burst(position: T.Vector3, color: number, count?: number): void;
@@ -58,9 +60,10 @@ export interface Venue {
   isPlaying(): boolean;
   stepBack(): void;
   startActivity(): void;
-  press(): void;
+  press(pointer?: T.Vector2 | null): void;
   release(): void;
   jump(): void;
+  key?(code: string): void;
   onClickWorld(ray: T.Raycaster): 'exit' | 'start' | null;
   update(dt: number, elapsed: number, input: VenueInput): void;
   getStatus(): Record<string, unknown>;
@@ -73,14 +76,14 @@ export interface ScoreboardCallbacks {
 }
 
 export function formatScore(sport: Sport, score: number): string {
-  if (sport === 'Skiing') return `${Math.round(score).toLocaleString()} m`;
+  if (sport === 'Skiing') return `${Math.round(score).toLocaleString()} pts`;
   return `${Math.round(score)} pts`;
 }
 
 export function scoreUnitLabel(sport: Sport): string {
-  if (sport === 'Skiing') return 'Furthest distance wins';
-  if (sport === 'Archery') return '3 rounds · 9 arrows · 90 pts max';
-  return '5 rounds · authentic ten-pin scoring';
+  if (sport === 'Skiing') return 'Distance + gates, stars and tricks';
+  if (sport === 'Archery') return '9 arrows · combos up to ×4';
+  return '5 rounds · two golden pins';
 }
 
 export type LeaderboardList = LeaderboardEntry[];

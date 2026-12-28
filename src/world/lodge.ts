@@ -292,6 +292,20 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
   bake(shell);
   const hinge = part(shell, -1.11, 0.4, 5.84);
   at(hinge, doorInteractive, 1.11, 0, 0);
+  // The inward face travels with the same hinge as the porch wreath.
+  const innerDoor = part(doorInteractive, 0, 0, -0.13, Math.PI);
+  for (let i = -3; i <= 3; i++)
+    box(innerDoor, m.red, i * 0.293, 1.43, 0.025, 0.285, 2.76, 0.065, 0.015);
+  for (const s of sig) {
+    box(innerDoor, m.trim, s * 0.43, 0.68, 0.075, 0.73, 0.86, 0.055, 0.022);
+    box(innerDoor, m.red, s * 0.43, 0.68, 0.107, 0.65, 0.77, 0.035, 0.014);
+  }
+  box(innerDoor, m.oak, 0, 1.98, 0.077, 0.93, 0.93, 0.07).rotation.z = Math.PI / 4;
+  box(innerDoor, m.glass, 0, 1.98, 0.117, 0.79, 0.79, 0.04).rotation.z = Math.PI / 4;
+  box(innerDoor, m.oak, 0, 1.98, 0.15, 1.19, 0.055, 0.04);
+  box(innerDoor, m.oak, 0, 1.98, 0.15, 0.055, 1.19, 0.04);
+  box(innerDoor, m.gold, -0.8, 1.25, 0.13, 0.125, 0.29, 0.06, 0.025);
+  puff(innerDoor, m.gold, -0.8, 1.29, 0.216, 0.09);
   bake(doorInteractive);
 
   // The landing and stair remain visible from both levels.
@@ -323,6 +337,17 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     box(room, m.trim, x, 3.92, -5.22, 0.22, 7.27, 0.22);
   for (const x of [-6.45, 1.1]) windowAt(room, x, 5.33, -5.19, 1.17, 1.85);
   box(room, m.oak, 5.6, 3.54, -3.92, 4.36, 0.32, 2.88);
+  for (const s of sig) {
+    for (const x of [3.84, 6.33])
+      for (const y of [2.04, 5.66]) windowAt(room, x * s, y, 5.31, 1.28, 1.55, Math.PI);
+    for (const y of [0.72, 1.11, 3.56, 4.06, 6.82])
+      box(room, m.oak, s * 4.5, y, 5.28, 6.77, 0.12, 0.17);
+    for (const x of [1.18, 2.65, 5.08, 7.62]) box(room, m.trim, s * x, 3.7, 5.25, 0.16, 6.7, 0.2);
+    box(room, m.cedar, s * 1.15, 1.85, 5.56, 0.14, 2.91, 0.58);
+  }
+  box(room, m.oak, 0, 3.3, 5.52, 2.46, 0.17, 0.64);
+  for (let j = -8; j <= 8; j++) box(room, m.oak, -1, 3.32, j * 0.62, 13.38, 0.09, 0.608);
+  for (const z of [-4, -2, 0, 2, 4]) box(room, m.trim, -1, 3.23, z, 13.4, 0.16, 0.19);
   const guard = part(hall);
   box(guard, m.honey, 4.63, 4.4, -2.48, 2.48, 0.11, 0.13);
   for (let i = 0; i < 7; i++) box(guard, m.oak, 3.48 + 0.37 * i, 4.02, -2.48, 0.086, 0.85, 0.086);
@@ -701,40 +726,6 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
   });
 
   let mode: CottageViewMode = 'exterior';
-  // An expanding, opaque opening removes only the obstructing front wall.
-  // The roof and chimneys stay attached on both sides of the threshold.
-  const radius = { value: 0 };
-  const facadeMaterials = new Map<T.Material, T.Material>();
-  shell.traverse((obj) => {
-    if (!(obj instanceof T.Mesh)) return;
-    const source: T.Material = obj.material;
-    if (!facadeMaterials.has(source)) {
-      const copy = source.clone();
-      copy.customProgramCacheKey = () => source.customProgramCacheKey() + '-door-v2';
-      copy.onBeforeCompile = (shader, renderer) => {
-        source.onBeforeCompile.call(copy, shader, renderer);
-        shader.uniforms.uOpening = radius;
-        shader.vertexShader =
-          'varying vec2 vOpening;\n' +
-          shader.vertexShader.replace(
-            '#include <project_vertex>',
-            `
-          vOpening=(modelMatrix*vec4(transformed,1.)).xy;
-          #include <project_vertex>`,
-          );
-        shader.fragmentShader =
-          'uniform float uOpening; varying vec2 vOpening;\n' +
-          shader.fragmentShader.replace(
-            '#include <clipping_planes_fragment>',
-            `
-          #include <clipping_planes_fragment>
-          if(length(vOpening-vec2(0.,1.96))<uOpening) discard;`,
-          );
-      };
-      facadeMaterials.set(source, copy);
-    }
-    obj.material = facadeMaterials.get(source)!;
-  });
   let reveal = 0,
     doorOpen = 0,
     approach = false;
@@ -744,8 +735,7 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
   });
   function draw() {
     const k = T.MathUtils.smootherstep(reveal, 0, 1);
-    radius.value = k * 10.8;
-    shell.visible = reveal < 1;
+    shell.visible = true;
     hall.visible = reveal > 0 || doorOpen > 0;
     for (const section of [shell, hall]) {
       if (section.visible && !section.parent) root.add(section);
@@ -774,11 +764,6 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     photoFrames: frames,
     workshop,
     showLevel(height: number) {
-      const edge = workshop.reveal(height);
-      guard.visible = edge > 4.64;
-      tree.visible = edge > -6.12;
-      frames[0].mesh.visible = edge > -3.26;
-      frames[1].mesh.visible = edge > 1.08;
       const rise = T.MathUtils.smootherstep(height, 0.65, 3.5);
       // Tuck the foreground garland behind the lintel before the camera reaches it.
       lintelRibbon.position.y = rise * 0.97;
@@ -788,7 +773,7 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     },
     setViewMode,
     approachDoor(x: number, z: number, instant: boolean) {
-      approach = Math.abs(x) < 1.72 && z <= -9.7 && z > -13.2;
+      approach = Math.abs(x) < 1.72 && z <= -9.7 && z > -14.08;
       for (const cd of cottageDoors) {
         cd.approach = Math.hypot(x - cd.doorX, z - cd.doorZ) < 2.65;
         if (instant) {
@@ -797,14 +782,14 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
         }
       }
       if (instant) {
-        doorOpen = approach || mode !== 'exterior' ? 1 : 0;
+        doorOpen = approach ? 1 : 0;
         draw();
       }
     },
     update(dt: number, t: number) {
       const open = mode !== 'exterior';
       const k = T.MathUtils.clamp(reveal + (open ? 1 : -1) * dt * 3.3, 0, 1);
-      const swing = T.MathUtils.clamp(doorOpen + (open || approach ? 1 : -1) * dt * 2.75, 0, 1);
+      const swing = T.MathUtils.clamp(doorOpen + (approach ? 1 : -1) * dt * 2.75, 0, 1);
       if (k !== reveal || doorOpen !== swing) {
         reveal = k;
         doorOpen = swing;

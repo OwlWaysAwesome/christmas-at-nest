@@ -117,8 +117,8 @@
 #floorGrid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  grid-template-rows: repeat(5, 1fr);
+  grid-template-columns: repeat(var(--cells), 1fr);
+  grid-template-rows: repeat(var(--cells), 1fr);
   width: min(100%, 46vh, 340px);
   aspect-ratio: 1;
   touch-action: none;
@@ -164,8 +164,8 @@
   position: absolute;
   z-index: 2;
   translate: -50% -50%;
-  width: 18%;
-  height: 8%;
+  width: calc(90% / var(--cells));
+  height: calc(40% / var(--cells));
   border: none;
   border-radius: 0;
   padding: 0;
@@ -175,8 +175,8 @@
 }
 #planEditor .edge.upright,
 #planEditor .edge.upright:hover:enabled {
-  width: 8%;
-  height: 18%;
+  width: calc(40% / var(--cells));
+  height: calc(90% / var(--cells));
 }
 #planEditor .edge:disabled {
   pointer-events: none;

@@ -38,29 +38,29 @@ const { chromium } = require('playwright-core'),
     await hit('#designHouse');
     await shot('blank');
     if (mobile) {
-      for (const i of [5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23])
+      for (const i of [15, 16, 17, 22, 23, 24, 25, 26, 29, 30, 31, 32, 33, 37, 38, 39])
         await hit('[data-tile="' + i + '"]');
     } else {
       const box = await p.locator('#floorGrid').boundingBox();
       for (let row = 0; row < 5; row++) {
-        const y = box.y + (box.height * (row + 0.5)) / 5;
-        await p.mouse.move(box.x + box.width * (row === 4 ? 0.3 : 0.1), y);
+        const y = box.y + (box.height * (row + 1.5)) / 7;
+        await p.mouse.move(box.x + (box.width * (row === 4 ? 2.5 : 1.5)) / 7, y);
         await p.mouse.down();
-        await p.mouse.move(box.x + box.width * (row === 4 ? 0.7 : 0.9), y, { steps: 9 });
+        await p.mouse.move(box.x + (box.width * (row === 4 ? 4.5 : 5.5)) / 7, y, { steps: 9 });
         await p.mouse.up();
       }
     }
     await hit('#outlinePlan');
     assert.equal(await p.isDisabled('#usePlan'), true);
-    await hit('[data-edge="27"]');
+    await hit('[data-edge="45"]');
     await hit('[data-tool="p"]');
-    for (const j of mobile ? [5, 7, 26, 28, 47, 53] : [1, 3, 26, 28, 47, 53])
+    for (const j of mobile ? [15, 17, 44, 46, 86, 94] : [9, 11, 44, 46, 86, 94])
       await hit('[data-edge="' + j + '"]');
     if (!mobile) {
       await hit('[data-tool="w"]');
-      for (const j of [5, 6, 8, 9]) await hit('[data-edge="' + j + '"]');
+      for (const j of [15, 16, 18, 19]) await hit('[data-edge="' + j + '"]');
       await hit('[data-tool="d"]');
-      await hit('[data-edge="7"]');
+      await hit('[data-edge="17"]');
     }
     await hit('#coverPlan');
     await hit('#clearPlan');
@@ -396,7 +396,7 @@ const { chromium } = require('playwright-core'),
       await walk(-4.4, 0.95);
       await shot('axe');
       await hit('#interactBtn');
-      await until(() => window.__nest.builds.inventory.timber === 4);
+      await until(() => window.__nest.builds.inventory.timber === 6);
       await shot('next', 2300);
       const { plotTarget, route } = (await state()).builds;
       console.log({ plotTarget, route });
@@ -409,16 +409,16 @@ const { chromium } = require('playwright-core'),
       assert.equal((await state()).label, 'Draw your home');
       await hit('#interactBtn');
       await shot('first-grid');
-      assert.ok(await p.isVisible('[data-tile=\"12\"].suggested'));
-      for (const i of [6, 7, 8, 11, 12, 13, 16, 17, 18]) await hit('[data-tile="' + i + '"]');
+      assert.ok(await p.isVisible('[data-tile=\"24\"].suggested'));
+      for (const i of [16, 17, 18, 23, 24, 25, 30, 31, 32]) await hit('[data-tile="' + i + '"]');
       await shot('first-floor');
       assert.ok(await p.isVisible('#outlinePlan.suggested'));
       await hit('#outlinePlan');
       await shot('first-edges');
-      assert.ok(await p.isVisible('[data-edge=\"22\"].suggested'));
-      await hit('[data-edge="22"]');
+      assert.ok(await p.isVisible('[data-edge=\"38\"].suggested'));
+      await hit('[data-edge="38"]');
       await hit('[data-tool="p"]');
-      await hit('[data-edge="21"]');
+      await hit('[data-edge="37"]');
       await shot('first-window');
       await hit('#coverPlan');
       await shot('first-roof');
@@ -433,7 +433,7 @@ const { chromium } = require('playwright-core'),
       await hit('#houseSubmitBtn');
       await until(() => window.__nest.builds.houses === 1);
       await shot('first-home', 1500);
-      assert.equal((await state()).builds.inventory.timber, 0);
+      assert.equal((await state()).builds.inventory.timber, 3);
       await p.reload();
       await until(() => window.__nest?.builds?.houses === 1);
       await shot('first-done');
@@ -490,7 +490,7 @@ const { chromium } = require('playwright-core'),
         assert.match((await state()).label, /Chop fir/);
         await press('f');
         await until(() => window.__nest.builds.chopping);
-        await until(() => window.__nest.builds.inventory.timber === 4);
+        await until(() => window.__nest.builds.inventory.timber === 6);
         await shot('harvested', 1500);
         assert.ok((await state()).builds.firs[0].scale < 0.1);
       }
@@ -565,12 +565,12 @@ const { chromium } = require('playwright-core'),
       await shot('chopping', 740);
       await shot('strike', 350);
       await shot('swing', 260);
-      await until(() => window.__nest.builds.inventory.timber === 4);
+      await until(() => window.__nest.builds.inventory.timber === 6);
       await wait(940);
       await walk(-4.98, 3.46);
       await walk(-8.15, 3.18);
       await press('f');
-      await until(() => window.__nest.builds.inventory.timber === 8);
+      await until(() => window.__nest.builds.inventory.timber === 12);
       await wait(1100);
       await press('b');
       await design();
@@ -592,7 +592,7 @@ const { chromium } = require('playwright-core'),
       await walk(-42.25, 13.94);
       await wait(560);
       await press('f');
-      await until(() => window.__nest.builds.inventory.timber === 4);
+      await until(() => window.__nest.builds.inventory.timber === 11);
       await click('#mapBtn');
       await click('.atlas [data-waypoint="homes"]');
       await walk(home.x, home.z + 5.2);
@@ -600,25 +600,23 @@ const { chromium } = require('playwright-core'),
       await walk(home.x, home.z + 0.47, 0.27);
       await shot('inside', 1300);
       assert.ok((await state()).builds.room);
-      await walk(home.x, home.z - 2.42, 0.22);
+      await walk(home.x, home.z - 2.94, 0.22);
       const rear = (await state()).p;
       assert.ok(rear[1] < home.z - 2.1, 'The internal door must let the player through');
-      await walk(home.x + 1.25, home.z - 2.42, 0.28);
+      await walk(home.x + 1.5, home.z - 2.94, 0.28);
       await p.keyboard.down('w');
       await wait(720);
       await p.keyboard.up('w');
-      assert.ok((await state()).p[1] > home.z - 3, 'The rear window must behave as a wall');
-      await walk(home.x, home.z - 2.42, 0.17);
+      assert.ok((await state()).p[1] > home.z - 3.6, 'The rear window must behave as a wall');
+      await walk(home.x, home.z - 2.94, 0.17);
       await walk(home.x, home.z + 0.48, 0.22);
       await press('b');
       await shot('furnish');
-      await p
-        .locator('#buildItems button')
-        .filter({ hasText: 'Knit pouf' })
-        .click({ timeout: 4500 });
-      await p.mouse.click(382, 273);
+      await p.locator('#roomList button').filter({ hasText: 'Knit pouf' }).click({ timeout: 4500 });
+      // Nudge the pouf a tile left of the central aisle.
+      for (let step = 0; step < 3; step++) await press('Shift+ArrowLeft');
       await shot('item');
-      await click('#buildPlaceBtn');
+      await click('#roomPlace');
       await press('b');
       await shot('furnished');
       assert.equal((await state()).builds.home.room.length, 1);
@@ -630,15 +628,15 @@ const { chromium } = require('playwright-core'),
       await until(() => window.__nest.interactLabel === 'Stand up', 2000);
       await press('f');
       await walk(home.x, home.z + 0.48);
-      await walk(home.x, home.z + 5.4);
+      await walk(home.x, home.z + 8.4);
       await shot('backout');
       await press('b');
       await shot('owned');
       await p.getByText('Layout', { exact: true }).click({ timeout: 5000 });
       await click('[data-tool="p"]');
-      await click('[data-edge="0"]');
+      await click('[data-edge="8"]');
       await click('#usePlan');
-      await until(() => window.__nest.builds.home.layout.edges[0] === 'p');
+      await until(() => window.__nest.builds.home.layout.edges[8] === 'p');
       await press('b');
       await click('#buildRotateBtn');
       await shot('rotating');
@@ -655,14 +653,14 @@ const { chromium } = require('playwright-core'),
       await p.reload();
       await until(() => window.__nest?.builds?.home?.label === 'Juniper', 24000);
       assert.equal((await state()).builds.home.room.length, 1);
-      assert.equal((await state()).builds.home.layout.edges[0], 'p');
+      assert.equal((await state()).builds.home.layout.edges[8], 'p');
       await press('b');
       await p.getByText('Recycle', { exact: true }).first().click({ timeout: 5000 });
       await click('#keepBuild');
       await p.locator('#buildItems button.reclaim').click();
       await click('#recycleBuild');
       await until(() => window.__nest.builds.houses === 0);
-      assert.equal((await state()).builds.inventory.timber, 12);
+      assert.equal((await state()).builds.inventory.timber, 18);
       console.log('Recycled OK');
     }
     assert.deepEqual(errors, []);

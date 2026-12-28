@@ -37,6 +37,7 @@ export interface ValleyHandle {
   shelter: T.Group;
   wishingTreeRoot: T.Group;
   wishingTreeTop: T.Vector3;
+  cocoaStump: T.Object3D;
   bellInteractive: T.Object3D;
   lanternBasketInteractive: T.Object3D;
   bridgeDeckHeight(x: number, z: number): number | null;
@@ -593,7 +594,8 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
   stump.position.set(0.0, 0.32, 3.25);
   stump.castShadow = true;
   stump.receiveShadow = true;
-  bonfireGroup.add(stump);
+  const cocoaStand = part(bonfireGroup);
+  cocoaStand.add(stump);
   const mugMat = new T.MeshStandardMaterial({ color: '#c8343e', roughness: 0.35 });
   const cocoaMat = new T.MeshBasicMaterial({ color: '#5c311b' });
   for (const [mx, mz] of [
@@ -602,15 +604,17 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
   ]) {
     const mug = new T.Mesh(new T.CylinderGeometry(0.078, 0.07, 0.15, 12), mugMat);
     mug.position.set(mx, 0.72, mz);
-    bonfireGroup.add(mug);
-    mesh(bonfireGroup, new T.TorusGeometry(0.054, 0.014, 6, 12), mugMat, mx + 0.084, 0.735, mz);
+    cocoaStand.add(mug);
+    mesh(cocoaStand, new T.TorusGeometry(0.054, 0.014, 6, 12), mugMat, mx + 0.084, 0.735, mz);
     const cocoa = new T.Mesh(new T.CircleGeometry(0.068, 10).rotateX(-Math.PI / 2), cocoaMat);
     cocoa.position.set(mx, 0.796, mz);
-    bonfireGroup.add(cocoa);
+    cocoaStand.add(cocoa);
   }
 
   // -------------------------------------------------------------------------
+  cocoaStand.removeFromParent();
   bake(bonfireGroup);
+  bonfireGroup.add(cocoaStand);
   bonfireGroup.add(flameOuter.mesh);
   const steam = createParticleSystem({
     preset: 'mist',
@@ -992,6 +996,7 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
     shelter,
     wishingTreeRoot,
     wishingTreeTop,
+    cocoaStump: cocoaStand,
     bellInteractive: bellArch,
     lanternBasketInteractive: basketGroup,
     bridgeDeckHeight,

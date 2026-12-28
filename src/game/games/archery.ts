@@ -1,16 +1,6 @@
 import { colors } from './matches';
 import * as T from 'three';
-import {
-  at,
-  bake,
-  box,
-  haze,
-  lamp,
-  mesh,
-  palette,
-  part,
-  puff,
-} from '../../world/timber';
+import { at, bake, box, haze, lamp, mesh, palette, part, puff } from '../../world/timber';
 import { createBonfireFlameMesh } from '../../world/flame';
 import { cloneRepeatTexture } from '../../world/pbrAssets';
 import type { Actor } from '../cast';
@@ -45,9 +35,30 @@ interface RoundConfig {
 }
 
 const ROUNDS: RoundConfig[] = [
-  { name: 'Courtyard · 16m', distance: 16, windMin: 0.0, windMax: 0.35, pendulumAmp: 0, pendulumFreq: 0 },
-  { name: 'Meadow · 23m', distance: 23, windMin: 1.4, windMax: 2.5, pendulumAmp: 0, pendulumFreq: 0 },
-  { name: 'Timberline · 29m', distance: 29, windMin: 2.2, windMax: 3.6, pendulumAmp: 0.24, pendulumFreq: 1.15 },
+  {
+    name: 'Lantern warmup · 16m',
+    distance: 16,
+    windMin: 0.0,
+    windMax: 0.35,
+    pendulumAmp: 0,
+    pendulumFreq: 0,
+  },
+  {
+    name: 'Woodland crossing · 22m',
+    distance: 22,
+    windMin: 1.4,
+    windMax: 2.5,
+    pendulumAmp: 0,
+    pendulumFreq: 0,
+  },
+  {
+    name: 'Blizzard finale · 28m',
+    distance: 28,
+    windMin: 2.2,
+    windMax: 3.6,
+    pendulumAmp: 0.24,
+    pendulumFreq: 1.15,
+  },
 ];
 const ARROWS_PER_ROUND = 3;
 
@@ -58,7 +69,12 @@ function linkRod(obj: T.Object3D, a: T.Vector3, b: T.Vector3, r: number) {
   obj.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
 }
 
-function createArrowMesh(woodMat: T.Material, ironMat: T.Material, fletchMat: T.Material, creamMat: T.Material) {
+function createArrowMesh(
+  woodMat: T.Material,
+  ironMat: T.Material,
+  fletchMat: T.Material,
+  creamMat: T.Material,
+) {
   const g = new T.Group();
   const shaft = new T.Mesh(new T.CylinderGeometry(0.011, 0.011, 0.92, 8).rotateX(PI / 2), woodMat);
   shaft.position.z = -0.46;
@@ -168,9 +184,9 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     forestGroup.add(tree);
   }
 
-  // Warm village lantern posts illuminating the range at 16m, 23m, and 29m!
+  // Warm village lantern posts illuminating the range at 16m, 22m, and 28m!
   const rangeFixtures = part(root);
-  for (const dist of [10, 16, 23, 29]) {
+  for (const dist of [10, 16, 22, 28]) {
     for (const s of [-1, 1]) {
       const lx = s * 4.55;
       const lz = SHOOT_Z - dist;
@@ -260,7 +276,11 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
   const bowStand = part(root, 2.55, DECK_Y, 0.45);
   mesh(bowStand, new T.CylinderGeometry(0.24, 0.21, 0.72, 14), m.oak, 0, 0.36, 0);
   mesh(bowStand, new T.TorusGeometry(0.24, 0.025, 6, 20).rotateX(PI / 2), m.trim, 0, 0.62, 0);
-  const ironMat = new T.MeshStandardMaterial({ color: '#2b3240', metalness: 0.68, roughness: 0.36 });
+  const ironMat = new T.MeshStandardMaterial({
+    color: '#2b3240',
+    metalness: 0.68,
+    roughness: 0.36,
+  });
   for (let i = 0; i < 6; i++) {
     const ang = (i / 6) * PI * 2;
     const ar = createArrowMesh(m.cedar, ironMat, m.red, m.snow);
@@ -313,6 +333,70 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
   const pendulumPivot = part(targetAnchor, 0, 4.05, 0);
   const targetBoard = part(pendulumPivot, 0, TARGET_Y - 4.05, 0);
 
+  const track = part(targetAnchor);
+  const deer = part(easelStand, 0, 0, -0.48);
+  for (const side of [-1, 1]) {
+    box(track, m.oak, 0, 0.12, side * 0.38, 7, 0.13, 0.14);
+    puff(deer, m.oak, side * 0.78, 1.47, 0, 0.68, 0.52, 0.32);
+    box(deer, m.trim, side * 0.91, 0.78, 0, 0.18, 1.32, 0.2).rotation.z = side * 0.14;
+    box(deer, m.gold, 1.61 + side * 0.16, 3.04, 0, 0.07, 0.65, 0.08).rotation.z = -side * 0.49;
+    box(deer, m.gold, 1.61 + side * 0.31, 3.13, 0, 0.25, 0.07, 0.08);
+  }
+  box(deer, m.oak, 1.26, 2, 0, 0.45, 1.5, 0.52, 0.12).rotation.z = -0.43;
+  puff(deer, m.oak, 1.65, 2.63, 0, 0.51, 0.36, 0.34);
+  puff(deer, m.red, 2.09, 2.62, 0, 0.14);
+  puff(deer, m.trim, 1.69, 2.71, 0.33, 0.05);
+  box(deer, m.red, 1.45, 2.29, 0, 0.62, 0.21, 0.6, 0.06).rotation.z = -0.43;
+  bake(deer);
+  bake(track);
+  const extras = [-1, 1].flatMap((side) => {
+    const lantern = part(targetAnchor, side * 1.95, 1, 0);
+    lamp(lantern, m, 0, 0, 0, 1.48);
+    bake(lantern);
+    haze(lantern, halo, 0, 0, 0.14, 2.3, 2.3, 0.85);
+    const cone = part(targetAnchor, side * 2.76, 0, 0);
+    for (let i = 0; i < 4; i++)
+      puff(
+        cone,
+        i === 3 ? m.gold : m.oak,
+        0,
+        i * 0.136 - 0.18,
+        0,
+        0.31 - i * 0.04,
+        0.16,
+        0.28 - i * 0.04,
+      );
+    bake(cone);
+    return [
+      { obj: lantern, side, stage: 0, base: 12 },
+      { obj: cone, side, stage: 1, base: 15 },
+    ];
+  });
+  const jewel = part(targetBoard, 0, 1.43, 0);
+  puff(
+    jewel,
+    new T.MeshStandardMaterial({ color: 0xffbf37, emissive: 0xa85f04, metalness: 0.35 }),
+    0,
+    0,
+    0,
+    0.32,
+  );
+  box(jewel, m.gold, 0, 0.33, 0, 0.14, 0.14, 0.14);
+  haze(jewel, halo, 0, 0, 0.2, 2.1, 2.1, 0.7);
+  extras.push({ obj: jewel, side: 0, stage: 2, base: 25 });
+  const ribbon = mesh(
+    root,
+    new T.CylinderGeometry(0.012, 0.036, 1, 7),
+    new T.MeshBasicMaterial({ color: 0xffda69 }),
+    0,
+    0,
+    0,
+  );
+  ribbon.visible = false;
+  let perfect = false,
+    combo = 0,
+    shatter = false;
+
   // Woven straw bale backing + stitched linen target face
   const strawMat = new T.MeshStandardMaterial({ color: '#c49b57', roughness: 0.94 });
   const bale = mesh(
@@ -331,14 +415,28 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
   mesh(targetBoard, new T.CircleGeometry(TARGET_RADIUS, 44), faceMat, 0, 0, -0.005);
   // Subtle hemp ropes connecting pendulum pivot to target in Round 3
   const ropeMat = new T.MeshStandardMaterial({ color: '#a88c62', roughness: 0.95 });
-  const ropeL = mesh(pendulumPivot, new T.CylinderGeometry(0.02, 0.02, 1.35, 6), ropeMat, -0.58, -0.72, -0.15);
-  const ropeR = mesh(pendulumPivot, new T.CylinderGeometry(0.02, 0.02, 1.35, 6), ropeMat, 0.58, -0.72, -0.15);
+  const ropeL = mesh(
+    pendulumPivot,
+    new T.CylinderGeometry(0.02, 0.02, 1.35, 6),
+    ropeMat,
+    -0.58,
+    -0.72,
+    -0.15,
+  );
+  const ropeR = mesh(
+    pendulumPivot,
+    new T.CylinderGeometry(0.02, 0.02, 1.35, 6),
+    ropeMat,
+    0.58,
+    -0.72,
+    -0.15,
+  );
   ropeL.rotation.z = -0.18;
   ropeR.rotation.z = 0.18;
   ropeL.visible = ropeR.visible = false;
 
   // Fluttering Linen Wind Pennant beside the target so players read wind visually!
-  const pennantGroup = part(targetAnchor, 2.7, 0, 0.5);
+  const pennantGroup = part(targetAnchor, 3.91, 0, 0.5);
   box(pennantGroup, m.oak, 0, 1.6, 0, 0.1, 3.2, 0.1);
   puff(pennantGroup, m.gold, 0, 3.24, 0, 0.08);
   const flagGeo = new T.PlaneGeometry(1.15, 0.36, 12, 2);
@@ -472,6 +570,8 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
   }
   function setupRound(idx: number) {
     roundIdx = idx;
+    for (const e of extras) e.obj.visible = e.stage === idx;
+    track.visible = deer.visible = idx === 1;
     arrowInRound = 0;
     const cfg = ROUNDS[idx];
     const targetZ = SHOOT_Z - cfg.distance;
@@ -509,16 +609,17 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     const activeArrow = arrows[totalArrowsShot];
     const cfg = ROUNDS[roundIdx];
     const dist = cfg.distance;
-    const speed = lerp(24, 44, smooth(drawPower, 0.08, 1.0));
+    perfect = drawPower >= 0.85 && holdDuration <= 1;
+    const speed = perfect ? 50 : lerp(24, 44, smooth(drawPower, 0.08, 1.0));
 
     // Launch from nock/bow position aimed directly toward the player's aim point
-    // (real gravity drop means player naturally aims slightly higher at 23m & 29m, or draws fuller!)
+    // (real gravity drop means player naturally aims slightly higher at 22m & 28m, or draws fuller!)
     const startPos = bow.position.clone();
-    const toAim = aim.clone().sub(startPos);
+    const toAim = sightGroup.position.clone().sub(startPos);
     // Subtle calibrated sight compensation for 16m zeroing so aiming center at full draw hits near center at 16m
-    const zeroFlightT = dist / 44;
-    const naturalGravityDrop = 0.5 * 9.81 * zeroFlightT * zeroFlightT;
-    toAim.y += naturalGravityDrop * 0.62;
+    const zeroFlightT = dist / (perfect ? 50 : 44);
+    const naturalGravityDrop = 0.5 * (perfect ? 6.2 : 9.81) * zeroFlightT * zeroFlightT;
+    toAim.y += naturalGravityDrop * (perfect ? 1 : 0.82);
     toAim.normalize();
 
     arrowPos.copy(startPos);
@@ -534,8 +635,10 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     lastImpactPos.copy(hitPos);
     const activeArrow = arrows[totalArrowsShot];
 
+    ribbon.visible = false;
     if (missedGround) {
-      if(match.playing)match.report({x:2,y:2});
+      combo = 0;
+      if (match.playing) match.report({ x: 2, y: 2 });
       ctx.note('Short · Snowbank', 'rose');
       ctx.audio.cue('step');
       ctx.burst(hitPos, 0xdcecff, 26);
@@ -548,21 +651,41 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     const dy = hitPos.y - boardWorldCenter.y;
     const r = Math.hypot(dx, dy);
 
+    const extra = extras.find(
+      (e) => e.obj.visible && e.obj.getWorldPosition(V()).distanceTo(hitPos) < 0.42,
+    );
+    const onFace = r <= TARGET_RADIUS && !extra;
+    const base =
+      extra?.base ?? (onFace ? clamp(10 - Math.floor((r / TARGET_RADIUS) * 10), 1, 10) : 0);
+    combo = base >= 7 ? Math.min(4, combo + 1) : 0;
+    const pts = Math.round(base * Math.max(1, combo) * (perfect ? 1.2 : 1));
+    score += pts;
     if (match.playing) {
       const local = targetBoard.worldToLocal(hitPos.clone());
-      match.report(
-        r <= TARGET_RADIUS
-          ? { x: local.x / TARGET_RADIUS, y: local.y / TARGET_RADIUS }
-          : { x: 2, y: 2 },
-      );
+      match.report({
+        x: onFace ? local.x / TARGET_RADIUS : 2,
+        y: onFace ? local.y / TARGET_RADIUS : 2,
+        bonus: extra?.base,
+        perfect,
+      });
     }
-    if (r <= TARGET_RADIUS) {
-      const pts = clamp(10 - Math.floor((r / TARGET_RADIUS) * 10), 1, 10);
-      score += pts;
-      ctx.note(pts === 10 ? 'Bullseye!  +10' : pts >= 8 ? `Gold Ring  +${pts}` : `+${pts} pts`, pts >= 9 ? 'gold' : 'mint');
-      ctx.audio.cue(pts === 10 ? 'cheer' : 'targetHit');
-      ctx.burst(hitPos, pts >= 9 ? 0xffcb57 : 0xe3c382, pts === 10 ? 64 : 32);
-      targetBoard.attach(activeArrow);
+    if (extra) {
+      extra.obj.visible = activeArrow.visible = false;
+      shatter = extra.obj === jewel;
+      ctx.audio.cue('bell');
+    }
+    if (pts) {
+      const name = extra
+        ? ['Lantern!', 'Pine cone!', 'Golden ornament!'][roundIdx]
+        : base === 10
+          ? 'Bullseye!'
+          : perfect
+            ? 'Starlight!'
+            : 'Ring ' + base;
+      ctx.note(name + (combo > 1 ? ' ×' + combo : '') + '  +' + pts, base >= 7 ? 'gold' : 'mint');
+      ctx.audio.cue(base >= 10 ? 'cheer' : 'targetHit');
+      ctx.burst(hitPos, base >= 7 ? 0xffcb57 : 0xe3c382, base >= 10 ? 68 : 28);
+      if (onFace) targetBoard.attach(activeArrow);
     } else {
       ctx.note('Wide · Miss', 'rose');
       ctx.audio.cue('step');
@@ -572,7 +695,8 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
 
   function startActivity() {
     mode = 'play';
-    score = 0;
+    score = combo = 0;
+    perfect = shatter = ribbon.visible = false;
     totalArrowsShot = 0;
     holding = false;
     drawPower = 0;
@@ -588,6 +712,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
   function stepBack() {
     if (mode === 'roam') return;
     mode = 'roam';
+    ribbon.visible = false;
     holding = false;
     flying = false;
     postHitTimer = -1;
@@ -601,6 +726,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
 
   function enter(player: Actor) {
     mode = 'roam';
+    ribbon.visible = false;
     playerX = 0;
     playerZ = 1.95;
     playerYaw = PI;
@@ -613,6 +739,9 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
       if (ar.parent === targetBoard) root.add(ar);
       ar.visible = false;
     }
+    roundIdx = 0;
+    track.visible = deer.visible = false;
+    for (const e of extras) e.obj.visible = e.stage === 0;
     targetAnchor.position.set(0, 0, SHOOT_Z - ROUNDS[0].distance);
     easelStand.visible = true;
     gantry.visible = ropeL.visible = ropeR.visible = false;
@@ -627,6 +756,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
 
   function leave() {
     mode = 'roam';
+    ribbon.visible = false;
     holding = false;
     flying = false;
     bow.visible = sightGroup.visible = false;
@@ -651,6 +781,8 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     startActivity,
     press() {
       if (mode === 'play' && !flying && postHitTimer < 0) {
+        if (holding || match.self?.done) return;
+        ctx.audio.cue('creak');
         holding = true;
         holdDuration = 0;
       }
@@ -691,8 +823,21 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
       updateMarks(dt);
       // Update Round 3 physical rope-pendulum sway
       const cfg = ROUNDS[roundIdx];
+      const t = match.playing ? match.time : elapsed;
+      const drift = roundIdx === 1 ? 1.36 * sin(1.28 * t + 0.48 * sin(t * 1.9)) : 0;
+      pendulumPivot.position.x = easelStand.position.x = drift;
+      for (const { obj, side, stage } of extras) {
+        if (!obj.visible) continue;
+        if (stage === 0) {
+          obj.position.y = 0.55 + ((t * 0.62 + (side + 1) * 0.83) % 3.3);
+          obj.position.x = side * 1.98 + 0.18 * sin(t * 1.7);
+        } else if (stage === 1)
+          obj.position.y = -0.52 + 1.41 * smooth(sin(t * 2 + side * 1.6), -0.65, 0.29);
+      }
       if (mode === 'play' && cfg.pendulumAmp > 0) {
-        pendulumPhase = match.playing ? match.time*cfg.pendulumFreq : pendulumPhase+dt*cfg.pendulumFreq;
+        pendulumPhase = match.playing
+          ? match.time * cfg.pendulumFreq
+          : pendulumPhase + dt * cfg.pendulumFreq;
         pendulumPivot.rotation.z = sin(pendulumPhase) * cfg.pendulumAmp;
       } else {
         pendulumPivot.rotation.z = 0;
@@ -764,13 +909,21 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
 
       const restEye = V(narrow ? 0.55 : 0.92, 1.72, 2.38);
       const restFocus = V(-0.15, 1.78, targetZ);
-      const hitEye = V(clamp(lastImpactPos.x * 0.35 + 1.55, -2.5, 3.2), TARGET_Y + 0.38, targetZ + 5.6);
-      const hitFocus = V(0, TARGET_Y, targetZ);
+      const hitEye = V(
+        clamp(lastImpactPos.x * 0.35 + 1.55, -2.5, 3.2),
+        TARGET_Y + 0.38,
+        targetZ + 5.6,
+      );
+      const hitFocus = V(
+        clamp(lastImpactPos.x, -2.8, 2.8),
+        clamp(lastImpactPos.y, 0.7, 3.5),
+        targetZ,
+      );
 
       ctx.view(
         restEye.clone().lerp(hitEye, zoomBlend),
         restFocus.clone().lerp(hitFocus, zoomBlend),
-        lerp(narrow ? 50 : 34, 30, zoomBlend),
+        lerp((narrow ? 50 : 34) - drawPower * 9, shatter ? 19 : 30, zoomBlend),
       );
 
       if (match.self?.done) {
@@ -794,11 +947,14 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
         aim.y = clamp(aim.y - input.axes.y * dt * 3.2, 0.35, 4.4);
         aim.z = targetZ;
 
-        // Subtle organic breath/muscle sway (steadies near full draw, gently trembles if over-held > 3.8s)
-        const fatigue = Math.max(0, holdDuration - 3.6) * 0.045;
+        // Subtle organic breath/muscle sway (steadies near full draw, gently trembles if over-held > 1s)
+        const sweet = drawPower >= 0.85 && holdDuration <= 1;
+        brassSightMat.color.setHex(sweet ? 0xffc21f : 0xfff8df);
+        brassSightMat.opacity = sweet ? 1 : 0.76;
+        const fatigue = Math.min(0.34, Math.max(0, holdDuration - 1) * 0.16);
         const breath = (0.025 + fatigue) * (1 - drawPower * 0.45);
         sightGroup.position.set(
-          aim.x + sin(elapsed * 2.1) * breath,
+          aim.x + sin(elapsed * 2.1) * breath + sin(elapsed * 22) * fatigue * 0.44,
           aim.y + cos(elapsed * 1.65) * breath,
           targetZ + 0.14,
         );
@@ -807,7 +963,8 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
 
       // Character archer stance & bow string kinematics
       const pose = a.pose;
-      const drawAmt = !flying && postHitTimer < 0 ? drawPower : drawPower * (1 - smooth(flightTime, 0, 0.12));
+      const drawAmt =
+        !flying && postHitTimer < 0 ? drawPower : drawPower * (1 - smooth(flightTime, 0, 0.12));
       a.play('Idle');
       a.step(dt, -0.34, SHOOT_Z, PI - 0.98, 0, true, DECK_Y);
       pose.tilt('Chest', 0, -0.05, 0);
@@ -834,14 +991,16 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
         activeArrow.position.copy(tail).addScaledVector(shaftDir, 0.92);
         activeArrow.lookAt(activeArrow.position.clone().add(shaftDir));
       } else if (flying && activeArrow) {
-        flightTime += dt;
+        const finale = roundIdx === 2 && arrowPos.distanceTo(jewel.getWorldPosition(V())) < 1.7;
+        const flightDt = dt * (finale ? 0.21 : 1);
+        flightTime += flightDt;
         // Real 3D arrow ballistic integration with alpine crosswind!
         const substeps = 4;
-        const sdt = dt / substeps;
+        const sdt = flightDt / substeps;
         for (let s = 0; s < substeps; s++) {
           const prevZ = arrowPos.z;
           arrowVel.x += wind * 0.95 * sdt;
-          arrowVel.y -= 9.81 * sdt;
+          arrowVel.y -= (perfect ? 6.2 : 9.81) * sdt;
           arrowPos.addScaledVector(arrowVel, sdt);
           if (arrowPos.y <= 0.04) {
             arrowPos.y = 0.04;
@@ -867,11 +1026,20 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
           activeArrow.position.copy(arrowPos);
           activeArrow.lookAt(arrowPos.clone().add(arrowVel));
           lastImpactPos.copy(arrowPos);
+          ribbon.visible = perfect;
+          if (perfect)
+            linkRod(
+              ribbon,
+              arrowPos,
+              arrowPos.clone().addScaledVector(arrowVel, -Math.min(0.075, flightTime)),
+              1,
+            );
         }
       } else if (postHitTimer >= 0) {
         postHitTimer += dt;
-        if (postHitTimer > 1.05 && !match.paused) {
+        if (postHitTimer > (shatter ? 0.87 : 0.55) && !match.paused) {
           postHitTimer = -1;
+          shatter = false;
           drawPower = 0;
           holdDuration = 0;
           arrowInRound++;
@@ -882,12 +1050,13 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
             } else {
               // All 3 rounds completed!
               mode = 'roam';
+              ribbon.visible = false;
               bow.visible = sightGroup.visible = false;
               strings.forEach((s) => (s.visible = false));
               playerX = 0;
               playerZ = 1.9;
               playerYaw = PI;
-              ctx.finish(score, `${score} points`, '3 Rounds · 9 Arrows · 90 Points Max');
+              ctx.finish(score, `${score} points`, '3 stages · 9 arrows');
               return;
             }
           }
@@ -898,13 +1067,16 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
       ctx.hud({
         badge: `Round ${roundIdx + 1}/3 · Arrow ${arrowInRound + 1}/${ARROWS_PER_ROUND}`,
         primary: `${score} pts`,
+        secondary: cfg.name,
         wind: { speed: Math.abs(wind), dir: wind >= 0 ? 1 : -1 },
         hint:
           flying || postHitTimer >= 0
             ? ''
             : holding
-              ? drawPower >= 0.96
-                ? 'Release to shoot'
+              ? drawPower >= 0.85
+                ? holdDuration <= 1
+                  ? 'Release · Starlight!'
+                  : 'Release to shoot'
                 : 'Drawing bow…'
               : aimHint,
         power: !flying && postHitTimer < 0 ? drawPower : undefined,
@@ -914,9 +1086,12 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
       return {
         sport: 'Archery',
         mode,
+        combo,
+        perfect,
         round: roundIdx + 1,
         arrow: arrowInRound + 1,
-        canShoot:!flying&&postHitTimer<0,drawPower,
+        canShoot: !flying && postHitTimer < 0,
+        drawPower,
         score,
         wind: Number(wind.toFixed(2)),
         player: [playerX, playerZ],

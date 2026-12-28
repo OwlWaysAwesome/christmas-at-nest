@@ -1,4 +1,4 @@
-import { streets, lots, meadow } from '../../server/valley.mjs';
+import { streets, lots, meadow, lanes } from '../../server/valley.mjs';
 import { MathUtils } from 'three';
 
 // Coordinates are metres, with north along negative Z.
@@ -155,7 +155,7 @@ export const nearbyPines = [
   [37, 21, 1.05],
   [35, 27, 1.12],
   [33, 30, 0.76],
-  [19, 32, 0.72],
+  [17, 33, 0.72],
   [-32, 24, 1.17],
   [-31, 19, 1.05],
   [-27, 16, 0.93],
@@ -208,29 +208,27 @@ export const promenade = [
   [0, 60],
   [-21, 56],
   [-43, 61],
-  [-67, 56],
-  [-78.5, 45],
-  [-78.5, 36],
+  [-45, 64],
+  [-80, 64],
 ];
 export const meadowRoads = [
   ...streets.map((z) => [
-    [-112, z],
-    [-45, z],
+    [meadow.west, z],
+    [z < -44 ? -80 : z < -8 ? -62.5 : meadow.east, z],
   ]),
-  ...[-112, -78.5, -45].map((x) => [
-    [x, -16],
-    [x, 36],
+  ...lanes.map((x) => [
+    [x, x === meadow.east ? -8 : x === -62.5 ? -44 : meadow.north],
+    [x, meadow.south],
   ]),
 ];
-// Leave breaks in the perimeter at the end of each street.
-export const fences = [
-  ...[meadow.west - 1.55, meadow.east + 1.55].flatMap((x) =>
-    streets.slice(1).map((z) => ({ x, z: z - 6.5, vertical: true })),
-  ),
-  ...[meadow.north - 1.55, meadow.south + 1.55].flatMap((z) =>
-    lots.slice(0, 6).map(({ x }) => ({ x, z, vertical: false })),
-  ),
-];
+export const fences = lots.flatMap(({ x, z }) => [
+  ...[-1, 1]
+    .filter((s) => !lots.some((p) => p.x === x + s * 17.5 && p.z === z))
+    .map((s) => ({ x: x + s * 10.3, z, vertical: true })),
+  ...[-1, 1]
+    .filter((s) => !lots.some((p) => p.z === z + s * 18 && p.x === x))
+    .map((s) => ({ x, z: z + s * 10.55, vertical: false })),
+]);
 export const meadowApproach = [
   [0, 3],
   [-8, 5.6],
@@ -248,7 +246,7 @@ export const outerTrails = [
     [-24, 29],
     [-29, 34],
     [-39, 37],
-    [-45, 36],
+    [-45, 28],
   ],
   [
     [-20, -50],
@@ -285,17 +283,8 @@ export const outerTrails = [
     [0, 60],
   ],
   [
-    [-112, -16],
-    [-105, -32],
-    [-83, -45],
-    [-65, -40],
-    [-61, -32],
+    [-62.5, -26],
     [-53, -29],
-  ],
-  [
-    [-112, 36],
-    [-99, 47],
-    [-78.5, 45],
   ],
   ...meadowRoads,
 ];
@@ -498,7 +487,7 @@ function seedWoods() {
       hilltop(x, z) ||
       lakeDistanceNorm(x, z) < 1.15 ||
       (z > 29 && z < 51 && Math.abs(x) < 36) ||
-      (x > -118 && x < -39 && z > -22 && z < 42) ||
+      (x > -120 && x < -39 && z > -67 && z < 69) ||
       (Math.abs(x) < 15 && Math.abs(z + 60) < 12) ||
       (Math.abs(x) < 6 && z > -50 && z < -32) ||
       (Math.abs(x - 70) < 7 && z > 48 && z < 73) ||

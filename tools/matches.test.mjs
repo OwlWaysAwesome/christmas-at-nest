@@ -53,7 +53,7 @@ test('Players share the same wind, but only the host can launch. Tables and scor
   assert.equal(latest(b).phase, 'result');
   assert.deepEqual(
     latest(a).entries.map((e) => e.score),
-    [90, 0],
+    [300, 0],
   );
   assert.deepEqual(latest(a), latest(b));
 });
@@ -84,7 +84,7 @@ test('Shared lane rotates on frame boundaries, rejects bad counts and awards fin
   assert.equal(latest(a).phase, 'result');
   assert.deepEqual(
     latest(a).entries.map((e) => e.score),
-    [150, 85],
+    [180, 85],
   );
 });
 test('Four-player lane handles host handoff, wrong-turn packets and a dropped bowler', (t) => {
@@ -132,4 +132,44 @@ test('Racing uses server elapsed time, a real finish and a cutoff for stalled ra
   assert.equal(latest(c).phase, 'result');
   assert.equal(latest(c).entries[2].timedOut, true);
   assert.deepEqual(latest(a), latest(c));
+});
+
+test('The range rewards the right stage bonus and breaks combos on misses', (t) => {
+  const {
+    players: [a],
+    start,
+  } = setup(t, 'Archery');
+  start();
+  const shot = (index, bonus) => a.send('score', { index, x: 2, y: 2, bonus, perfect: true });
+  shot(0, 12);
+  shot(1, 12);
+  shot(2, 25);
+  shot(3, 15);
+  assert.equal(latest(a).entries[0].score, 14 + 29 + 18);
+});
+test('Race snowballs go to the nearest rider ahead, with an eight second cooldown', (t) => {
+  const {
+    players: [a, b, c],
+    start,
+    tick,
+  } = setup(t, 'Skiing', 3);
+  start();
+  tick(1050);
+  function positions() {
+    [a, b, c].forEach((p, i) => p.send('sample', { data: [5 + i * 9, 0, 0, 0, 16, 0] }));
+  }
+  positions();
+  c.send('dust');
+  a.send('dust', { to: c.id });
+  a.send('dust');
+  const hits = () => b.inbox.filter((m) => m.phase === 'dust');
+  assert.equal(hits().length, 1);
+  assert.equal(hits()[0].to, b.id);
+  tick(7999);
+  positions();
+  a.send('dust');
+  assert.equal(hits().length, 1);
+  tick(1);
+  a.send('dust');
+  assert.equal(hits().length, 2);
 });

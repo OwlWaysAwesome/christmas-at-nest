@@ -121,6 +121,8 @@ export function terrainHeightAt(x: number, z: number) {
   const district = Math.max(
     subdivision.west - x,
     x - subdivision.east,
+    Math.min(x + 62.5, -8 - z),
+    Math.min(x + 80, -44 - z),
     subdivision.north - z,
     z - subdivision.south,
   );
@@ -924,6 +926,12 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   const compile = mat.onBeforeCompile.bind(mat);
   mat.onBeforeCompile = (shader, r) => {
     compile(shader, r);
+    // The Outside editor pushes the near plane beyond foreground trees and
+    // buildings. Keep the snowfield continuous all the way to the camera.
+    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      if (projectionMatrix[3][2] < -2.0 && gl_Position.w > 0.0) {
+        gl_Position.z = max(gl_Position.z, -gl_Position.w * 0.99999);
+      }`);
     shader.vertexShader =
       'attribute float spill; varying float vLight;\n' +
       shader.vertexShader.replace(

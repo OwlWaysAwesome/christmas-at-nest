@@ -21,7 +21,7 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
   }
   function publish(m, phase = 'state') {
     const entries = m.entries.map(
-      ({ player, frames, lastSample, lastDistance, ...stats }) => stats,
+      ({ player, frames, lastSample, lastDistance, lastToss, ...stats }) => stats,
     );
     const data = {
       phase,
@@ -95,6 +95,7 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
     leave(p);
     if (!p.venue) return;
     p.venue = null;
+    delete p.state.venue;
     p.state.room = undefined;
     p.state.busy = false;
     broadcast(
@@ -102,7 +103,7 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
       p.uid,
     );
   }
-  function bowl(m, e, pins) {
+  function bowl(m, e, pins, golden) {
     if (m.turn !== e.id || !Number.isInteger(pins) || pins < 0) return;
     const f = e.frames.at(-1).rolls;
     const final = e.frames.length === 5;
@@ -113,7 +114,15 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
     f.push(pins);
     e.count++;
     e.last = pins;
-    e.score = computeBowlingScore(e.frames).total;
+    const rewardFrame = e.frames.length === 3 || e.frames.length === 5;
+    if (
+      rewardFrame &&
+      pins > 0 &&
+      (golden === true || pins === 10) &&
+      !e.goldFrames.includes(e.frames.length)
+    )
+      e.goldFrames.push(e.frames.length);
+    e.score = computeBowlingScore(e.frames).total + 15 * e.goldFrames.length;
     const advance = final
       ? f.length === 3 || (f.length === 2 && f[0] !== 10 && f[0] + f[1] < 10)
       : f[0] === 10 || f.length === 2;
@@ -131,6 +140,8 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
       if (p.venue !== sport) {
         exit(p);
         p.venue = sport;
+        p.state.venue = sport;
+        delete p.state.swing;
         p.state.room = 'northstar:' + sport;
         p.state.busy = true;
         broadcast(
@@ -169,6 +180,8 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
         done: false,
         left: false,
         frames: [{ rolls: [] }],
+        goldFrames: [],
+        combo: 0,
         hits: [],
         lastDistance: 0,
         lastSample: 0,
@@ -198,16 +211,37 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
     const e = m.entries.find((x) => x.player === p);
     if (e.done || now < m.start) return;
     const elapsed = now - m.start;
+    if (phase === 'dust' && m.sport === 'Skiing') {
+      if (now - e.lastSample > 650 || !e.lastSample || now - (e.lastToss ?? -Infinity) < 8000)
+        return;
+      const ahead = remaining(m)
+        .filter(
+          (r) =>
+            now - r.lastSample <= 650 &&
+            r.lastDistance > e.lastDistance &&
+            r.lastDistance - e.lastDistance <= 30,
+        )
+        .sort((a, b) => a.lastDistance - b.lastDistance)[0];
+      if (!ahead) return;
+      e.lastToss = now;
+      for (const rider of remaining(m))
+        send(rider.player, { phase: 'dust', id: m.id, from: e.id, to: ahead.id });
+      return;
+    }
     if (phase === 'sample') {
       if (now - e.lastSample < 35) return;
       const v = msg.data;
-      if (!Array.isArray(v) || v.length > 89 || !v.every((x) => valid(x, -1000, 1000))) return;
+      if (!Array.isArray(v) || v.length > 94 || !v.every((x) => valid(x, -1000, 1000))) return;
       if (m.sport === 'Bowling') {
         // Stance, aim, windup, power, release time, ball xyz, visibility,
         // then a visibility bit, position and quaternion for each pin.
         if (
           m.turn !== p.id ||
-          v.length !== 89 ||
+          (v.length !== 89 &&
+            (v.length !== 94 ||
+              !Number.isInteger(v[89]) ||
+              !valid(v[89], 0, 2) ||
+              !valid(v[90], -1, 1))) ||
           !valid(v[0], -1, 1) ||
           !valid(v[1], -0.15, 0.15) ||
           !valid(v[4], -1, 5)
@@ -215,7 +249,8 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
           return;
       } else if (m.sport === 'Skiing') {
         if (
-          v.length !== 6 ||
+          (v.length !== 6 &&
+            (v.length !== 9 || !valid(v[6], -7, 7) || !valid(v[7], -7, 7) || !valid(v[8], 0, 1))) ||
           !valid(v[0], e.lastDistance, Math.min(length, elapsed * 0.046 + 2)) ||
           !valid(v[1], -40, 40) ||
           !valid(v[2], 0, 6) ||
@@ -233,12 +268,16 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
       return;
     }
     if (phase !== 'score' || msg.index !== e.count) return;
-    if (m.sport === 'Bowling') return bowl(m, e, msg.pins);
+    if (m.sport === 'Bowling') return bowl(m, e, msg.pins, msg.golden);
     if (m.sport === 'Archery') {
       const { x, y } = msg;
       if (!valid(x, -2, 2) || !valid(y, -2, 2)) return;
       const distance = Math.hypot(x, y);
       e.last = distance > 1 ? 0 : Math.max(1, 10 - Math.floor(distance * 10));
+      const bonus = [12, 15, 25][Math.floor(e.count / 3)];
+      if (msg.bonus === bonus && x === 2 && y === 2) e.last = bonus;
+      e.combo = e.last >= 7 ? Math.min(4, e.combo + 1) : 0;
+      e.last = Math.round(e.last * Math.max(1, e.combo) * (msg.perfect === true ? 1.2 : 1));
       e.score += e.last;
       e.hits.push([x, y]);
       e.done = ++e.count === 9;

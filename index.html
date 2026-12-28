@@ -225,6 +225,7 @@
           <button id="npcSpecialBtn" aria-keyshortcuts="H" type="button" class="npc-btn" hidden>
             <svg aria-hidden="true"><use href="#sparkleIcon" /></svg>
           </button>
+          <button class="npc-btn" id="bonk" title="Bonk (X)" aria-label="Bonk" aria-keyshortcuts="X"><svg viewBox="0 0 26 26"><path d="M7 18C2 13 2 9 4 9q2-1 4 2V6a6 6 0 0 1 12 0v7l-2 5zM7 18h12v5H7zM11 9h6m-3-3v6" /></svg></button>
           <button id="playerDance" type="button" class="npc-btn" aria-label="Dance together" aria-keyshortcuts="J" hidden>
             <svg aria-hidden="true"><use href="#danceIcon" /></svg>
           </button>
@@ -233,6 +234,7 @@
           </button>
         </div>
 
+        <button id="eyeView" class="nest-pill" hidden title="Switch view (V)">First person</button>
         <div class="buttons">
           <button id="moreActions" aria-label="More actions" aria-expanded="false" aria-controls="extraActions">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
@@ -258,6 +260,7 @@
               <svg><use href="#hand" /></svg>
             </button>
           </div>
+          <button id="chatToggle" aria-label="Say something"><svg viewBox="0 0 24 24"><path d="M6 17C0 13 2 3 12 3c12 0 13 16 0 16H9l-5 3zM7 11h1m3 0h1m3 0h1"/></svg></button>
           <button id="jump" aria-label="Jump or stand">
             <svg><use href="#jumpIcon" /></svg>
           </button>
@@ -302,6 +305,62 @@
         </div>
         <div id="buildItems" class="build-items"></div>
       </div>
+      <section id="roomEditor" hidden aria-label="Decorate your home">
+        <div id="roomWorld">
+          <div id="roomCanvas" aria-label="Drag a piece or tap the floor to move it"></div>
+          <div id="roomSurface"></div>
+          <div class="room-view">
+            <button id="roomOut" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+            <button id="roomIn" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+            <button id="roomFit" aria-label="Fit room" title="Fit room"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+            <button id="roomAngle">Top view</button>
+            <button id="roomTurn" title="Turn room 90°">Turn room</button>
+          </div>
+          <button id="roomSide">Outside</button>
+          <div class="room-tools">
+            <div id="roomHint" role="status"></div>
+            <div id="roomActions" hidden>
+              <strong id="roomPiece"></strong>
+              <div>
+                <button id="roomCancel" aria-label="Cancel edit" title="Cancel (Esc)"><svg><use href="#close"/></svg></button>
+                <button id="roomLeft" aria-label="Rotate left" title="Rotate left · Q for 15°"><svg><use href="#rotateIcon"/></svg></button>
+                <button id="roomRight" aria-label="Rotate right" title="Rotate right · E for 15°"><svg><use href="#rotateIcon"/></svg></button>
+                <button id="roomCopy" aria-label="Duplicate" title="Duplicate"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5q0-2 2-2h10q2 0 2 2"/></svg></button>
+                <button id="roomRecycle" aria-label="Recycle" title="Recycle"><svg><use href="#trashIcon"/></svg></button>
+                <button id="roomPlace" title="Confirm (Enter)">Place</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <aside id="roomShelf">
+          <header>
+            <strong>Decorate</strong>
+            <span title="Timber"><svg viewBox="0 0 32 28" aria-hidden="true"><path d="m2 15 13-8q6-3 8 6l-14 9m-1-14 10-6q7-3 9 6l-10 6m-3 3 11-7c5-3 9 5 5 8l-12 7" fill="#cd8746"/><g fill="#ffe4a8"><circle cx="6" cy="19" r="5"/><circle cx="16" cy="21" r="5"/><circle cx="11" cy="12" r="5"/></g></svg><b id="roomWood"></b></span>
+            <button id="roomUndo" aria-label="Undo" title="Undo (Ctrl or Cmd + Z)"><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M4 10h10a6 6 0 0 1 0 12"/></svg></button>
+            <button id="roomRedo" aria-label="Redo" title="Redo (Ctrl or Cmd + Shift + Z)"><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M4 10h10a6 6 0 0 1 0 12"/></svg></button>
+            <button id="roomExit" title="Finish decorating (B)">Done</button>
+          </header>
+          <div class="room-tabs">
+            <button id="roomCatalog">Furniture</button>
+            <button id="roomChristmas">Christmas</button>
+            <button id="roomPlaced">In room <span id="roomCount"></span></button>
+          </div>
+          <div id="roomList"></div>
+          <div id="outsideDecor" hidden>
+            <div class="outside-pieces">
+              <button id="outsideLights"><img alt=""><span>Fairy lights<small>Roof edges</small></span><i></i></button>
+              <button id="outsideGarlands"><img alt=""><span>Garlands<small>Windows</small></span><i></i></button>
+              <button id="outsideWreath"><img alt=""><span>Wreath<small>Front door</small></span><i></i></button>
+            </div>
+            <div class="outside-colors" role="group" aria-label="Decoration colors">
+              <button data-palette="classic"><i></i>Classic</button>
+              <button data-palette="gold"><i></i>Gold</button>
+              <button data-palette="frost"><i></i>Frost</button>
+            </div>
+            <button id="outsideAll">Hang all</button>
+          </div>
+        </aside>
+      </section>
       <button id="routeHint" hidden title="Stop guiding"><span>↑</span><b></b> ×</button>
       <div id="toast" hidden role="status"></div>
     </section>
@@ -326,6 +385,20 @@
         </div>
       </section>
     </dialog>
+    <input id="chatLine" maxlength="90" autocomplete="off" enterkeyhint="send" placeholder="Say something cozy…" aria-label="Quick chat" hidden/>
+    <dialog id="porchBook" class="glass-modal">
+      <form method="dialog">
+        <h2>Porch guestbook</h2>
+        <div></div>
+        <input placeholder="Leave a little note…" maxlength="80" aria-label="Guestbook note" />
+        <button value="sign">Sign guestbook</button>
+        <button value="close">Close</button>
+      </form>
+    </dialog>
+    <div hidden id="viewfinder">
+      <button class="nest-pill" id="snapCard">Snap postcard</button>
+      <button class="nest-pill" id="endCard">Close</button>
+    </div>
     <dialog id="mapModal" aria-label="Travel around Nest">
       <div class="atlas">
         <img src="./assets/nest-valley.webp" width="1536" height="1024" loading="lazy"
@@ -338,6 +411,13 @@
         <span id="mapLocation"></span>
         <button id="showTrail">Northstar trail ↗</button>
       </footer>
+      <div id="mapFriends" hidden><strong>Friends in Nest</strong><div></div></div>
+      <div id="findFriend" hidden>
+        <strong></strong>
+        <button>Travel nearby</button>
+        <button>Follow compass</button>
+        <button aria-label="Cancel">×</button>
+      </div>
       <nav aria-label="Travel destinations"></nav>
     </dialog>
     <dialog id="wishModal" class="glass-modal wish-modal" aria-labelledby="wishTitle">
@@ -564,11 +644,16 @@
           <span class="wish-total"><b id="wishCount">0</b> <span id="wishNoun">Wishes</span></span>
         </button>
       </div>
+      <button id="photoMode">Take a postcard · C</button>
       <details id="tips">
         <summary>Controls and settings</summary>
         <p id="goal"></p>
         <dl>
           <div><dt>Move</dt><dd>WASD or arrows</dd></div>
+          <div><dt>Say something</dt><dd>Enter or /</dd></div>
+          <div><dt>Bonk</dt><dd>X · Wave to make up</dd></div>
+          <div><dt>Indoor view</dt><dd>V or zoom all the way in</dd></div>
+          <div><dt>Snow angel</dt><dd>Hold R on fresh snow</dd></div>
           <div><dt>Sprint</dt><dd>Hold Shift</dd></div>
           <div><dt>Look and zoom</dt><dd>Drag and scroll</dd></div>
           <div><dt>Interact</dt><dd>F or tap the prompt</dd></div>

@@ -1,7 +1,7 @@
 // Pins follow the painted landmarks. The arrival pose keeps the landmark in view
 // and puts the walker within reach of the first interaction.
 import { lots, inMeadow } from '../../server/valley.mjs';
-import { landmarks } from './layout';
+import { landmarks, lakeDistanceNorm } from './layout';
 const { market, curling, bells } = landmarks;
 
 type Stop = {
@@ -91,7 +91,59 @@ export const destinations: Stop[] = [
   },
 ];
 
-export function villageAtlas(dialog: HTMLDialogElement) {
+type Point = { x: number; z: number };
+type Visitor = Point & { id: string; name: string; place: string; color: string };
+const anchors = destinations.map(({ id, pose, pin }) => {
+  const pos = (
+    {
+      cottage: landmarks.cottage,
+      market,
+      curling,
+      bells,
+      bonfire: landmarks.bonfire,
+      lake: landmarks.lake,
+      wishing: landmarks.wishingTree,
+      overlook: landmarks.overlook,
+    } as Record<string, Point>
+  )[id] ?? { x: pose[0], z: pose[1] };
+  return [pos.x, pos.z, ...pin];
+});
+anchors.push(
+  [-120, -80, 2, 3],
+  [-120, 75, 2, 96],
+  [106, 75, 98, 96],
+  [106, -80, 98, 3],
+  [-113, 10, 3, 51],
+  [-80, 64, 8, 89],
+  [0, 75, 50, 97],
+  [0, -80, 53, 4],
+  [0, -3, 50, 65],
+);
+export function mapPoint({ x, z }: Point) {
+  let left = 0,
+    top = 0,
+    total = 0;
+  // Blend local affine estimates so walking through an anchor keeps moving the pin.
+  for (const [u, v, l, t] of anchors) {
+    const dx = x - u,
+      dz = z - v,
+      w = 1 / Math.max(0.000001, dx * dx + dz * dz) ** 1.4;
+    left += (l + dx * (u < -44 ? 0.15 : 0.54)) * w;
+    top += (t + dz * (u < -44 ? 0.48 : 0.66)) * w;
+    total += w;
+  }
+  return [Math.max(2, Math.min(98, left / total)), Math.max(5, Math.min(96, top / total))];
+}
+export function zone(p: Point) {
+  if (inMeadow(p.x, p.z)) return 'Pine Meadow';
+  if (lakeDistanceNorm(p.x, p.z) <= 1) return 'Mirror Lake';
+  const dist = ({ pose: [x, z] }: Stop) => Math.hypot(x - p.x, z - p.z);
+  return destinations.reduce((a, b) => (dist(a) < dist(b) ? a : b)).name;
+}
+export function villageAtlas(
+  dialog: HTMLDialogElement,
+  act: (id: string, follow: boolean) => void,
+) {
   const atlas = dialog.querySelector('.atlas')!;
   const nav = dialog.querySelector('nav')!;
   const image = atlas.querySelector('img')!;
@@ -130,21 +182,118 @@ export function villageAtlas(dialog: HTMLDialogElement) {
     nav.append(button);
     return { button, marker };
   });
-  return (p: { x: number; z: number }, occupied: number) => {
-    const distance = ({ pose: [x, z] }: Stop) => Math.hypot(p.x - x, p.z - z);
-    const nearest = inMeadow(p.x, p.z)
-      ? destinations.find((stop) => stop.id === 'homes')!
-      : destinations.reduce((a, b) => (distance(a) < distance(b) ? a : b));
-    current = 'Near ' + nearest.name;
-    location.textContent = current;
-    for (const { button, marker } of entries) {
-      for (const b of [button, marker]) {
-        if (b.dataset.waypoint === 'homes') {
-          const tip = occupied < lots.length ? lots.length - occupied + ' open' : 'All plots taken';
-          b.querySelector('small')!.textContent = tip;
-          b.setAttribute('aria-label', 'Travel to Pine Meadow · Build a home · ' + tip);
+  const strip = dialog.querySelector<HTMLElement>('#mapFriends')!,
+    list = strip.querySelector('div')!,
+    actions = dialog.querySelector<HTMLElement>('#findFriend')!;
+  const pins = new Map<string, { pin: HTMLButtonElement; chip: HTMLButtonElement }>();
+  let selected = '';
+  actions.querySelectorAll('button').forEach(
+    (btn, i) =>
+      (btn.onclick = () => {
+        if (i < 2) act(selected, i === 1);
+        selected = '';
+        actions.hidden = true;
+      }),
+  );
+  dialog.addEventListener('close', () => {
+    selected = '';
+    actions.hidden = true;
+  });
+  function live(visitors: Visitor[]) {
+    for (const [id, { pin, chip }] of pins)
+      if (!visitors.some((v) => v.id === id)) {
+        pin.remove();
+        chip.remove();
+        pins.delete(id);
+        if (selected === id) selected = '';
+      }
+    strip.hidden = visitors.length < 2;
+    const width = atlas.clientWidth || 800,
+      height = atlas.clientHeight || (width * 2) / 3;
+    const points = destinations.map(({ pin: [u, v] }) => [(u * width) / 100, (v * height) / 100]);
+    for (const v of visitors) {
+      const me = v.id === 'you';
+      let item = pins.get(v.id);
+      if (!item) {
+        const pin = document.createElement('button'),
+          chip = document.createElement('button');
+        pin.className = 'walker' + (me ? ' self' : '');
+        pin.dataset.player = v.id;
+        if (me) {
+          pin.tabIndex = -1;
+          pin.textContent = 'You';
+        } else {
+          list.append(chip);
+          pin.onclick = chip.onclick = () => {
+            selected = v.id;
+            actions.hidden = false;
+            actions.querySelector('strong')!.textContent = v.name;
+            actions.querySelector('button')!.focus({ preventScroll: true });
+          };
+        }
+        atlas.append(pin);
+        item = { pin, chip };
+        pins.set(v.id, item);
+      }
+      const { pin, chip } = item,
+        title = v.name + ' · ' + v.place;
+      if (pin.dataset.tip !== title) {
+        pin.dataset.tip = title;
+        pin.ariaLabel = title;
+        pin.style.setProperty('--coat', v.color);
+        if (!me) {
+          pin.textContent = v.name
+            .split(/\s+/)
+            .map((s) => Array.from(s)[0])
+            .slice(0, 2)
+            .join('')
+            .toUpperCase();
+          const small = document.createElement('span');
+          small.textContent = v.place;
+          chip.replaceChildren(v.name, small);
+          chip.style.setProperty('--coat', v.color);
         }
       }
+      pin.setAttribute('aria-pressed', String(selected === v.id));
+      chip.setAttribute('aria-pressed', String(selected === v.id));
+      const [l, t] = mapPoint(v);
+      let x = 0,
+        y = 0;
+      for (let i = 0; i < 100; i++) {
+        const radius = i ? 31 * Math.sqrt(1 + (i - 1) / 4) : 0;
+        x = Math.min(width - 19, Math.max(19, (l * width) / 100 + radius * Math.sin(i * 2.4)));
+        y = Math.min(
+          height - 18,
+          Math.max(18, (t * height) / 100 - 17 + radius * Math.cos(i * 2.4)),
+        );
+        if (points.every(([a, b]) => Math.hypot(x - a, y - b) > 29)) break;
+      }
+      points.push([x, y]);
+      pin.classList.toggle('low-tip', y < 52);
+      pin.style.left = (x / width) * 100 + '%';
+      pin.style.top = (y / height) * 100 + '%';
+      pin.style.setProperty(
+        '--tip-shift',
+        Math.max(-86, Math.min(86, Math.max(0, 96 - x) - Math.max(0, 96 + x - width))) + 'px',
+      );
     }
+    actions.hidden = !selected;
+  }
+  return {
+    live,
+    open(p: Point, occupied: number) {
+      current = 'Near ' + zone(p);
+      location.textContent = current;
+      for (const { button, marker } of entries) {
+        for (const b of [button, marker]) {
+          if (b.dataset.waypoint === 'homes') {
+            const tip =
+              occupied < lots.length ? lots.length - occupied + ' open' : 'All plots taken';
+            b.querySelector('small')!.textContent = tip;
+            b.setAttribute('aria-label', 'Travel to Pine Meadow · Build a home · ' + tip);
+          }
+        }
+      }
+    },
   };
 }

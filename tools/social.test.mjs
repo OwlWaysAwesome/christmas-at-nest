@@ -92,3 +92,81 @@ test('An outdoor snowball is a single directed throw, with no forced reply', () 
   offer('snow', b, a);
   assert.equal(broadcasts.length, 1);
 });
+
+import { cleanLine, speak, heat } from '../server/play.mjs';
+test('Quick chat strips controls and brackets, counts Unicode and throttles per sender', () => {
+  const { a, b } = village();
+  assert.equal(speak(a, '\n<>', 0), undefined);
+  assert.deepEqual(speak(a, '  Hoot!<>\u0000\t\n', 0), {
+    type: 'chat',
+    id: a.id,
+    text: 'Hoot!',
+    at: 0,
+  });
+  assert.equal(speak(a, 'spam', 1199), undefined);
+  assert.equal(speak(b, 'hi', 1).text, 'hi');
+  assert.equal(speak(a, '🎄'.repeat(94), 1200).text, '🎄'.repeat(90));
+  assert.equal(cleanLine('a'.repeat(81), 80).length, 80);
+  assert.equal(cleanLine({}), '');
+});
+test('Bonks require two nearby, available people on the same floor', () => {
+  for (const change of [
+    { busy: true },
+    { x: 2.61 },
+    { inside: true },
+    { y: 2.7 },
+    { room: 'elsewhere' },
+    { seat: 0 },
+    { swing: 0 },
+    { lift: 0.2 },
+    {},
+  ]) {
+    const { hub, a, b, broadcasts } = village();
+    Object.assign(b.state, change);
+    if (!Object.keys(change).length) a.venue = 'Archery';
+    hub.receive(a, { phase: 'bonk', to: b.id });
+    assert.equal(broadcasts.length, 0);
+  }
+  const { hub, a, b, broadcasts, offer } = village();
+  offer();
+  hub.receive(b, { phase: 'accept', token: a.pair.token });
+  hub.receive(a, { phase: 'bonk', to: b.id });
+  assert.equal(broadcasts.length, 0);
+  hub.leave(a);
+});
+test('Four-second immunity, free revenge, cloud, coal cooldown and a friendly wave', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 });
+  const { a, b, c, hub, broadcasts, offer } = village();
+  const hit = (p, q) => hub.receive(p, { phase: 'bonk', to: q.id });
+  hit(a, b);
+  assert.equal(broadcasts.at(-1).mischief, 1);
+  hit(b, a);
+  assert.equal(broadcasts.at(-1).revenge, true);
+  assert.equal(heat(b).mischief, 0);
+  t.mock.timers.tick(3999);
+  hit(c, b);
+  hit(a, b);
+  assert.equal(broadcasts.length, 2);
+  t.mock.timers.tick(1);
+  hit(a, b);
+  assert.equal(heat(a).cloud, 25000);
+  t.mock.timers.tick(6001);
+  hit(b, a);
+  assert.equal(heat(b).mischief, 1);
+  hit(a, c);
+  assert.deepEqual(heat(a), { mischief: 3, crown: 30000, cloud: 0, timeout: 25000 });
+  const count = broadcasts.length;
+  t.mock.timers.tick(24999);
+  hit(a, b);
+  assert.equal(broadcasts.length, count);
+  offer('wave', a, b);
+  assert.equal(broadcasts.at(-1).phase, 'nice');
+  assert.equal(heat(a).crown, 0);
+  hit(a, b);
+  t.mock.timers.tick(4000);
+  hit(a, b);
+  t.mock.timers.tick(45000);
+  assert.equal(heat(a).mischief, 1);
+  t.mock.timers.tick(45000);
+  assert.equal(heat(a).mischief, 0);
+});

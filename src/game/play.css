@@ -1638,3 +1638,223 @@ button.wide {
     animation: none;
   }
 }
+
+#mapFriends,
+#findFriend,
+#mapFriends > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#mapFriends,
+#findFriend {
+  padding: 6px 14px 9px;
+  border-top: 1px solid #cbb48270;
+  font-size: 14px;
+}
+#mapFriends > div {
+  overflow: auto;
+  scrollbar-width: thin;
+  flex: 1;
+}
+#mapFriends strong {
+  max-width: 82px;
+  line-height: 1.1;
+}
+#mapFriends button,
+#findFriend button {
+  padding: 0 13px;
+  border-radius: 25px;
+  background: #ebdfc2;
+  font-weight: 900;
+  white-space: nowrap;
+  flex: none;
+  font-size: 14px;
+}
+#mapFriends button::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--coat);
+}
+#mapFriends button span {
+  font-weight: 650;
+  font-size: 12px;
+  margin-left: 7px;
+}
+#mapFriends button[aria-pressed='true'],
+#findFriend button:first-of-type {
+  background: #174b46;
+  color: #fff6de;
+}
+#findFriend {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#mapModal .walker {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  translate: -50% -50%;
+  z-index: 3;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font: 600 12px Fredoka;
+  background: var(--coat);
+  color: #fff6de;
+  border: 2px solid #fffbee;
+  box-shadow:
+    0 2px 5px #1a354490,
+    0 0 12px #ffc55e;
+  transition:
+    left 0.15s linear,
+    top 0.15s linear;
+}
+#mapModal .walker::before {
+  content: '';
+  position: absolute;
+  top: 100%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--coat);
+  border: 2px solid #fffbee;
+}
+#mapModal .walker.self {
+  border-radius: 18px;
+  width: 36px;
+  color: #173839;
+  background: #ffdc87;
+  pointer-events: none;
+  animation: pin-glow 1.9s infinite;
+}
+#mapModal .walker:is(:hover, :focus-visible) {
+  z-index: 4;
+}
+#mapModal .walker:is(:hover, :focus-visible)::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: 125%;
+  width: max-content;
+  max-width: 185px;
+  translate: var(--tip-shift) 0;
+  background: #12283d;
+  color: #fff6de;
+  border-radius: 11px;
+  padding: 7px 11px;
+  font: 800 13px Nunito;
+  pointer-events: none;
+}
+#mapModal:has(#mapFriends:not([hidden])) {
+  width: min(94vw, calc(141dvh - 250px), 1180px);
+}
+@media (max-width: 780px), (max-height: 570px) {
+  #mapModal:has(#mapFriends:not([hidden])) {
+    width: min(95vw, 560px);
+  }
+  #findFriend strong {
+    width: 100%;
+    text-align: center;
+  }
+  #findFriend button {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+}
+#mapModal .walker.low-tip:is(:hover, :focus-visible)::after {
+  bottom: auto;
+  top: 135%;
+}
+@keyframes pin-glow {
+  50% {
+    box-shadow:
+      0 0 0 6px #ffdc875d,
+      0 0 18px #ffa221;
+  }
+}
+#hud #eyeView,
+#viewfinder button,
+#chatLine {
+  background: #112941e8;
+  color: #fff6df;
+  border: 1px solid #ffda8666;
+  border-radius: 28px;
+  backdrop-filter: blur(14px);
+  padding: 0 17px;
+  height: 44px;
+  font: 850 15px Nunito;
+  pointer-events: auto;
+}
+#hud #eyeView {
+  position: absolute;
+  right: var(--edge);
+  top: 86px;
+}
+#chatLine,
+#viewfinder {
+  position: fixed;
+  z-index: 14;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+}
+#chatLine {
+  width: min(90vw, 450px);
+  font-size: 16px;
+  outline-color: #ffdc8e;
+}
+#chatLine::placeholder {
+  color: #ffedcdcf;
+}
+body:has(#chatLine:focus) :is(.npc-actions, #interactGroup, .buttons, #snowballBtn) {
+  visibility: hidden;
+}
+#viewfinder {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+#viewfinder #snapCard {
+  background: #ffdfa0;
+  color: #153449;
+}
+#porchBook form {
+  display: grid;
+  gap: 10px;
+}
+#porchBook form div {
+  max-height: 45vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#porchBook input {
+  height: 44px;
+  border-radius: 14px;
+  padding: 0 14px;
+  font: 700 16px Nunito;
+}
+#hud .revenge svg {
+  color: #ffda75;
+  filter: drop-shadow(0 0 6px #ffab10);
+}
+@media (max-width: 480px) {
+  #hud .npc-btn {
+    width: 39px;
+  }
+  .npc-name-tag {
+    font-size: 15px;
+    margin-right: 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #mapModal .walker.self {
+    animation: none;
+  }
+  #mapModal .walker {
+    transition: none;
+  }
+}

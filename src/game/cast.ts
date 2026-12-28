@@ -119,6 +119,123 @@ export function fadeName(sprite: T.Sprite, distance: number, camera: T.Perspecti
 }
 
 export class Actor {
+  private bubble?: T.Sprite;
+  private speechStart = 0;
+  private speechLife = 0;
+  private typing = false;
+  private dots = 0;
+  get speaking() {
+    return this.bubble?.visible ? this.bubble.name : '';
+  }
+  setTyping(on: boolean) {
+    if (!on) {
+      if (this.typing) this.setSpeechBubble(null);
+      return;
+    }
+    if (this.bubble && !this.typing && performance.now() < this.speechStart + this.speechLife)
+      return;
+    this.setSpeechBubble('•••', 14);
+    this.typing = true;
+  }
+  setSpeechBubble(text: string | null, durationSec?: number) {
+    if (this.bubble) {
+      this.bubble.removeFromParent();
+      this.bubble.material.map?.dispose();
+      this.bubble.material.dispose();
+      this.bubble = undefined;
+    }
+    this.typing = false;
+    if (!text) return;
+    const canvas = document.createElement('canvas'),
+      c = canvas.getContext('2d')!;
+    const font = '850 32px Nunito, sans-serif';
+    c.font = font;
+    const lines: string[] = [];
+    let line = '';
+    for (const word of text.split(/(\s+)/)) {
+      if (c.measureText(line + word).width > 532 && line.trim()) {
+        lines.push(line.trim());
+        line = '';
+      }
+      for (const ch of word) {
+        if (c.measureText(line + ch).width > 532) {
+          lines.push(line);
+          line = '';
+        }
+        line += ch;
+      }
+    }
+    if (line.trim()) lines.push(line.trim());
+    if (lines.length > 3) lines.push(lines.splice(2).join(' '));
+    const width = (canvas.width = Math.ceil(
+        Math.min(532, Math.max(...lines.map((s) => c.measureText(s).width))) + 62,
+      )),
+      height = (canvas.height = lines.length * 41 + 53);
+    c.font = font;
+    c.fillStyle = '#fff7df';
+    c.strokeStyle = '#deb36c';
+    c.lineWidth = 4;
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.roundRect(4, 4, width - 8, height - 29, 30);
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(width / 2 - 17, height - 26);
+    c.lineTo(width / 2, height - 5);
+    c.lineTo(width / 2 + 17, height - 26);
+    c.stroke();
+    c.fill();
+    c.fillStyle = '#422d25';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    lines.forEach((s, j) => c.fillText(s, width / 2, 35 + 41 * j, width - 45));
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = T.SRGBColorSpace;
+    const sp = (this.bubble = new T.Sprite(
+      new T.SpriteMaterial({
+        map,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+        transparent: true,
+        sizeAttenuation: false,
+      }),
+    ));
+    sp.name = text;
+    sp.renderOrder = 120;
+    sp.center.set(0.5, 0);
+    this.root.add(sp);
+    this.speechStart = performance.now();
+    this.speechLife = (durationSec ?? 5.5 + text.length / 30) * 1000;
+  }
+  private speech(viewer: T.Vector3, camera: T.PerspectiveCamera) {
+    const sp = this.bubble;
+    if (!sp) return;
+    const age = performance.now() - this.speechStart;
+    if (age > this.speechLife) {
+      this.setSpeechBubble(null);
+      return;
+    }
+    const d = this.root.position.distanceTo(viewer);
+    const factor = (2 * Math.tan((camera.fov * Math.PI) / 360)) / innerHeight;
+    const distance = camera.position.distanceTo(this.root.position);
+    sp.position.y =
+      this.scale +
+      0.22 +
+      this.model.position.y -
+      this.baseOffsetY +
+      (this.nameShown ? 0.26 + distance * factor * 19 : 0) +
+      0.035 * Math.sin(age * 0.004);
+    sp.visible = this.model.visible && d < 26 && !behindBuilding(sp, camera);
+    if (!sp.visible) return;
+    const pop = 1 - Math.exp(-age * 0.021) * Math.cos(age * 0.025);
+    const scale = pop * factor * Math.min(0.49, innerWidth / 700);
+    sp.scale.set(sp.material.map!.image.width * scale, sp.material.map!.image.height * scale, 1);
+    this.dots = 0.72 + 0.28 * Math.sin(age * 0.009);
+    sp.material.opacity =
+      Math.min(1, (this.speechLife - age) / 440) * (this.typing ? this.dots : 1);
+  }
   upstairs = false;
   readonly root = new T.Group();
   readonly mixer: T.AnimationMixer | null;
@@ -218,6 +335,26 @@ export class Actor {
     this.root.add(sp);
   }
 
+  private fadeMaterials?: T.Material[];
+  cameraFade(amount: number) {
+    this.model.visible = amount > 0.01;
+    if (amount === 0 || (!this.fadeMaterials && amount === 1)) return;
+    if (!this.fadeMaterials) {
+      this.fadeMaterials = [];
+      for (const mesh of this.casters)
+        if (!Array.isArray(mesh.material) && !mesh.material.transparent) {
+          mesh.material = mesh.material.clone();
+          this.fadeMaterials.push(mesh.material);
+        }
+    }
+    for (const mat of this.fadeMaterials) {
+      if (mat.transparent !== amount < 1) {
+        mat.transparent = amount < 1;
+        mat.needsUpdate = true;
+      }
+      mat.opacity = amount;
+    }
+  }
   get name() {
     return this.labelSprite?.name;
   }
@@ -225,6 +362,7 @@ export class Actor {
     return !!this.labelSprite?.visible && this.root.visible;
   }
   showName(viewer: T.Vector3, camera: T.PerspectiveCamera, rangeScale = 1) {
+    this.speech(viewer, camera);
     const label = this.labelSprite;
     if (!label) return;
     label.position.y =
@@ -518,6 +656,8 @@ export class Actor {
   }
 
   dispose(parent: T.Group) {
+    this.setSpeechBubble(null);
+    this.fadeMaterials?.forEach((mat) => mat.dispose());
     parent.remove(this.root, this.shade, this.penumbra);
     this.setLabel(null);
     this.owlHandle?.dispose();
@@ -712,6 +852,14 @@ export async function loadCast(
 
   const emotes = new Map<string, { clip: string; time: number }>();
 
+  let chase: T.Vector3 | undefined,
+    pounce = 0;
+  function chaseSnow(spot: T.Vector3) {
+    if (spot.distanceTo(cat.root.position) < 7) {
+      chase = spot.clone();
+      pounce = 0;
+    }
+  }
   function updateJobs(
     dt: number,
     t: number,
@@ -776,7 +924,32 @@ export async function loadCast(
       const at = cat.root.position;
       const catEmote = emoteOf('Debs');
       const curious = Math.hypot(localPos.x - at.x, localPos.z - at.z) < 2.91 && !catFollowTimer;
-      if (talkingTo === 'Debs' || catEmote || curious) {
+      if (chase) {
+        const dx = chase.x - at.x,
+          dz = chase.z - at.z,
+          d = Math.hypot(dx, dz);
+        if (d > 0.74 && !pounce)
+          cat.move(
+            dt,
+            at.x + (dx / d) * dt * 4,
+            at.z + (dz / d) * dt * 4,
+            Math.atan2(dx, dz),
+            4,
+            true,
+          );
+        else {
+          pounce += dt;
+          cat.play('Jump');
+          cat.step(
+            dt,
+            at.x + dx * dt * 6,
+            at.z + dz * dt * 6,
+            cat.root.rotation.y,
+            0.43 * Math.sin(Math.PI * Math.min(1, pounce / 0.51)),
+          );
+          if (pounce > 0.51) chase = undefined;
+        }
+      } else if (talkingTo === 'Debs' || catEmote || curious) {
         cat.play(catEmote ?? 'Idle');
         cat.step(dt, at.x, at.z, Math.atan2(localPos.x - at.x, localPos.z - at.z));
       } else if (catFollowTimer > 0) {
@@ -997,6 +1170,7 @@ export async function loadCast(
     reset,
     spawnExtraActor,
     updateJobs,
+    chaseSnow,
     emoteNpc(name: string, clip: string, duration = 1.8) {
       emotes.set(name, { clip, time: duration });
     },

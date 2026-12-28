@@ -74,7 +74,14 @@ export const CAMERA_PRESETS: Record<CameraPresetName, CameraPreset> = {
   },
 };
 
-export const CAMERA_ORDER: CameraPresetName[] = ['hero', 'lawn', 'door', 'interior', 'hearth', 'loft'];
+export const CAMERA_ORDER: CameraPresetName[] = [
+  'hero',
+  'lawn',
+  'door',
+  'interior',
+  'hearth',
+  'loft',
+];
 
 export interface DirectorOptions {
   camera: THREE.PerspectiveCamera;
@@ -144,12 +151,12 @@ export function createSceneDirector(options: DirectorOptions): SceneDirector {
   let transition: ActiveTransition | null = null;
 
   const applyOrbitBounds = (mode: CottageViewMode): void => {
-    controls.maxAzimuthAngle = mode === 'exterior' ? Infinity : 0.31;
-    controls.minAzimuthAngle = mode === 'exterior' ? -Infinity : -0.31;
+    controls.maxAzimuthAngle = Infinity;
+    controls.minAzimuthAngle = -Infinity;
     if (mode !== 'exterior') {
-      controls.minDistance = 6.5;
-      controls.maxDistance = 18;
-      controls.maxPolarAngle = 1.49;
+      controls.minDistance = 0.68;
+      controls.maxDistance = 5;
+      controls.maxPolarAngle = 2.79;
     } else {
       controls.minDistance = 4.4;
       controls.maxDistance = 42;
@@ -285,7 +292,7 @@ export function createSceneDirector(options: DirectorOptions): SceneDirector {
     }
 
     const minY = currentMode === 'loft' ? 3.85 : 0.45;
-    if (camera.position.y < minY) {
+    if (currentMode === 'exterior' && controls.minDistance >= 4 && camera.position.y < minY) {
       camera.position.y = minY;
     }
 

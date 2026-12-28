@@ -527,3 +527,94 @@
   #venueHud.matched #vHelp { width:max-content; max-width:90vw; }
   #venueHud.matched #vTouchStick { bottom:calc(var(--bottom) + 62px); }
 }
+
+
+#venueHud #vBalls,
+#venueHud #vBoost {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(var(--bottom) + 58px);
+  background: var(--glass);
+  border-radius: 24px;
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+}
+#venueHud #vBalls button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: radial-gradient(circle at 35% 26%, #ffffff90, transparent 28%), var(--ball, #c54522);
+  box-shadow: inset -2px -6px 9px #28121870;
+  text-shadow: 0 1px 4px #241b19;
+}
+#vBalls button:nth-child(2) {
+  --ball: #308cbb;
+}
+#vBalls button:nth-child(3) {
+  --ball: #814f39;
+}
+#vBalls button[aria-pressed='true'] {
+  outline: 2px solid #ffd46b;
+}
+#venueHud #vBoost {
+  bottom: calc(var(--bottom) + 136px);
+  padding: 0 14px;
+}
+#venueHud #vBoost.charged {
+  background: #ffdd8a;
+  color: #18314b;
+}
+#vPower {
+  position: relative;
+  height: 9px;
+}
+#vPower::after {
+  content: '';
+  position: absolute;
+  inset: 0 5% 0 85%;
+  background: #ffc539bb;
+  box-shadow:
+    inset 0 0 0 2px #ffe8a4,
+    0 0 10px #ffcb69;
+}
+[data-game='Archery'] #vPower::after {
+  right: 0;
+}
+#vTable:not([hidden]) ~ :is(#vBalls, #vBoost, #vHelp, #vJumpBtn, #vTouchStick) {
+  display: none;
+}
+#vChoices,
+#vMatchChoices {
+  margin-bottom: 12px;
+}
+#venueHud :is(#vChoices, #vMatchChoices) button,
+#venueHud #vMatchSwitch {
+  background: #30536a;
+}
+#venueHud.skiing.overdrive #vField::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 47deg at 50% 46%,
+    #9afaff88 0 0.15deg,
+    transparent 0.25deg 5deg,
+    #ffe9ac99 5.1deg 5.28deg,
+    transparent 5.3deg 19deg
+  );
+  mask-image: radial-gradient(ellipse, transparent 52%, black 81%);
+}
+@media (max-width: 720px) {
+  #venueHud #vBalls {
+    bottom: calc(var(--bottom) + 84px);
+  }
+  #venueHud.skiing #vSecondary {
+    display: none;
+  }
+  #venueHud #vScorePill {
+    font-size: 12px;
+    max-width: 94vw;
+  }
+}
