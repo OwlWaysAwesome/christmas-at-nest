@@ -2294,14 +2294,14 @@ export function runGame(
     c.textAlign = 'center';
     c.fillStyle = '#982c38';
     c.font = 'bold ' + w * 0.045 + 'px "Dancing Script",serif';
-    c.fillText('Christmas at Nest · 2026', w / 2, h + pad * 3.38);
+    c.fillText('Nest · 2026', w / 2, h + pad * 3.38);
     c.fillStyle = '#195449';
     c.font = w * 0.035 + 'px serif';
     for (const x of [0.1, 0.9]) c.fillText('✧ ✦ ✧', w * x, h + pad * 3.29);
     image.toBlob((blob) => {
       if (!blob) return;
       const a = document.createElement('a');
-      a.download = 'Christmas at Nest 2026.png';
+      a.download = 'Nest 2026.png';
       a.href = URL.createObjectURL(blob);
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);

@@ -1,6 +1,6 @@
-# Christmas at Nest
+# Nest
 
-![Christmas at Nest. Select Map in the game to explore all 11 destinations.](docs/Nest-Valley-Map.png)
+![Nest. Select Map in the game to explore all 11 destinations.](docs/Nest-Valley-Map.png)
 
 [Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Earlier static site ZIP](Christmas%20at%20Nest%20-%20Valley%20UI.zip) · [Earlier verification](.stageblock/friends/report.md)
 

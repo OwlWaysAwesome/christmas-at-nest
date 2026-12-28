@@ -5,17 +5,17 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#172d43" />
     <link rel="icon" href="./gift.svg" />
-    <title>Christmas at Nest</title>
+    <title>Nest</title>
     <link rel="stylesheet" href="/src/game/play.css" />
   </head>
   <body>
     <main
       id="world"
-      aria-label="Christmas at Nest, an open-world winter sanctuary for friends"
+      aria-label="Nest, an open-world winter sanctuary for friends"
     ></main>
     <div id="loading" role="status">
       <img src="./gift.svg" width="82" alt="" />
-      <h1>Christmas at Nest</h1>
+      <h1>Nest</h1>
       <p id="status">Lighting the winter valley…</p>
       <progress max="10" value="0"></progress>
       <button id="reload" hidden>Try again</button>
@@ -400,15 +400,28 @@
       <button class="nest-pill" id="endCard">Close</button>
     </div>
     <dialog id="mapModal" aria-label="Travel around Nest">
-      <div class="atlas">
-        <img src="./assets/nest-valley.webp" width="1536" height="1024" loading="lazy"
-          alt="Nest in winter. Pine Meadow is west, the market north, the rink east and the bells southeast." />
+      <header class="map-head">
+        <div class="map-title">
+          <h2>Nest Valley Map</h2>
+          <p class="map-sub">Select a place to travel, or pick a friend to meet up.</p>
+        </div>
+        <div class="map-legend" aria-hidden="true">
+          <span class="leg-homes"><i></i>Homes</span>
+          <span class="leg-games"><i></i>Games</span>
+          <span class="leg-places"><i></i>Hangouts</span>
+          <span class="leg-self"><i></i>You</span>
+        </div>
         <button id="closeMap" class="modal-close" aria-label="Close map">
           <svg><use href="#close" /></svg>
         </button>
+      </header>
+      <div class="atlas">
+        <img src="./assets/nest-valley.webp" width="1536" height="1024" loading="lazy"
+          alt="Nest in winter. Pine Meadow is west, the market north, the rink east and the bells southeast." />
       </div>
       <footer>
         <span id="mapLocation"></span>
+        <span id="mapTip"></span>
         <button id="showTrail">Northstar trail ↗</button>
       </footer>
       <div id="mapFriends" hidden><strong>Friends in Nest</strong><div></div></div>
@@ -515,7 +528,7 @@
     </dialog>
 
     <!-- Open Nano Banana Watercolor Holiday Greeting Card -->
-    <dialog id="cardModal" class="card-modal" aria-label="Christmas at Nest Greeting Card">
+    <dialog id="cardModal" class="card-modal" aria-label="Nest Greeting Card">
       <button id="closeCard" class="modal-close" aria-label="Close card">
         <svg><use href="#close" /></svg>
       </button>

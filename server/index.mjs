@@ -1027,7 +1027,7 @@ const heartbeat = setInterval(() => {
 wss.on('close', () => clearInterval(heartbeat));
 
 server.listen(PORT, process.env.NEST_BIND || '0.0.0.0', () => {
-  console.log(`\n✨ Christmas at Nest multiplayer server running on port ${PORT}`);
+  console.log(`\n✨ Nest multiplayer server running on port ${PORT}`);
   if (!process.env.NEST_SECRET) {
     console.log(
       '⚠️  Using local dev NEST_SECRET. Set NEST_SECRET in Render env vars for production!',

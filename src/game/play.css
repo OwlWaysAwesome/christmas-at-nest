@@ -1445,29 +1445,93 @@ button.wide {
   }
 }
 
-/* The desktop labels sit directly on the painting. On touch phones a short
-   numbered key leaves more of the art visible and gives each stop a full row. */
+/* Clear storybook atlas modal: clickable landmark pills on desktop,
+   color-coded numbered badges + descriptive directory on touch phones. */
 #mapModal {
-  background: #fff4d9;
-  border: 2px solid #fff4d9;
-  border-radius: 16px;
-  width: min(94vw, calc(141dvh - 85px), 1260px);
+  background: #fff6e2;
+  border: 2px solid #f0ddba;
+  border-radius: 18px;
+  width: min(94vw, calc(134dvh - 195px), 1160px);
   max-width: 95vw;
   box-shadow: 0 25px 90px #050f2494;
-  color: #123d40;
+  color: #153445;
   max-height: 94dvh;
   overflow: auto;
   overscroll-behavior: contain;
 }
+.map-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid #d9c59d90;
+}
+.map-title {
+  margin-right: auto;
+  min-width: 0;
+}
+.map-title h2 {
+  margin: 0;
+  font:
+    600 19px/1.1 Fredoka,
+    sans-serif;
+  color: #133544;
+}
+.map-sub {
+  margin: 2px 0 0;
+  font:
+    750 12.5px/1.2 Nunito,
+    sans-serif;
+  color: #466370;
+}
+.map-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font:
+    800 12px/1 Nunito,
+    sans-serif;
+  color: #2f4e5c;
+}
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #f4e6c8;
+  padding: 5px 9px;
+  border-radius: 999px;
+}
+.map-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.leg-homes i {
+  background: #a4283b;
+}
+.leg-games i {
+  background: #1d6658;
+}
+.leg-places i {
+  background: #214e73;
+}
+.leg-self i {
+  background: #f5b93b;
+  box-shadow: 0 0 0 1.5px #173839;
+}
 .atlas {
   position: relative;
   container-type: inline-size;
+  margin: 8px 10px 4px;
 }
 .atlas img {
   width: 100%;
   height: auto;
   display: block;
-  border-radius: 14px;
+  border-radius: 13px;
+  box-shadow: inset 0 0 0 1px #cbb38880;
 }
 #mapModal button {
   background: none;
@@ -1477,145 +1541,291 @@ button.wide {
   padding: 0;
 }
 #mapModal #closeMap {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  background: #142941eb;
-  z-index: 2;
+  position: static;
+  flex: none;
+  background: #142941;
   color: #fff4d9;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+#mapModal #closeMap:hover {
+  background: #203e5e;
 }
 #mapModal footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 2px 15px;
+  gap: 10px;
+  padding: 6px 14px 8px;
   font-weight: 850;
-  font-size: 14px;
+  font-size: 13.5px;
+}
+#mapTip {
+  flex: 1;
+  text-align: center;
+  font-weight: 750;
+  color: #466370;
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #mapModal #showTrail {
-  color: #972f39;
-  white-space: normal;
+  color: #fff6e1;
+  background: #9c2b3c;
+  border-radius: 999px;
+  height: 34px;
+  padding: 0 13px;
+  font-size: 13px;
+  font-weight: 850;
+  white-space: nowrap;
+  flex: none;
+}
+#mapModal #showTrail:hover {
+  background: #b53548;
+}
+#mapLocation {
+  white-space: nowrap;
+  flex: none;
 }
 #mapLocation::before {
   content: '◆';
-  margin-right: 7px;
+  margin-right: 6px;
   color: #a82f40;
 }
 #mapModal .pin {
   position: absolute;
   translate: -50% -50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45cqw;
   font:
-    600 1.67cqw/1.15 Fredoka,
+    600 1.38cqw/1.12 Fredoka,
     sans-serif;
   min-width: 44px;
-  padding: 0 0.5cqw;
-  height: max(44px, 3.6cqw);
+  height: auto;
+  min-height: 2.8cqw;
+  padding: 0.42cqw 0.85cqw;
+  border-radius: 999px;
+  background: #fff9ebee;
+  color: #143647;
+  border: 1.5px solid #214e7348;
+  box-shadow:
+    0 3px 10px #10243645,
+    inset 0 1px 0 #ffffffcc;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease,
+    border-color 0.14s ease;
 }
-#mapModal .pin span {
-  -webkit-text-stroke: 0.44cqw #fff6e1;
-  paint-order: stroke fill;
-  text-shadow: 0 0.14cqw 0.38cqw #10243699;
+#mapModal .pin::before {
+  content: '';
+  width: 0.65cqw;
+  height: 0.65cqw;
+  min-width: 7px;
+  min-height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: #214e73;
 }
-#mapModal .pin b,
-#mapModal small {
-  display: none;
+#mapModal .pin[data-group='games'] {
+  border-color: #1d665860;
+  color: #134a41;
 }
-#mapModal [data-waypoint='homes'] {
-  color: #952536;
+#mapModal .pin[data-group='games']::before {
+  background: #1d6658;
 }
 #mapModal .pin[data-waypoint='homes'] {
-  font-size: 1.92cqw;
-  height: max(44px, 4.5cqw);
+  border-color: #a4283b75;
+  color: #8f2233;
+  background: #fff5e8f5;
+  font-size: 1.5cqw;
+  padding: 0.48cqw 0.95cqw;
 }
-#mapModal [data-waypoint='homes'] small {
+#mapModal .pin[data-waypoint='homes']::before {
+  background: #a4283b;
+}
+#mapModal .pin.current {
+  border-color: #e29e24;
+  box-shadow:
+    0 0 0 2.5px #ffdc8799,
+    0 4px 12px #10243652;
+}
+#mapModal .pin span {
+  text-align: left;
+  white-space: nowrap;
+}
+#mapModal .pin b,
+#mapModal .pin small {
+  display: none;
+}
+#mapModal .pin[data-waypoint='homes'] small {
   display: block;
-  font-size: 0.74em;
+  font:
+    800 0.72em/1.15 Nunito,
+    sans-serif;
+  color: #a4283b;
 }
 #mapModal .pin:is(:hover, :focus-visible) {
-  color: #a02532;
   transform: translateY(-2px) scale(1.06);
-  z-index: 1;
+  border-color: #e29e24;
+  box-shadow:
+    0 0 0 3px #ffdc8788,
+    0 6px 14px #10243655;
+  z-index: 2;
 }
 #mapModal.paper .atlas img,
 #mapModal.paper .pin {
   display: none;
 }
-#mapModal.paper footer {
-  padding-right: 58px;
-  min-height: 58px;
+#mapModal.paper .atlas {
+  margin: 0;
 }
 #mapModal nav {
   display: none;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 6px;
-  padding: 0 9px 7px;
+  gap: 6px;
+  padding: 4px 10px 10px;
 }
 #mapModal.paper nav {
   display: grid;
 }
 #mapModal nav button {
-  gap: 6px;
+  gap: 8px;
   text-align: left;
   justify-content: flex-start;
-  line-height: 1.12;
+  align-items: center;
+  line-height: 1.15;
   white-space: normal;
-  font-size: clamp(12px, 3.5vw, 15px);
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 850;
   height: auto;
-  min-height: 44px;
+  min-height: 46px;
+  padding: 6px 9px;
+  border-radius: 12px;
+  background: #f6ead0;
+  color: #143647;
+}
+#mapModal nav button.current {
+  box-shadow: inset 0 0 0 2px #e29e24;
+  background: #fff2d1;
 }
 #mapModal nav button:is(:hover, :focus-visible) {
-  color: #a82f40;
+  background: #efe0bd;
 }
 #mapModal nav b {
+  display: grid;
+  place-items: center;
   font:
-    600 15px Fredoka,
+    600 13px Fredoka,
     sans-serif;
-  width: 20px;
-  text-align: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #214e73;
+  color: #fff9e6;
   flex: none;
-  opacity: 0.78;
+}
+#mapModal nav [data-group='games'] b {
+  background: #1d6658;
+}
+#mapModal nav [data-waypoint='homes'] b {
+  background: #a4283b;
+}
+#mapModal nav span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+#mapModal nav small {
+  display: block;
+  font:
+    700 11.5px/1.15 Nunito,
+    sans-serif;
+  color: #4b6875;
 }
 #mapModal nav [data-waypoint='homes'] small {
-  font-size: 11px;
+  color: #9b2638;
+  font-weight: 800;
 }
 @media (max-width: 780px), (max-height: 570px) {
   #mapModal {
     width: min(95vw, 560px);
+  }
+  .map-head {
+    padding: 8px 10px 6px;
+    gap: 8px;
+  }
+  .map-title h2 {
+    font-size: 17px;
+  }
+  .map-sub {
+    font-size: 11.5px;
+  }
+  .map-legend {
+    display: none;
+  }
+  .atlas {
+    margin: 6px 8px 2px;
   }
   #mapModal nav {
     display: grid;
   }
   #mapModal footer {
     font-size: 12px;
-    padding: 0 11px;
+    padding: 4px 10px 6px;
+  }
+  #mapTip {
+    display: none;
+  }
+  #mapModal #showTrail {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
   }
   #mapModal .pin,
   #mapModal .pin[data-waypoint='homes'] {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
     min-width: 0;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  #mapModal .pin::before {
+    display: none;
   }
   #mapModal .pin b {
     display: grid;
     place-items: center;
     border-radius: 50%;
     color: #fff9df;
-    background: #123d40;
+    background: #214e73;
     width: 24px;
     height: 24px;
     font:
-      600 14px Fredoka,
+      600 13px Fredoka,
       sans-serif;
     box-shadow:
-      0 0 0 1.5px #ffefce,
-      0 2px 5px #08223f8c;
+      0 0 0 2px #fff6df,
+      0 2px 6px #08223f8c;
+  }
+  #mapModal .pin[data-group='games'] b {
+    background: #1d6658;
   }
   #mapModal .pin[data-waypoint='homes'] b {
-    background: #972f39;
+    background: #a4283b;
+  }
+  #mapModal .pin.current b {
+    box-shadow:
+      0 0 0 2.5px #ffdc87,
+      0 2px 8px #08223f99;
   }
   #mapModal .pin span {
     display: none;
@@ -1658,7 +1868,7 @@ button.wide {
   flex: 1;
 }
 #mapFriends strong {
-  max-width: 82px;
+  max-width: 86px;
   line-height: 1.1;
 }
 #mapFriends button,
@@ -1669,7 +1879,8 @@ button.wide {
   font-weight: 900;
   white-space: nowrap;
   flex: none;
-  font-size: 14px;
+  font-size: 13.5px;
+  height: 36px;
 }
 #mapFriends button::before {
   content: '';
@@ -1684,6 +1895,7 @@ button.wide {
   font-weight: 650;
   font-size: 12px;
   margin-left: 7px;
+  opacity: 0.82;
 }
 #mapFriends button[aria-pressed='true'],
 #findFriend button:first-of-type {
@@ -1696,23 +1908,36 @@ button.wide {
 }
 #mapModal .walker {
   position: absolute;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   translate: -50% -50%;
   z-index: 3;
-  width: 26px;
   height: 26px;
-  border-radius: 50%;
-  font: 600 12px Fredoka;
-  background: var(--coat);
+  min-width: 28px;
+  padding: 0 9px 0 6px;
+  border-radius: 999px;
+  font:
+    850 12px/1 Nunito,
+    sans-serif;
+  background: #12283df2;
   color: #fff6de;
   border: 2px solid #fffbee;
   box-shadow:
-    0 2px 5px #1a354490,
-    0 0 12px #ffc55e;
+    0 2px 7px #10243699,
+    0 0 12px #ffc55e88;
   transition:
     left 0.15s linear,
     top 0.15s linear;
+}
+#mapModal .walker i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--coat);
+  box-shadow: 0 0 0 1.5px #fffbee;
+  flex: none;
 }
 #mapModal .walker::before {
   content: '';
@@ -1725,8 +1950,8 @@ button.wide {
   border: 2px solid #fffbee;
 }
 #mapModal .walker.self {
-  border-radius: 18px;
-  width: 36px;
+  padding: 0 10px;
+  font: 600 12px Fredoka;
   color: #173839;
   background: #ffdc87;
   pointer-events: none;
@@ -1740,7 +1965,7 @@ button.wide {
   position: absolute;
   bottom: 125%;
   width: max-content;
-  max-width: 185px;
+  max-width: 195px;
   translate: var(--tip-shift) 0;
   background: #12283d;
   color: #fff6de;
@@ -1750,7 +1975,10 @@ button.wide {
   pointer-events: none;
 }
 #mapModal:has(#mapFriends:not([hidden])) {
-  width: min(94vw, calc(141dvh - 250px), 1180px);
+  width: min(94vw, calc(134dvh - 285px), 1100px);
+}
+#mapModal:has(#findFriend:not([hidden])) {
+  width: min(94vw, calc(134dvh - 355px), 1040px);
 }
 @media (max-width: 780px), (max-height: 570px) {
   #mapModal:has(#mapFriends:not([hidden])) {
