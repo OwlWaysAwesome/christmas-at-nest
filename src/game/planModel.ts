@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { type Plan, pitch } from '../../server/plan.mjs';
+import { type Plan, pitch, size } from '../../server/plan.mjs';
 import { box, part, type Palette } from '../world/timber';
 import { modularHome } from './modularHome';
 
@@ -31,15 +31,23 @@ export function planModel(stage: HTMLElement) {
   const lamp = new T.DirectionalLight(0xfff1d2, 2.45);
   lamp.position.set(-5, 10, 7);
   lamp.castShadow = true;
-  Object.assign(lamp.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 0.5, far: 30 });
+  Object.assign(lamp.shadow.camera, {
+    left: -10,
+    right: 10,
+    top: 10,
+    bottom: -10,
+    near: 0.5,
+    far: 30,
+  });
   lamp.shadow.mapSize.set(1024, 1024);
   lamp.shadow.normalBias = 0.025;
   scene.add(lamp, new T.HemisphereLight(0xf0f7ff, 0xfbd5ce, 1.74));
+  const span = size * pitch;
   const island = part(scene);
-  box(island, m.trim, 0, -0.37, 0, 7.65, 0.39, 7.65, 0.16);
-  box(island, m.gold, 0, -0.26, 0, 7.68, 0.044, 7.68, 0.02);
-  box(island, m.snow, 0, -0.12, 0, 7.77, 0.26, 7.77, 0.115);
-  for (let i = -2.5; i <= 2.5; i++)
+  box(island, m.trim, 0, -0.37, 0, span + 1.4, 0.39, span + 1.4, 0.16);
+  box(island, m.gold, 0, -0.26, 0, span + 1.43, 0.044, span + 1.43, 0.02);
+  box(island, m.snow, 0, -0.12, 0, span + 1.52, 0.26, span + 1.52, 0.115);
+  for (let i = -size / 2; i <= size / 2; i++)
     for (const side of [false, true])
       box(
         island,
@@ -47,9 +55,9 @@ export function planModel(stage: HTMLElement) {
         side ? 0 : i * pitch,
         0.012,
         side ? i * pitch : 0,
-        side ? 6.3 : 0.018,
+        side ? span + 0.05 : 0.018,
         0.005,
-        side ? 0.018 : 6.3,
+        side ? 0.018 : span + 0.05,
         0,
       );
   let model: ReturnType<typeof modularHome> | undefined,
@@ -60,7 +68,7 @@ export function planModel(stage: HTMLElement) {
     const w = stage.clientWidth,
       h = stage.clientHeight;
     if (!w || !h || !model) return;
-    const half = Math.max((5.95 * h) / w, high ? 5.7 : 4.87);
+    const half = Math.max(((span * 0.72 + 1.25) * h) / w, high ? span * 0.84 : span * 0.73);
     camera.left = (-half * w) / h;
     camera.right = -camera.left;
     camera.top = half;

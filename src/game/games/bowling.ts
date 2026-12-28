@@ -1,16 +1,7 @@
 import { computeBowlingScore } from '../../../server/bowling.mjs';
 import * as T from 'three';
 import * as C from 'cannon-es';
-import {
-  at,
-  bake,
-  box,
-  haze,
-  lamp,
-  mesh,
-  palette,
-  part,
-} from '../../world/timber';
+import { at, bake, box, haze, lamp, mesh, palette, part } from '../../world/timber';
 import { createBonfireFlameMesh } from '../../world/flame';
 import { contact } from '../yard';
 import type { Actor } from '../cast';
@@ -38,10 +29,10 @@ const TOTAL_ROUNDS = 5;
 
 // Standard 10-pin equilateral triangle rack centered at x = 0
 const PIN_RACK: Array<[number, number]> = Array.from({ length: 4 }, (_, row) =>
-  Array.from(
-    { length: row + 1 },
-    (_, i): [number, number] => [(i - row / 2) * 0.48, HEAD_PIN_Z - row * 0.45],
-  ),
+  Array.from({ length: row + 1 }, (_, i): [number, number] => [
+    (i - row / 2) * 0.48,
+    HEAD_PIN_Z - row * 0.45,
+  ]),
 ).flat();
 
 const PIN_PROFILE: Array<[number, number]> = [
@@ -69,7 +60,6 @@ const stripeGeo = new T.CylinderGeometry(0.066, 0.066, 0.032, 16);
 interface FrameState {
   rolls: number[];
 }
-
 
 function createMapleLaneMaterial() {
   const mat = new T.MeshStandardMaterial({
@@ -223,7 +213,13 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   fire.mesh.position.set(-hallW / 2 + 0.9, 0.22, 1.9);
   fire.mesh.scale.setScalar(0.55);
   root.add(fire.mesh);
-  const fireLight = at(root, new T.PointLight('#ff8b3d', 16, 10, 1.5), -hallW / 2 + 1.55, 1.25, 1.9);
+  const fireLight = at(
+    root,
+    new T.PointLight('#ff8b3d', 16, 10, 1.5),
+    -hallW / 2 + 1.55,
+    1.25,
+    1.9,
+  );
 
   // Cozy wooden spectator benches & vintage hardwood ball rack beside the approach
   for (const bx of [-3.75, 3.75]) {
@@ -237,7 +233,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   const ballRack = part(root, 2.35, 0, 0.5);
   box(ballRack, m.trim, 0, 0.42, 0, 0.66, 0.1, 1.85, 0.025);
   for (const rz of [-0.72, 0.72]) box(ballRack, m.oak, 0, 0.21, rz, 0.58, 0.42, 0.14);
-  const rackColors = [0x9c2838, 0x1e5c52, 0x264366, 0x8f5629];
+  const rackColors = [0xeb4d29, 0x55bde7, 0x754838];
   rackColors.forEach((col, i) => {
     const b = mesh(
       ballRack,
@@ -247,6 +243,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
       0.47 + BALL_R,
       -0.62 + i * 0.42,
     );
+    b.userData.ball = i;
     b.castShadow = true;
   });
 
@@ -332,11 +329,20 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     opacity: 0.42,
     depthWrite: false,
   });
-  for (let i = 1; i <= 11; i++) {
+  for (let i = 1; i <= 23; i++) {
     const mDot = new T.Mesh(new T.CircleGeometry(0.038, 14).rotateX(-PI / 2), chalkMat);
-    mDot.position.set(0, DECK + 0.008, -i * 0.95);
+    mDot.position.set(0, DECK + 0.008, -i * 0.69);
     aimGroup.add(mDot);
   }
+  const arrow = mesh(
+    aimGroup,
+    new T.ConeGeometry(0.16, 0.46, 3).rotateX(-PI / 2),
+    chalkMat,
+    0,
+    DECK + 0.019,
+    -3.2,
+  );
+  arrow.scale.y = 0.06;
   aimGroup.visible = false;
 
   // -------------------------------------------------------------------------
@@ -387,7 +393,14 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     roughness: 0.16,
     metalness: 0.22,
   });
-  const ballMesh = mesh(root, new T.SphereGeometry(BALL_R, 24, 18), ballMat, 0, DECK + BALL_R, FOUL_Z);
+  const ballMesh = mesh(
+    root,
+    new T.SphereGeometry(BALL_R, 24, 18),
+    ballMat,
+    0,
+    DECK + BALL_R,
+    FOUL_Z,
+  );
   ballMesh.castShadow = true;
   for (const [fx, fy] of [
     [-0.038, 0.048],
@@ -413,10 +426,49 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   });
   ballBody.linearFactor.y = 0;
 
+  const goldPin = new T.MeshStandardMaterial({
+    color: 0xffb52d,
+    metalness: 0.48,
+    roughness: 0.23,
+    emissive: 0x954700,
+  });
+  const names = ['Ember Fastball', 'Frost Spinner', 'Ironwood Crusher'];
+  let beat = 0,
+    selection = 0,
+    hook = 0,
+    perfect = false,
+    impact = -1,
+    settled = 0,
+    tallyTime = 0,
+    bonus = 0,
+    golden = false,
+    streak = 0,
+    dragStart: number | undefined;
+  const hookStrength = (index = selection) => [0.21, 1.22, 0.55][index] * hook;
+  const goldRound = () =>
+    [2, 4].includes(roundIdx) && bonus < (roundIdx === 2 ? 15 : 30) && !golden;
+  function choose(i: number) {
+    selection = i;
+    ballMat.color.setHex(rackColors[i]);
+    document
+      .querySelectorAll('#vBalls button')
+      .forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+  }
   let firstHit = false;
   ballBody.addEventListener('collide', (e: { body: C.Body }) => {
     if (!firstHit && e.body !== groundBody && e.body !== backStop) {
       firstHit = true;
+      impact = rollTime;
+      if (perfect) {
+        e.body.velocity.z -= 3;
+        e.body.angularVelocity.x -= 6;
+      }
+      if (perfect || selection === 2)
+        for (const p of pins)
+          if (p.standing && Math.abs(p.body.position.x - ballBody.position.x) < 0.77) {
+            p.body.velocity.x += Math.sign(p.x || 0.1) * 1.56;
+            p.body.velocity.z -= 2.15;
+          }
       ctx.audio.cue('pinHit');
       ctx.burst(ballMesh.position, 0xffcc68, 42);
     }
@@ -464,11 +516,17 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         ...p.model.position.toArray(),
         ...p.model.quaternion.toArray(),
       );
+    data.push(selection, hook, beat, Number(perfect), streak);
     match.sample(data);
   }
   function watchLane(data: number[], dt: number) {
     const previous = rollTime;
     [stanceX, aimAngle, charge, power, rollTime] = data;
+    if (data.length === 94) {
+      ballMat.color.setHex(rackColors[data[89]]);
+      hook = data[90];
+      ballMat.emissive.setHex(data[92] || data[93] ? 0xa74105 : 0);
+    }
     if (previous < 0.62 && rollTime >= 0.62) ctx.audio.cue('roll');
     const weight = previous > rollTime ? 1 : 1 - Math.exp(-dt * 28);
     const point = V().fromArray(data, 5);
@@ -539,7 +597,9 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
           } else {
             marks.push(f.rolls[0] === 0 ? '-' : String(f.rolls[0]));
             if (f.rolls.length >= 2) {
-              marks.push(f.rolls[0] + f.rolls[1] === 10 ? '/' : f.rolls[1] === 0 ? '-' : String(f.rolls[1]));
+              marks.push(
+                f.rolls[0] + f.rolls[1] === 10 ? '/' : f.rolls[1] === 0 ? '-' : String(f.rolls[1]),
+              );
             }
           }
         } else {
@@ -547,7 +607,8 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
             const v = f.rolls[r];
             if (v === 10) marks.push('X');
             else if (r === 1 && f.rolls[0] < 10 && f.rolls[0] + v === 10) marks.push('/');
-            else if (r === 2 && f.rolls[1] < 10 && f.rolls[1] + v === 10 && f.rolls[0] === 10) marks.push('/');
+            else if (r === 2 && f.rolls[1] < 10 && f.rolls[1] + v === 10 && f.rolls[0] === 10)
+              marks.push('/');
             else marks.push(v === 0 ? '-' : String(v));
           }
         }
@@ -577,15 +638,14 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     c.fillText('TOTAL', tx + tw / 2, topY + 26);
     c.fillStyle = '#fff7e0';
     c.font = '600 66px Fredoka, sans-serif';
-    c.fillText(String(total), tx + tw / 2, topY + 104);
+    c.fillText(String(total + bonus), tx + tw / 2, topY + 104);
 
     tex.needsUpdate = true;
   }
 
   function syncPins() {
     for (const p of pins) {
-      const visible =
-        p.standing && Math.abs(p.body.position.x) < 2.15 && p.body.position.z > -19.2;
+      const visible = p.standing && Math.abs(p.body.position.x) < 2.15 && p.body.position.z > -19.2;
       p.model.visible = p.shade.visible = visible;
       if (!visible) continue;
       p.model.position.copy(p.body.position as unknown as T.Vector3);
@@ -596,6 +656,15 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
 
   function resetRack(fresh: boolean) {
     world.removeBody(ballBody);
+    beat = 0;
+    hook = 0;
+    aimAngle = 0;
+    impact = -1;
+    settled = 0;
+    perfect = false;
+    dragStart = undefined;
+    if (fresh && rollInRound === 0) golden = false;
+    pins[0].model.material = goldRound() ? goldPin : pinMat;
     firstHit = false;
     tallied = false;
     holding = false;
@@ -628,13 +697,17 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     world.addBody(ballBody);
     ballBody.position.set(stanceX, DECK + BALL_R, FOUL_Z);
     ballBody.quaternion.set(0, 0, 0, 1);
-    const speed = 8.4 + power * 6.8;
+    ballBody.mass = [5.55, 6.2, 8][selection];
+    ballBody.updateMassProperties();
+    const speed = 9.6 + power * [10.5, 6.1, 7][selection];
+    perfect = power >= 0.85 && power <= 0.95;
+    if (perfect) ctx.note('Golden roll!');
     const vx = Math.sin(aimAngle) * speed;
     const vz = -Math.cos(aimAngle) * speed;
     ballBody.velocity.set(vx, 0, vz);
     ballBody.angularVelocity.set(-speed / BALL_R, 0, -vx / BALL_R);
     // Subtle realistic lane hook toward the pocket based on release aim
-    spinBias = -clamp(aimAngle * 2.1, -0.42, 0.42) * (0.4 + power * 0.6);
+    spinBias = hookStrength() * 2 * (speed / 9.1) ** 2;
     ballBody.aabbNeedsUpdate = true;
     ballBody.wakeUp();
     ctx.audio.cue('roll');
@@ -653,11 +726,25 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     const knocked = Math.max(0, standingBeforeRoll - left);
     const f = frames[roundIdx];
     f.rolls.push(knocked);
+    tallyTime = rollTime;
+    if (goldRound() && !pins[0].standing) {
+      bonus += 15;
+      golden = true;
+      ctx.burst(V(0, 0.55, HEAD_PIN_Z), 0xffb32c, 64);
+    }
+    streak = knocked === 10 ? streak + 1 : 0;
+    if (streak) {
+      ctx.audio.cue('pinHit');
+      ctx.burst(V(0, 0.65, HEAD_PIN_Z), 0xffc548, 88);
+    }
 
     if (inGutter && knocked === 0) {
       ctx.note('Gutter', 'rose');
     } else if (left === 0 && rollInRound === 0) {
-      ctx.note('Strike!  X', 'gold');
+      ctx.note(
+        (streak >= 3 ? 'TURKEY!' : streak === 2 ? 'Double!' : 'Strike!') + (golden ? '  +15' : ''),
+        'gold',
+      );
       ctx.audio.cue('cheer');
     } else if (left === 0) {
       ctx.note('Spare!  /', 'mint');
@@ -667,6 +754,8 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     } else {
       ctx.note(`${knocked} pin${knocked === 1 ? '' : 's'}`);
     }
+    if (golden && rollInRound === 0 && left > 0)
+      ctx.note(knocked + ' down · Golden pin +15', 'gold');
     drawChalkboard();
   }
 
@@ -720,10 +809,17 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     playerX = 0;
     playerZ = 2.6;
     playerYaw = PI;
-    ctx.finish(total, `${total} points`, '5 Rounds · Authentic Ten-Pin Scoring');
+    ctx.finish(
+      total + bonus,
+      String(total + bonus) + ' points',
+      'Five frames · ' + bonus + ' golden pin points',
+    );
   }
 
   function startActivity() {
+    bonus = streak = 0;
+    golden = false;
+    choose(selection);
     lastBowler = '';
     ctx.player.setVisible(true);
     mode = 'play';
@@ -781,8 +877,8 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
 
   const touch = matchMedia('(pointer:coarse)').matches;
   const aimHint = touch
-    ? 'Drag to aim · Hold to swing'
-    : 'A/D or mouse to aim · Hold click or Space to swing';
+    ? 'Tap to aim · Drag to curl · Release in gold'
+    : 'Aim · Q/E hook · Hold Space for power';
 
   return {
     sport: 'Bowling',
@@ -795,11 +891,37 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     isPlaying: () => mode === 'play',
     stepBack,
     startActivity,
-    press() {
-      if (mode === 'play' && rollTime < 0) holding = true;
+    key(code) {
+      if (rollTime >= 0) return;
+      if (/^Digit[123]$/.test(code)) choose(Number(code.slice(-1)) - 1);
+      if (beat === 1 && (code === 'KeyQ' || code === 'KeyE'))
+        hook = clamp(hook + (code === 'KeyQ' ? -0.2 : 0.2), -1, 1);
+    },
+    press(point) {
+      if (mode !== 'play' || rollTime >= 0) return;
+      if (point && beat === 0) stanceX = clamp(point.x * 0.92, -0.82, 0.82);
+      if (point && beat === 1) {
+        aimAngle = clamp(point.x * 0.116, -0.145, 0.145);
+        dragStart = point.x - hook / 2.7;
+      }
+      if (beat === 0) {
+        beat = 1;
+        ctx.audio.cue('woodStep');
+        return;
+      }
+      if (beat === 1) {
+        beat = 2;
+        holding = true;
+        charge = 0;
+        ctx.audio.cue('creak');
+        return;
+      }
+      holding = false;
+      rollTime = 0;
     },
     release() {
-      if (mode === 'play' && holding && rollTime < 0) {
+      dragStart = undefined;
+      if (mode === 'play' && holding && rollTime < 0 && charge > 0.19) {
         holding = false;
         rollTime = 0;
       }
@@ -808,6 +930,13 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
       // No jump while bowling
     },
     onClickWorld(ray: T.Raycaster) {
+      const rack = ray
+        .intersectObject(ballRack, true)
+        .find((h) => h.object.userData.ball !== undefined);
+      if (rack && rollTime < 0) {
+        choose(rack.object.userData.ball);
+        return 'start';
+      }
       if (ray.intersectObject(exitDoor.interactive, true).length > 0) return 'exit';
       if (
         mode === 'roam' &&
@@ -891,21 +1020,34 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         ctx.player.setVisible(!watching);
       }
       const bowler = match.table?.entries.find((e) => e.id === turn);
+      const spectatorData = watching ? match.samples.get(turn)?.data : undefined;
       if (watching) {
         a = match.guests.get(turn) ?? a;
-        const sample = match.samples.get(turn);
-        if (sample) watchLane(sample.data, dt);
+        if (spectatorData) watchLane(spectatorData, dt);
+        pins[0].model.material =
+          bowler && [3, 5].includes(bowler.frame) && !bowler.goldFrames?.includes(bowler.frame)
+            ? goldPin
+            : pinMat;
       }
       const pose = a.pose;
       if (!watching && rollTime < 0) {
-        if (input.pointer) {
-          stanceX = clamp(input.pointer.x * 0.92, -0.82, 0.82);
-          aimAngle = clamp(input.pointer.x * 0.135, -0.145, 0.145);
-        } else {
-          stanceX = clamp(stanceX + input.axes.x * dt * 1.15, -0.82, 0.82);
-          aimAngle = clamp(stanceX * 0.125, -0.145, 0.145);
+        if (beat === 0) {
+          stanceX = clamp(
+            input.pointer ? input.pointer.x * 0.92 : stanceX + input.axes.x * dt * 1.15,
+            -0.82,
+            0.82,
+          );
+        } else if (beat === 1) {
+          if (!input.pointerDown)
+            aimAngle = clamp(
+              input.pointer ? input.pointer.x * 0.116 : aimAngle + input.axes.x * dt * 0.09,
+              -0.145,
+              0.145,
+            );
         }
         if (holding) {
+          if (input.pointerDown && input.pointer && dragStart !== undefined)
+            hook = clamp((input.pointer.x - dragStart) * 2.7, -1, 1);
           charge += dt;
           // Smooth natural swing oscillation if held past peak so timing matters!
           power = 0.2 + 0.8 * (0.5 - 0.5 * cos(charge * 2.45));
@@ -944,9 +1086,16 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
       } else if (!watching) {
         // Apply subtle realistic oil-to-dry lane hook on the back half of the lane
         if (!inGutter && ballBody.position.z < -7.5 && ballBody.position.z > -16.8) {
-          ballBody.velocity.x += spinBias * dt * 2.1;
+          ballBody.velocity.x += spinBias * dt;
         }
-        world.step(1 / 120, dt, 10);
+        const slow = impact >= 0 && rollTime - impact < 0.25;
+        world.step(1 / 120, dt * (slow ? 0.39 : 1), 10);
+        if (
+          (perfect || streak) &&
+          ballMesh.visible &&
+          Math.floor(rollTime * 22) !== Math.floor((rollTime + dt) * 22)
+        )
+          ctx.burst(ballMesh.position, 0xffaa37, 4);
         syncPins();
 
         // Detect gutter drop cleanly
@@ -964,7 +1113,21 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         ballMesh.quaternion.copy(ballBody.quaternion as unknown as T.Quaternion);
         if (inGutter) ballMesh.position.y = DECK - 0.05;
 
-        if (!tallied && (rollTime >= 3.55 || ballBody.position.z < -18.7)) {
+        const stable = pins.every(
+          (p) =>
+            !p.standing ||
+            !p.model.visible ||
+            (p.body.velocity.lengthSquared() < 0.044 &&
+              p.body.angularVelocity.lengthSquared() < 0.59),
+        );
+        settled = stable ? settled + dt : 0;
+        if (
+          !tallied &&
+          (rollTime > 3.65 ||
+            (impact >= 0 &&
+              (rollTime - impact > 1.67 || (rollTime - impact > 0.46 && settled > 0.14))) ||
+            (!firstHit && ballBody.position.z < -18.65))
+        ) {
           tallied = true;
           tallyRoll();
         }
@@ -974,6 +1137,19 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
       aimGroup.visible = rollTime < 0;
       aimGroup.position.set(stanceX, 0, FOUL_Z);
       aimGroup.rotation.y = -aimAngle;
+      aimGroup.children.forEach(
+        (dot) =>
+          (dot.position.x =
+            hookStrength(spectatorData?.[89]) * (Math.max(0, -dot.position.z - 7.3) / 9.1) ** 2),
+      );
+      goldPin.emissiveIntensity = 0.72 + 0.28 * sin(elapsed * 5);
+      if (!watching) {
+        ballMat.color.setHex(rackColors[selection]);
+        ballMat.emissive.setHex(perfect || streak ? 0xa74105 : 0);
+      }
+      boardMat.emissive.setHex((spectatorData?.[93] ?? streak) >= 2 ? 0x9e5306 : 0);
+      boardMat.emissiveIntensity = 0.36 + 0.18 * sin(elapsed * 6);
+      chalkMat.opacity = 0.64 + 0.17 * sin(elapsed * 5);
 
       const camFollow = smooth(FOUL_Z - ballMesh.position.z, 0, 14.5);
       const narrow = ctx.camera.aspect < 0.85;
@@ -984,7 +1160,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
           lerp(narrow ? 3.8 : 3.25, -12.6, camFollow),
         ),
         V(lerp(stanceX * 0.25, 0, camFollow), 0.52, lerp(-5.5, -17.2, camFollow)),
-        narrow ? 56 : 42,
+        (narrow ? 56 : 42) - (impact >= 0 && rollTime - impact < 0.25 ? 6 : 0),
       );
 
       const { total } = computeBowlingScore(frames);
@@ -992,18 +1168,29 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         badge: watching
           ? `Frame ${bowler?.frame} / 5`
           : `Round ${roundIdx + 1} / ${TOTAL_ROUNDS} · Roll ${rollInRound + 1}`,
-        primary: `${watching ? bowler?.score : total} pts`,
-        hint: rollTime < 0 ? (holding ? 'Release at full power' : aimHint) : '',
-        power: rollTime < 0 ? power : undefined,
+        primary: `${watching ? bowler?.score : total + bonus} pts`,
+        secondary: watching ? '' : names[selection] + (goldRound() ? ' · Gold pin +15' : ''),
+        hint:
+          watching || rollTime >= 0
+            ? ''
+            : beat === 0
+              ? touch
+                ? 'Tap to set position'
+                : 'Position · A/D or slide, then tap or Space'
+              : beat === 1
+                ? aimHint + ' · ' + Math.round(hook * 100) + '%'
+                : 'Release or tap in the gold',
+        power: rollTime < 0 && (watching ? spectatorData?.[91] === 2 : holding) ? power : undefined,
       });
 
       if (watching || match.paused) return;
       sendLane();
       if (rollTime >= 0) rollTime += dt;
-      if (rollTime > 4.25) {
+      if (tallied && rollTime - tallyTime > 0.34) {
+        const scored = golden;
         const pins = frames[roundIdx].rolls.at(-1)!;
         advanceAfterRoll();
-        if (match.playing) match.report({ pins });
+        if (match.playing) match.report({ pins, golden: scored });
       }
     },
     getStatus() {
@@ -1013,7 +1200,16 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         round: roundIdx + 1,
         roll: rollInRound + 1,
         rollTime,
-        score: computeBowlingScore(frames).total,
+        score: computeBowlingScore(frames).total + bonus,
+        beat,
+        hook,
+        stanceX,
+        aimAngle,
+        selection,
+        power,
+        perfect,
+        bonus,
+        streak,
         player: [playerX, playerZ],
       };
     },

@@ -59,7 +59,8 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
   }
   // Green runner from the landing, with woven borders.
   box(room, m.pine, 1.95, 0.013, -2.65, 5.9, 0.022, 1.72, 0.009);
-  for (const s of sides) box(room, m.honey, 1.95, 0.027, -2.65 + s * 0.73, 5.86, 0.008, 0.034, 0.003);
+  for (const s of sides)
+    box(room, m.honey, 1.95, 0.027, -2.65 + s * 0.73, 5.86, 0.008, 0.034, 0.003);
   function parcel(g: T.Group, x: number, y: number, z: number, mat: T.Material) {
     box(g, mat, x, y, z, 0.55, 0.39, 0.52);
     box(g, m.gold, x, y, z, 0.088, 0.4, 0.536, 0.012);
@@ -176,36 +177,6 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
     bake(g);
     return g;
   });
-  // Reveal the upper storey from the stair end as the camera rises.
-  const edge = { value: 8 };
-  const cuts = new Map<T.Material, T.Material>();
-  floor.traverse((o) => {
-    if (!(o instanceof T.Mesh)) return;
-    const src: T.Material = o.material;
-    if (!cuts.has(src)) {
-      const copy = src.clone();
-      copy.customProgramCacheKey = () => src.customProgramCacheKey() + '-loft';
-      copy.onBeforeCompile = (sh, renderer) => {
-        src.onBeforeCompile.call(copy, sh, renderer);
-        sh.uniforms.workshopEdge = edge;
-        sh.vertexShader =
-          'varying float workshopX;\n' +
-          sh.vertexShader.replace(
-            '#include <project_vertex>',
-            'workshopX=(modelMatrix*vec4(transformed,1.)).x;\n#include <project_vertex>',
-          );
-        sh.fragmentShader =
-          'uniform float workshopEdge; varying float workshopX;\n' +
-          sh.fragmentShader.replace(
-            '#include <clipping_planes_fragment>',
-            '#include <clipping_planes_fragment>\nif(workshopX<workshopEdge) discard;',
-          );
-      };
-      cuts.set(src, copy);
-    }
-    o.material = cuts.get(src);
-  });
-  floor.visible = false;
   let trainTime = 0,
     phase = 0,
     wrapped = 0,
@@ -240,11 +211,6 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
     },
     get status() {
       return { trainTime, wrapped, phase };
-    },
-    reveal(height: number) {
-      edge.value = 6 - 14 * T.MathUtils.smootherstep(height, 2.39, 3.02);
-      floor.visible = edge.value < 5.8;
-      return edge.value;
     },
     update(dt: number) {
       age += dt;

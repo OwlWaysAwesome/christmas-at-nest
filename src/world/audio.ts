@@ -194,6 +194,8 @@ export function createWinterAudio(): AudioModule {
         musicStep++;
         const now = ctx.currentTime;
         if (step.melody > 0) {
+          if (bonfireFriends >= 2)
+            playBellVoice(step.melody * 1.5, now + 0.21, 1.56, 0.135, musicGain, true);
           playBellVoice(step.melody, now, 1.85, 0.36, musicGain, true);
           playBellVoice(step.melody, now, 1.85, 0.22, reverbBus, false);
         }
@@ -317,6 +319,42 @@ export function createWinterAudio(): AudioModule {
       if (!ctx || !masterGain || !reverbBus || muted || disposed) return;
       const now = ctx.currentTime;
 
+      if (name === 'chat' || name === 'doorbell') {
+        playBellVoice(name === 'chat' ? 890 : 740, now, 0.52, 0.092, masterGain, true);
+        playBellVoice(
+          name === 'chat' ? 1310 : 555,
+          now + (name === 'chat' ? 0.065 : 0.24),
+          0.75,
+          0.063,
+          masterGain,
+          true,
+        );
+        return;
+      }
+      if (name === 'bonk' || name === 'creak' || name === 'rush') {
+        const osc = ctx.createOscillator(),
+          gain = ctx.createGain();
+        const bonk = name === 'bonk';
+        osc.type = bonk ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(bonk ? 430 : 144, now);
+        osc.frequency.exponentialRampToValueAtTime(bonk ? 95 : 224, now + 0.085);
+        osc.frequency.exponentialRampToValueAtTime(bonk ? 275 : 105, now + 0.23);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(bonk ? 0.27 : 0.05, now + 0.013);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.33);
+        osc.connect(gain).connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.34);
+        if (name === 'rush' && whiteBuf) {
+          const s = ctx.createBufferSource(),
+            filter = ctx.createBiquadFilter();
+          filter.frequency.value = 1450;
+          s.buffer = whiteBuf;
+          s.connect(filter).connect(gain);
+          s.start(now, 0, 0.34);
+        }
+        return;
+      }
       if (name === 'robin' || name === 'cup') {
         const bird = name === 'robin';
         for (let i = 0; i < 2; i++) {

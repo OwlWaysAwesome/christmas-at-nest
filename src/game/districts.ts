@@ -98,11 +98,11 @@ function meadowDetails(root: T.Group, m: Palette, halo: T.Texture, blocks: Block
     const uv = panel.attributes.uv;
     for (let j = 0; j < uv.count; j++)
       uv.setXY(j, (col + uv.getX(j)) / 6, (3 - row + uv.getY(j)) / 4);
-    mesh(boards, panel, address, lot.x - 4.03, y + 0.85, lot.z + 4.3);
+    mesh(boards, panel, address, lot.x - 6.1, y + 0.85, lot.z + 6.37);
     for (const u of sides)
       for (const v of sides) {
-        const x = lot.x + u * 4.03,
-          z = lot.z + v * 4.03;
+        const x = lot.x + u * 6.1,
+          z = lot.z + v * 6.1;
         const high = u === -1 && v === 1;
         const h = high ? 1.33 : 0.58;
         box(pegs, m.oak, x, y + h * 0.42, z, 0.16, h * 1.21, 0.16, 0.014);
@@ -136,7 +136,7 @@ function meadowDetails(root: T.Group, m: Palette, halo: T.Texture, blocks: Block
   bake(edge);
   // Half-timbered frames flank the west footpath, outside the usable plots.
   for (const z of [-7, 23]) {
-    const x = -116.5,
+    const x = -118,
       g = part(root, x, ground(x, z), z, Math.PI / 2);
     for (const v of [-2, 0, 2]) {
       box(g, m.cedar, 0, 2.72, v, 5.3, 0.18, 0.22);
@@ -381,8 +381,8 @@ function trailLights(root: T.Group, m: Palette, blocks: Block[], halo: T.Texture
     }
   }
   for (const z of streets)
-    for (const x of [-105, -94, -83, -72, -61, -50]) {
-      sites.push(V(x - 3.6, 0.14, z - 1.74));
+    for (const { x } of lots.filter((l) => l.z === z - 9)) {
+      sites.push(V(x - 5.9, 0.14, z - 1.3));
     }
   for (const p of sites) blocks.push([p.x, p.z, 0.36]);
   const pool = new T.InstancedMesh(

@@ -1,8 +1,8 @@
-# Christmas at Nest
+# Nest
 
-![Christmas at Nest. Select Map in the game to explore all 11 destinations.](docs/Nest-Valley-Map.png)
+![Nest. Select Map in the game to explore all 11 destinations.](docs/Nest-Valley-Map.png)
 
-[Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Static site ZIP](Christmas%20at%20Nest%20-%20Valley%20UI.zip) · [Earlier verification](.stageblock/friends/report.md)
+[Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Earlier static site ZIP](Christmas%20at%20Nest%20-%20Valley%20UI.zip) · [Earlier verification](.stageblock/friends/report.md)
 
 [Desktop view](docs/Village-UI.jpg) · [Phone view](docs/Village-Mobile.jpg)
 
@@ -10,9 +10,19 @@ Hover over an icon for its shortcut. Open the book for **Controls and settings**
 
 On your first visit, choose a nickname or select **Play as guest**. This browser remembers your choice. To change it, open **Guide** and tap the pencil under **Village guide**. Nearby players see your name above your character. Wishes stay anonymous.
 
-Walk north into the Grand Nest Lodge. The door swings inward when you approach. The front wall opens as you cross the threshold and the roof stays in place. Visit the hearth and dining room, click the three framed photos, and climb the stairs on the right. At the top, turn left by the Christmas tree photo and cross the green runner into the workshop. Return to the right of the railing to walk back down. Outside, the watercolor greeting card is on the right of the path.
+Walk north into the Grand Nest Lodge. The door swings inward when you approach. Drag to look around either floor. Press **V** or zoom all the way in for first person. Press **V** again or zoom out to see your character. Visit the hearth and dining room, click the three framed photos, and climb the stairs on the right. At the top, turn left by the Christmas tree photo and cross the green runner into the workshop. Return to the right of the railing to walk back down. Outside, the watercolor greeting card is on the right of the path.
 
 Open the map to travel to the cottages on West Lane, skate on Mirror Lake, send an anonymous wish at the Wishing Tree, sit at the bonfire, or see the whole valley from Aurora Overlook. All 11 destinations are connected on foot. Try crossing the arched bridge and ringing the bell on the ridge.
+
+## Playing with friends
+
+- Open the map with **Tab**. Choose a live pin or a name in **Friends in Nest** to travel nearby or follow the compass. Indoor visits take you to the porch.
+- Press **Enter** or **/** to type up to 90 characters. **Enter** sends a bubble and **Esc** cancels. Try saying “hoot” near the Wishing Tree.
+- Press **X** for a mitten bonk. Hit back within six seconds with **X** or **T** for free revenge. Repeat bonks bring a snow cloud and then a coal crown. Wave to a friend with **E** or share a hug to make up.
+- At Bonfire Camp, press **F** at a swing to sit. Pump with **W** or **Space**, brake with **S** and launch with **Shift + Space** or a double tap. Stand behind a friend and press **F** to push.
+- Sit by the fire and press **F** to roast a marshmallow. Press it again when golden. Use **Space** to stand. Pick up a steaming mug from the stump.
+- Hold **R** on fresh snow for a snow angel. Press **Space** at speed on Mirror Lake to spin. Use **C** or the guide for a downloadable postcard.
+- At a friend's door, press **F** to ring or step to the book on the left to sign. The homeowner can read the latest 50 notes on the porch.
 
 ## The valley loop
 
@@ -26,23 +36,29 @@ Press **F** or tap the nearby prompt to play. Scores for these solo games stay i
 
 ## Northstar Games and homes
 
-**Pine Meadow** is the house-building district west of West Lane. The numbered signs A1 through D6 mark 24 plots. See the [street view](docs/Pine-Meadow.jpg) and [west gate](docs/Pine-Meadow-Lanes.jpg) with 24 test homes. Walk through the timber arch or travel by map. Each house snaps to the center of a plot so the lanes stay open. Homes saved before this expansion can be renovated in place. All moves and new homes use the meadow.
+**Pine Meadow** is the house-building district west of West Lane. The numbered signs mark 24 plots across seven streets. See the [street view](docs/Pine-Meadow.jpg) and [west gate](docs/Pine-Meadow-Lanes.jpg) with 24 test homes. Walk through the timber arch or travel by map. Each house snaps to the center of a plot so the lanes stay open. Homes saved before this expansion can be renovated in place. All moves and new homes use the meadow.
 
 From the village, open the map and select **Northstar trail**. Walk along the lanterns to the wooden arch and three summit lodges. Walk up to a door to play. When you leave, you return to the same porch. The original West Lane entrances also work.
 
-- Press **B** or tap the house icon to open Build. Choose **Find fir** or open **Village guide** and select **Find timber** to follow gold tracks to a red-banded tree. Walk close, then tap the trunk or press **F**. Moving interrupts the chop. Each fir yields four timber and grows back after 110 seconds.
+- Press **B** or tap the house icon to open Build. Choose **Find fir** or open **Village guide** and select **Find timber** to follow gold tracks to a red-banded tree. Walk close, then tap the trunk or press **F**. Moving interrupts the chop. Each fir yields six timber and grows back after 110 seconds.
 - For your first home, follow the tracks to Pine Meadow and press **F** or tap **Draw your home**. One fir covers a 3 × 3 cabin with outer walls, a door, windows and a roof. The gold highlights are optional. Tap **×** on the route to explore on your own.
-- Under **Houses**, choose **Draw layout**. Paint a connected footprint on the 5 × 5 grid. Tap floor edges with the wall, door and window tools. Interior and exterior walls share the same controls. **Outer walls** fills empty edges around the outside.
+- Under **Houses**, choose **Draw layout**. Paint a connected footprint on the 7 × 7 grid of 1.5 m tiles. Tap floor edges with the wall, door and window tools. Interior and exterior walls share the same controls. **Outer walls** fills empty edges around the outside.
 - Add a roof over individual squares or use **Roof all**. Switch **Ridge** to change the direction of the next section. Drag the model to turn it and use **Lift roof** to see inside. Erase a roof first to reach the floor below it. Undo reverses one stroke.
 - You can start with an open deck and finish later. The cost updates as you draw. **Use layout** keeps a draft in this browser. **Find plot** takes you to an available plot. Choose **Next plot** to tour the neighborhood or tap another nearby plot and rotate with **Q**, **E** or the rotate button. Choose **Build**, name the house and pick a color.
-- Walk inside and open Build again. Select an item, tap the floor and choose **Craft**. A house holds up to 12 items. Use **F** by a seat to sit down.
+- Choose **My home → Decorate** from anywhere outside, or press **B** inside your house. Pick a picture and tap the floor or drag it into place. A mint ring shows a valid spot. Choose **Place** to spend the timber. Rugs can go under furniture.
+- Open **Christmas** to hang fairy lights and garlands above windows or along walls. Wreaths, stockings, star lanterns and wall shelves go on solid walls. Tap a gold dot or use the arrows to change spots. **Turn room** shows the next wall.
+- Choose **My home → Outside**, or select **Outside** inside Decorate, to dress the outside of your house at no extra timber cost. Toggle fairy lights along the roof edges, garlands around outside windows and a wreath on the moving front door, or use **Hang all** and **Take all down**. Switch between **Classic**, **Gold** and **Frost** color schemes, drag to orbit the house, or use **Front door** and **Turn house** to inspect every side. Changes save automatically and follow your home when you move or remodel it.
+- Set little firs, snow globes, cookie cottages, candles, cocoa mugs and nutcrackers on tables, bookshelves, wall shelves or mantels. Each Christmas piece costs one timber. A room holds up to 48 pieces. Moving a shelf or table carries its ornaments along. Recycling it returns the timber for the whole group.
+- Drag a piece directly or choose it in **In room** to move, rotate, copy or recycle it. Choose **Save** after moving it. For floor furniture, the arrows turn it 90°, **Q/E** turn it 15°, and the arrow keys nudge it. **Esc** cancels a selection. Undo and redo restore both furniture and timber during the visit.
+- Zoom with the wheel, pinch or use **+** and **−**. Drag open floor to pan when nothing is selected. **Top view** helps with tight corners. **Done** returns to the village. Use **F** by a seat to sit down.
+- In outdoor Build mode, drag your existing decorations and choose **Move**. Drag open snow to rotate your view.
 - In **My home**, choose **Layout** to remodel. Green dots mark furniture. Adjust the walls or move an item before removing its floor. You pay or recover the difference in timber. Older cottages keep their original architecture until you save a replacement layout.
 - The same menu lets you rename, repaint, move or recycle your home. **Edit** selects a placed decoration. **Recycle** asks for confirmation and returns the timber, including the contents of a recycled house.
 - Each visitor identity can create one home. Offline homes stay in this browser. Shared homes use the village server and its existing visitor claims. Inventory and fir regrowth stay local. Existing saved timber carries over.
 
 Run `node --test tools/*.test.mjs` for the shared rules and `node tools/valley-server.mjs` to fill the district in an isolated local database. With Vite on port 5181, run `node tools/valley.cjs` and `node tools/valley.cjs mobile` for the three new games. Run `node tools/homesteads.cjs plots` for the walk from the lodge and the 24 plot previews. Run `node tools/multiplayer.cjs --valley` for a two-player trip through the new destinations.
 
-For browser checks, run the development server on port 5181 and use Chrome. Run `node tools/homesteads.cjs` for the full home lifecycle. Append `trail` or `mobile` for the summit walk or touch controls. Use `first` or `first mobile` to check the guided build from zero timber through reload. Use `sight` to check tree visibility while approaching a fir. Use `winter` or `winter mobile` for the robin, cocoa and snowball challenge. Run `node tools/homesteads.cjs outings` for autonomous breaks, append `mobile` or `long` for a phone viewport or a second round, and use `node tools/homesteads.cjs greet` to check quest credit and taking over the feeder. Use `challenge` for starting a snowball exchange and `volley` or `volley mobile` for joining one and dodging. Set `NEST_TEST_URL` to use another local development URL. Each check uses a fresh browser context with the village sign-in request stubbed for offline play.
+For browser checks, run the development server on port 5181 and use Chrome. Run `node tools/homesteads.cjs` for the full home lifecycle and `node tools/decorating.cjs` for desktop and touch furnishing, undo, redo, recycling and reload. Append `trail` or `mobile` for the summit walk or touch controls. Use `first` or `first mobile` to check the guided build from zero timber through reload. Use `sight` to check tree visibility while approaching a fir. Use `winter` or `winter mobile` for the robin, cocoa and snowball challenge. Run `node tools/homesteads.cjs outings` for autonomous breaks, append `mobile` or `long` for a phone viewport or a second round, and use `node tools/homesteads.cjs greet` to check quest credit and taking over the feeder. Use `challenge` for starting a snowball exchange and `volley` or `volley mobile` for joining one and dodging. Set `NEST_TEST_URL` to use another local development URL. Each check uses a fresh browser context with the village sign-in request stubbed for offline play.
 
 ## Northstar multiplayer
 
@@ -50,7 +66,7 @@ Enter the same venue with friends using separate devices or browser profiles con
 
 - **Bowling** rotates after each frame. Watch the active bowler, ball and pins on the same lane. Strikes and spares count when their bonus rolls resolve.
 - **Archery** gives everyone nine arrows, the same crosswinds and a shared pendulum clock. Rival arrows show the colors from the live standings.
-- **Skiing** starts everyone together for a 450 m race. After a fall, get up and keep racing. The server records finish times.
+- **Skiing** starts everyone together for a 450 m race. After a fall, get up and keep racing. The server records finish times. Ski behind another racer to draft. Use **T** to toss snow at the next racer ahead once every eight seconds.
 
 A match lasts for one session. Scores stay on the results screen, separate from solo personal bests. Choose **Play together again** to join a new table. Walk to a station as usual to play solo, including offline.
 
@@ -58,11 +74,11 @@ Run `node --test tools/matches.test.mjs` for the match rules. With Vite on port 
 
 ## Solo activities on West Lane
 
-The three cottages on West Lane serve as real entrance doors into three competitive village activities, each with a physical exit door that leads straight back out to the snowy lane:
+Each completed game earns two to eight timber for building. Play again or switch sports from the results screen.
 
-- **Bowling Parlor** (first cottage): Step inside the candlelit timber bowling hall for **5 rounds** with authentic ten-pin Strike (`X`), Spare (`/`), and Round 5 bonus-roll scoring on a live chalkboard. Aim with the mouse or `A`/`D`, hold Click or `Space` to swing, and release to bowl.
-- **Pinewood Archery** (middle cottage): Step through the cabin into a snow-roofed shooting pavilion looking out over the moonlit pine clearing for **3 escalating rounds** (3 arrows each, 90 pts max) from 16m calm air to 23m alpine crosswind (visible on the cloth pennant) to a 29m wind-swayed hanging target.
-- **Endless Alpine Ski Run** (third cottage): Step out onto the summit trailhead terrace and pass through the launch gate onto an infinite, progressively harder mountain descent. Carve with `A`/`D` or `←`/`→`, tuck with `W`/`↑`, brake with `S`/`↓`, and jump fallen logs with `Space`. Furthest distance in meters wins.
+- **Bowling** offers five frames. Use **1**, **2** or **3** to choose a ball. Slide with the pointer or **A/D** and press **Space** to set your stance. Aim separately and use **Q/E** to curve the throw. Hold **Space** and release in the gold band. On touch, tap to position, drag for hook and tap to start and stop the power meter. The gold headpin is worth 15 extra in frames three and five.
+- **Archery** gives you three arrows at each distance. Pop lanterns at 16 m, track the reindeer or pine cones at 22 m and aim for the ornament above the swinging target at 28 m. Release when the sight turns gold for a 20% bonus. Hits worth at least seven build a multiplier up to ×4.
+- **Skiing** starts with three hearts. Use **A/D** to steer, **W** to tuck and **S** to brake. Weave through gates to charge a 3.5 second boost, then press **Shift** or right-click to smash through logs and rocks. Press **Space** to jump and again in the air to flip, or press **A/D** to spin. Cocoa restores a heart. Distance, stars, gates, close calls and tricks all count toward your score.
 
 All three activities sync personal bests to the shared village leaderboards (with offline local fallback) so friends can compete.
 
@@ -103,7 +119,7 @@ Scar, Invuu, Ananya, Cookie and Piyush take turns visiting the cocoa stall and r
 
 Tap a nearby villager outdoors to start a snowball fight or join one at the lodge. The snowball button shows who you will aim at with **T**. They scoop up snow and throw back. Wait until the snowball leaves their hand, then move aside to dodge. Throw again to keep playing.
 
-Use separate browser profiles or devices to play together. Two tabs sharing one visitor profile hand off the same session. With Vite running on port 5181, run `node tools/multiplayer.cjs` for a two-player Chrome check with an isolated server on port 3047. Run `node --test tools/social.test.mjs` for server rules.
+Use separate browser profiles or devices to play together. Two tabs sharing one visitor profile hand off the same session. With Vite running on port 5181, run `node tools/multiplayer.cjs` for a two-player Chrome check with an isolated server on port 3047. Run `node tools/hangout.cjs` for mobile chat, bonks, live map travel, indoor views and a postcard download on a separate test server on port 3077. Run `node --test tools/social.test.mjs` for server rules.
 
 Each player runs their own village routes and activities. The server shares player movement and poses, Dori’s pushes, wishes and other multiplayer events. Use the small close button on an active task to stop the route.
 

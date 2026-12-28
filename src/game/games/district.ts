@@ -17,6 +17,7 @@ export async function createActivityVenues(
   audio: AudioModule,
   net: ReturnType<typeof createNestNetwork>,
   onExit: (sport: Sport) => void,
+  grant: (amount: number) => void,
 ) {
   const { scene, camera } = world;
   const ui = createVenueHud();
@@ -64,12 +65,22 @@ export async function createActivityVenues(
   const clickRay = new T.Raycaster();
   const clickNdc = new T.Vector2();
 
+  function reward(sport: Sport, score: number) {
+    const amount = Math.min(
+      8,
+      2 + Math.floor(score / { Bowling: 18, Archery: 36, Skiing: 110 }[sport]),
+    );
+    grant(amount);
+    return ' +' + amount + ' timber';
+  }
   const matches = createMatches(ui, net, {
     venue: () => activeVenue,
     player: () => ctx.player,
     spawn: (id) => cast.spawnExtraActor(id, ''),
     clear: clearInput,
     note: (label) => ctx.note(label),
+    reward,
+    switchSport,
     bell: () => audio.cue('bell'),
   });
   const ctx: VenueContext = {
@@ -93,6 +104,21 @@ export async function createActivityVenues(
       ui.classList.toggle('playing', playing && activeVenue?.sport !== 'Skiing');
       ui.classList.toggle('skiing', playing && activeVenue?.sport === 'Skiing');
       el('#vStepBack').hidden = !playing;
+      el('#vBalls').hidden = !playing || activeVenue?.sport !== 'Bowling' || !matches.ready;
+      el('#vBoost').hidden = !playing || activeVenue?.sport !== 'Skiing' || !matches.ready;
+      ui.dataset.game = activeVenue?.sport;
+      ui.classList.toggle('overdrive', !!opts.rushing);
+      if (opts.boost !== undefined) {
+        el('#vBoost').classList.toggle('charged', opts.boost >= 1);
+        setText(
+          '#vBoost',
+          opts.rushing
+            ? 'Aurora!'
+            : opts.boost >= 1
+              ? 'Boost ↑'
+              : 'Boost ' + Math.floor(100 * opts.boost) + '%',
+        );
+      }
       el('#vTouchStick').hidden = !touch || (playing && activeVenue?.sport === 'Skiing');
       el('#vJumpBtn').hidden = !opts.showJump;
 
@@ -154,10 +180,20 @@ export async function createActivityVenues(
       const sport = activeVenue.sport;
       clearInput();
       audio.cue('win');
+      const summary = detail + ' ·' + reward(sport, score);
+      openModal(sport, headline, summary, true);
+      const played = activeVenue;
       void net.submitScore(sport, score).then((res) => {
+        if (activeVenue !== played || !finishedModal) return;
         leaderboards = res.leaderboards;
         const title = res.isRecord ? `${headline} · New Best!` : headline;
-        openModal(sport, title, detail, true);
+        setText('#vModalTitle', title);
+        renderLeaderboardRows(
+          el('#vLeaderboard'),
+          sport,
+          leaderboards[sport] || [],
+          net.getSession().displayName,
+        );
       });
     },
     requestExit() {
@@ -208,7 +244,8 @@ export async function createActivityVenues(
     nameInput.value = net.getSession().displayName;
     renderLeaderboardRows(el('#vLeaderboard'), sport, leaderboards[sport] || [], nameInput.value);
 
-    el('#vPlayAgain').hidden = !fromFinish;
+    el('#vChoices').hidden = true;
+    el('#vSwitch').hidden = el('#vPlayAgain').hidden = !fromFinish;
     el('#vWalkDoor').textContent = fromFinish ? 'Back to Door' : 'Close';
     if (fromFinish) el('#vPlayAgain').focus({ preventScroll: true });
     else el('#vWalkDoor').focus({ preventScroll: true });
@@ -345,6 +382,43 @@ export async function createActivityVenues(
     exitToVillage();
   };
 
+  function switchSport(sport: Sport) {
+    if (!activeVenue) return;
+    clearInput();
+    closeModal();
+    matches.exit();
+    activeVenue.leave();
+    scene.remove(activeVenue.root);
+    el('#vNote').hidden = true;
+    noticeTimer = 0;
+    activeVenue = getOrBuildVenue(sport);
+    scene.add(activeVenue.root);
+    activeVenue.root.add(ctx.player.root, ctx.player.shade, ctx.player.penumbra);
+    ctx.player.setVisible(true);
+    ctx.player.root.rotation.set(0, 0, 0);
+    scene.fog = new T.FogExp2('#7386ad', activeVenue.indoors ? 0.0045 : 0.0092);
+    audio.setInside(activeVenue.indoors);
+    setText('#vPlace', activeVenue.title);
+    activeVenue.enter(ctx.player);
+    matches.enter(sport);
+    activeVenue.startActivity();
+  }
+  el('#vSwitch').onclick = () => {
+    const choices = el('#vChoices');
+    choices.replaceChildren();
+    for (const sport of ['Bowling', 'Archery', 'Skiing'] as const)
+      if (sport !== activeVenue?.sport) {
+        const button = document.createElement('button');
+        button.innerHTML = icon(sport) + sport;
+        button.onclick = () => switchSport(sport);
+        choices.append(button);
+      }
+    choices.hidden = !choices.hidden;
+  };
+  el('#vBoost').onclick = () => activeVenue?.key?.('ShiftLeft');
+  ui.querySelectorAll<HTMLButtonElement>('#vBalls button').forEach(
+    (b, i) => (b.onclick = () => activeVenue?.key?.('Digit' + (i + 1))),
+  );
   el('#vPlayAgain').onclick = () => {
     closeModal();
     activeVenue?.startActivity();
@@ -431,6 +505,7 @@ export async function createActivityVenues(
       return;
     }
 
+    activeVenue.key?.(e.code);
     // Active play keys
     if (e.code === 'Space') {
       e.preventDefault();
@@ -461,8 +536,13 @@ export async function createActivityVenues(
     );
   }
 
+  field.oncontextmenu = (e) => e.preventDefault();
   field.onpointerdown = (e) => {
     if (!matches.ready || !activeVenue || modalOpen || dragId !== undefined) return;
+    if (e.button === 2 && activeVenue.sport === 'Skiing') {
+      activeVenue.key?.('ShiftLeft');
+      return;
+    }
     field.setPointerCapture(e.pointerId);
     dragId = e.pointerId;
     downX = e.clientX;
@@ -471,7 +551,11 @@ export async function createActivityVenues(
 
     if (activeVenue.isPlaying()) {
       updatePointerNdc(e);
-      if (activeVenue.sport !== 'Skiing') activeVenue.press();
+      if (activeVenue.sport === 'Bowling') {
+        clickRay.setFromCamera(pointer!, ctx.camera);
+        if (activeVenue.onClickWorld(clickRay) === 'start') return;
+      }
+      if (activeVenue.sport !== 'Skiing') activeVenue.press(pointer);
     }
   };
 
@@ -493,7 +577,11 @@ export async function createActivityVenues(
 
     if (activeVenue.isPlaying()) {
       activeVenue.release();
-      if (activeVenue.sport === 'Skiing') pointer = null;
+      if (
+        activeVenue.sport === 'Skiing' ||
+        (e.pointerType === 'touch' && activeVenue.sport === 'Bowling')
+      )
+        pointer = null;
       return;
     }
 

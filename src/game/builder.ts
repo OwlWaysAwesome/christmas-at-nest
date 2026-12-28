@@ -1,10 +1,22 @@
 import { lots, lotAt, siteError } from '../../server/valley.mjs';
+import { christmasDecor, ornaments } from './christmasDecor';
+import { placementProblem } from './furniture';
 import { winterObstacles } from './winterPastimes';
 import { createSightline } from './sightline';
 import { distantHome, modularHome } from './modularHome';
 import {
   type Plan,
+  exteriorOf,
+  mount,
+  itemHeight,
+  editPiece,
+  decorSpots,
+  sameSpot,
   blankPlan,
+  halfSpan,
+  roomLimit,
+  migratePlan,
+  migrateBuild,
   entrance,
   itemRadius,
   floorAt,
@@ -34,11 +46,11 @@ import {
 import { home, localPoint, halfDepth as D, halfWidth as W, deck } from './homestead';
 import { forestry } from './forestry';
 import { trail, trailHares } from './trail';
-import type { BuildRecord } from './net';
+import type { BuildRecord, RoomItem } from './net';
 
 export type ResourceKind = 'timber';
 export type Inventory = Record<ResourceKind, number>;
-export type BuildCategory = 'houses' | 'decor' | 'lights' | 'furniture';
+export type BuildCategory = 'houses' | 'decor' | 'lights' | 'furniture' | 'christmas';
 
 export interface BuildCatalogItem {
   kind: string;
@@ -58,7 +70,7 @@ export const BUILD_CATALOG: BuildCatalogItem[] = [
     category: 'houses',
     isHouse: true,
     cost: { timber: 1 },
-    footprint: 4.12,
+    footprint: 7.43,
   },
   // Keep old models available when reading pre-planner saves.
   {
@@ -146,6 +158,28 @@ export const BUILD_CATALOG: BuildCatalogItem[] = [
     cost: { timber: 1 },
     footprint: 0.55,
   },
+  ...Object.entries({
+    fireplace: 'Stone fireplace',
+    couch: 'Cozy couch',
+    rug: 'Woven wool rug',
+    dining: 'Holiday dining table',
+    bed: 'Warm bed',
+    lamp: 'Floor lamp',
+    painting: 'Framed winter painting',
+  }).map(([kind, name]) => ({
+    kind,
+    name,
+    category: 'furniture' as const,
+    cost: { timber: ['fireplace', 'bed', 'couch', 'dining'].includes(kind) ? 2 : 1 },
+    footprint: itemRadius[kind],
+  })),
+  ...Object.entries(ornaments).map(([kind, name]) => ({
+    kind,
+    name,
+    category: 'christmas' as const,
+    cost: { timber: 1 },
+    footprint: 0,
+  })),
   // Cozy Furniture (uses existing GLB furniture)
   {
     kind: 'bench',
@@ -212,6 +246,7 @@ type PlacedEntry = {
   house?: ReturnType<typeof home> | ReturnType<typeof modularHome>;
   flameMat?: T.ShaderMaterial;
   flameLight?: T.PointLight;
+  fires: T.ShaderMaterial[];
   age: number;
 };
 export type BuilderHandle = Awaited<ReturnType<typeof createWorldBuilder>>;
@@ -220,7 +255,12 @@ export function getSpec(kind: string) {
   return BUILD_CATALOG.find((c) => c.kind === kind)!;
 }
 export function indoors(kind: string) {
-  return getSpec(kind)?.category === 'furniture' || kind === 'presents' || kind === 'tree_festive';
+  return (
+    !!mount(kind) ||
+    getSpec(kind)?.category === 'furniture' ||
+    kind === 'presents' ||
+    kind === 'tree_festive'
+  );
 }
 export function costOf(r: BuildRecord) {
   return {
@@ -241,6 +281,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
 
   const m = palette(ctx);
   const halo = ctx.pbr.warmHaloMap;
+  const festive = christmasDecor(m, halo);
   const pack = await ctx.gltfLoader.loadAsync('./assets/christmas_cottage.glb');
 
   // Shared pine tiers for Snowy Pine props
@@ -285,13 +326,104 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     accentHex = '#b8323e',
     isGhost = false,
   ): { root: T.Group; flameMat?: T.ShaderMaterial; flameLight?: T.PointLight } {
+    if (mount(kind)) return { root: festive(kind) };
     if (kind.startsWith('house_')) return home(m, kind, accentHex, isGhost);
 
     const g = new T.Group();
     let flameMat: T.ShaderMaterial | undefined;
     let flameLight: T.PointLight | undefined;
 
-    if (kind === 'bookcase') {
+    if (kind === 'fireplace') {
+      box(g, m.trim, 0, 0.65, -0.23, 1.55, 1.27, 0.2);
+      box(g, m.stone, 0, 0.09, 0, 1.63, 0.18, 0.74);
+      for (const s of [-1, 1])
+        for (let j = 0; j < 4; j++)
+          box(g, m.stone, s * 0.615, 0.29 + j * 0.26, 0, 0.34, 0.27, 0.63, 0.045);
+      box(g, m.oak, 0, 1.25, 0, 1.7, 0.19, 0.75);
+      box(g, m.gold, 0, 0.36, 0.325, 1.1, 0.046, 0.04);
+      for (const x of [-0.32, 0, 0.32]) box(g, m.oak, x, 0.231, 0, 0.19, 0.15, 0.5);
+      bake(g);
+      if (!isGhost) {
+        const fire = createBonfireFlameMesh();
+        fire.mesh.scale.setScalar(0.35);
+        at(g, fire.mesh, 0, 0.22, 0.04);
+        flameMat = fire.material;
+      }
+    } else if (kind === 'rug') {
+      box(g, m.red, 0, 0, 0, 2.38, 0.025, 1.56, 0);
+      for (const s of [-1, 1]) {
+        box(g, m.honey, 0, 0.014, s * 0.65, 2.16, 0.006, 0.042, 0);
+        box(g, m.honey, s * 1.06, 0.014, 0, 0.04, 0.006, 1.34, 0);
+        for (let j = -9; j <= 9; j++) box(g, m.snow, s * 1.22, 0, j * 0.077, 0.11, 0.012, 0.034, 0);
+        for (let j = -3; j <= 3; j++)
+          box(g, m.honey, j * 0.276, 0.014, s * 0.4, 0.109, 0.01, 0.109, 0).rotation.y =
+            Math.PI / 4;
+      }
+      bake(g);
+    } else if (kind === 'couch' || kind === 'bed' || kind === 'dining') {
+      const bed = kind === 'bed',
+        table = kind === 'dining',
+        width = bed ? 1.36 : 1.81,
+        depth = bed ? 1.97 : 0.88,
+        h = table ? 0.79 : 0.36;
+      for (const s of [-1, 1])
+        for (const t of [-1, 1])
+          box(g, m.trim, s * (width / 2 - 0.12), h / 2, t * (depth / 2 - 0.1), 0.102, h, 0.102);
+      box(g, m.oak, 0, h, 0, width, 0.15, depth);
+      if (table) {
+        box(g, m.red, 0, h + 0.081, 0, 0.58, 0.015, 0.9, 0);
+        for (const x of [-0.55, 0.55])
+          for (const z of [-0.23, 0.23]) puff(g, m.snow, x, 0.887, z, 0.153, 0.019, 0.153);
+        for (const x of [-0.15, 0, 0.15]) {
+          box(g, m.honey, x, 0.982, 0, 0.072, 0.2, 0.072);
+          puff(g, m.light, x, 1.124, 0, 0.022, 0.06, 0.022);
+        }
+      } else {
+        box(g, m.pine, 0, 0.7, -depth / 2, width, 0.79, 0.21, 0.08);
+        box(g, bed ? m.red : m.pine, 0, 0.519, 0, width, 0.21, depth, 0.09);
+        for (const s of [-1, 1]) {
+          if (!bed) box(g, m.pine, s * 0.86, 0.635, 0, 0.21, 0.46, 0.86, 0.082);
+          box(
+            g,
+            bed ? m.snow : m.red,
+            s * width * 0.25,
+            0.713,
+            bed ? -0.64 : -0.22,
+            0.485,
+            bed ? 0.17 : 0.47,
+            bed ? 0.4 : 0.165,
+            0.074,
+          ).rotation.z = s * 0.085;
+        }
+        if (bed)
+          for (const z of [0.354, 0.463, 0.804])
+            box(g, m.honey, 0, 0.631, z, width, 0.018, 0.063, 0);
+      }
+      bake(g);
+    } else if (kind === 'lamp') {
+      puff(g, m.trim, 0, 0.055, 0, 0.244, 0.066, 0.244);
+      box(g, m.gold, 0, 0.825, 0, 0.052, 1.62, 0.052);
+      mesh(g, new T.CylinderGeometry(0.151, 0.31, 0.412, 12), m.glass, 0, 1.55, 0);
+      puff(g, m.gold, 0, 1.8, 0, 0.061);
+      bake(g);
+      if (!isGhost) haze(g, halo, 0, 1.47, 0, 1.35);
+    } else if (kind === 'painting') {
+      box(g, m.oak, 0, 1.48, 0, 1.15, 0.856, 0.081);
+      box(g, m.gold, 0, 1.48, 0.043, 1.055, 0.76, 0.023);
+      box(g, m.trim, 0, 1.48, 0.062, 0.997, 0.707, 0.02);
+      puff(g, m.glass, 0.243, 1.656, 0.078, 0.091, 0.091, 0.015);
+      puff(g, m.snow, 0, 1.226, 0.085, 0.486, 0.086, 0.03);
+      for (let j = 0; j < 4; j++)
+        mesh(
+          g,
+          new T.ConeGeometry(0.09, 0.265 + 0.102 * (j % 3), 6),
+          m.pine,
+          -0.35 + j * 0.185,
+          1.391,
+          0.09,
+        ).scale.z = 0.29;
+      bake(g);
+    } else if (kind === 'bookcase') {
       box(g, m.trim, 0, 0.86, -0.21, 1.15, 1.7, 0.086);
       for (const s of [-1, 1]) box(g, m.oak, s * 0.57, 0.86, 0, 0.089, 1.75, 0.48);
       for (let i = 0; i < 5; i++) {
@@ -446,7 +578,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
   let draft: Plan | undefined;
   try {
     const data = JSON.parse(localStorage.getItem('nest_floorplan_v1') || 'null');
-    if (!planError(data)) draft = data;
+    if (!planError(migratePlan(data))) draft = migratePlan(data);
   } catch {}
   function setDraft(plan?: Plan) {
     draft = plan;
@@ -472,6 +604,9 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     return goal;
   }
 
+  let decorating = '',
+    outside = false;
+  const decorated = () => placed.get(decorating);
   const ghost = { x: 0, z: 0, yaw: 0, valid: false, reason: '', roomId: '', u: 0, v: 0 };
   const good = new T.MeshBasicMaterial({
     color: '#55ffb9',
@@ -515,12 +650,12 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
   }
   function roomAt(x: number, z: number, margin = 0) {
     for (const e of placed.values())
-      if (e.house && Math.abs(x - e.record.x) < 7 && Math.abs(z - e.record.z) < 7) {
+      if (e.house && Math.abs(x - e.record.x) < 9 && Math.abs(z - e.record.z) < 9) {
         const p = localPoint(e.record, x, z);
         if (e.record.layout) {
           if (
             margin
-              ? Math.max(Math.abs(p.x), Math.abs(p.z)) <= pitch * 2.5 + margin
+              ? Math.max(Math.abs(p.x), Math.abs(p.z)) <= halfSpan + margin
               : floorAt(e.record.layout, p.x, p.z)
           )
             return e;
@@ -558,35 +693,70 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     return null;
   }
   function addRecord(record: BuildRecord, animate = false) {
+    record = migrateBuild(record);
     const spec = getSpec(record.kind);
     if (!spec) return;
     const old = placed.get(record.id);
-    if (old && JSON.stringify(old.record) === JSON.stringify(record)) return;
+    if (old) {
+      // A guestbook entry does not require rebuilding all of the house geometry.
+      const { notes, ...house } = record;
+      const { notes: oldNotes, ...prior } = old.record;
+      if (JSON.stringify(house) === JSON.stringify(prior)) {
+        old.record.notes = notes;
+        return;
+      }
+    }
     if ((record.layout || record.kind === 'house_custom') && planError(record.layout!, record.room))
       return;
     if (old) removeRecord(record.id);
     const house = record.layout
-      ? modularHome(m, record.layout, record.accent || HOUSE_ACCENTS[0].hex)
+      ? modularHome(m, record.layout, record.accent || HOUSE_ACCENTS[0].hex, exteriorOf(record))
       : spec.isHouse
-        ? home(m, record.kind, record.accent || HOUSE_ACCENTS[0].hex, false)
+        ? home(m, record.kind, record.accent || HOUSE_ACCENTS[0].hex, false, exteriorOf(record))
         : undefined;
     const built = house ? undefined : buildPropModel(record.kind, record.accent);
     const root = house?.root ?? built!.root;
     root.position.set(record.x, base(record.x, record.z), record.z);
     root.rotation.y = record.yaw;
     root.userData.buildId = record.id;
+    const fires: T.ShaderMaterial[] = [];
     if (house) {
       house.name(record);
+      const door = record.layout ? entrance(record.layout) : { x: 0, z: D, yaw: 0 };
+      const porchTrim = part(root, door.x, deck, door.z, door.yaw);
+      box(porchTrim, m.trim, 0.65, 1.14, 0.161, 0.21, 0.32, 0.11);
+      puff(porchTrim, m.gold, 0.65, 1.14, 0.23, 0.091);
+      box(porchTrim, m.oak, -0.87, 0.445, 0.54, 0.109, 0.97, 0.12);
+      const lectern = part(porchTrim, -0.87, 0.946, 0.54);
+      lectern.rotation.x = 0.37;
+      box(lectern, m.trim, 0, 0, 0, 0.615, 0.08, 0.44);
+      for (const s of [-1, 1]) {
+        box(lectern, m.snow, s * 0.128, 0.055, 0, 0.245, 0.044, 0.343).rotation.z = 0.09 * s;
+        for (let j = -2; j <= 2; j++)
+          box(lectern, m.oak, s * 0.134, 0.081, j * 0.052, 0.145, 0.007, 0.009, 0);
+      }
+      bake(porchTrim);
       if (record.layout) {
-        const under = contact(shadowTex, 8.35, 8.2, 0.42);
+        const under = contact(shadowTex, 2 * halfSpan + 2.1, 2 * halfSpan + 1.95, 0.42);
         under.name = 'Foundation shadow';
         at(root, under, 0, 0.046, 0);
       } else at(root, contact(shadowTex, 10.7, 9.66, 0.62), 0, 0.055, 0);
       record.room?.forEach((item, i) => {
         if (!indoors(item.kind)) return;
-        const prop = buildPropModel(item.kind).root;
+        const { root: prop, flameMat } = buildPropModel(item.kind);
+        if (flameMat) fires.push(flameMat);
         prop.userData.roomIndex = i;
-        at(house.room, prop, item.x, 0.028, item.z);
+        const layer = mount(item.kind);
+        if (layer === 'wall' || layer === 'trim') prop.userData.wallYaw = item.yaw;
+        if (layer === 'surface') {
+          const parent = decorSpots(record.layout, record.room!, item.kind, i).find((s) =>
+            sameSpot(s, item),
+          )?.parent;
+          const support = parent === undefined ? undefined : record.room![parent];
+          if (support?.kind === 'wall_shelf') prop.userData.wallYaw = support.yaw;
+        }
+        prop.userData.savedWallYaw = prop.userData.wallYaw;
+        at(house.room, prop, item.x, itemHeight(record.layout, record.room!, item), item.z);
         prop.rotation.y = item.yaw;
       });
     }
@@ -605,6 +775,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       root,
       house,
       distant,
+      fires,
       flameMat: built?.flameMat,
       flameLight: built?.flameLight,
       age: animate ? 0 : 2,
@@ -634,9 +805,10 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       }
       if (o instanceof T.Mesh && (o.name.includes(' • ') || o.name === 'Gable'))
         o.geometry.dispose();
-      if (o instanceof T.Sprite) o.material.dispose();
+      if (o instanceof T.Sprite && o.name !== 'Christmas ornament') o.material.dispose();
     });
     e.house?.paint.dispose();
+    e.fires.forEach((mat) => mat.dispose());
     e.flameMat?.dispose();
     e.house?.hearth?.mesh.material.dispose();
     placed.delete(id);
@@ -657,6 +829,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     }),
     [-24, 24, 7.2],
     [26, 25, 5.2],
+    [25.5, 32, 5.5],
     [16, 17, 4.5],
     [16.5, 2.5, 3.6],
     [8.15, -3.64, 2.8],
@@ -677,6 +850,19 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       spec = getSpec(kind),
       pad = spec.footprint;
     ghost.roomId = '';
+    if (decorating) {
+      const home = decorated()?.record;
+      if (!home || home.ownerId !== owner || !indoors(kind)) return 'Reopen your home';
+      ghost.roomId = home.id;
+      const position = localPoint(home, x, z);
+      ghost.u = Math.round(position.x * 1000) / 1000;
+      ghost.v = Math.round(position.z * 1000) / 1000;
+      return placementProblem(
+        home,
+        { kind, x: ghost.u, z: ghost.v, yaw: ghost.yaw - home.yaw },
+        editing?.index,
+      );
+    }
     const room = roomAt(x, z);
     if (room && (editing?.record.id !== room.record.id || editing?.index !== undefined)) {
       if (room.record.ownerId !== owner) return 'Choose your own home';
@@ -696,12 +882,15 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
           return 'Keep the door and fire clear';
       }
       const items = room.record.room ?? [];
-      if (items.length >= 12 && editing?.index === undefined)
+      if (items.length >= roomLimit && editing?.index === undefined)
         return 'Room full · Move or recycle an item';
       if (
         items.some(
           (o, i) =>
             i !== editing?.index &&
+            pad > 0 &&
+            o.kind !== 'rug' &&
+            !mount(o.kind) &&
             Math.hypot(o.x - pos.x, o.z - pos.z) < (pad + getSpec(o.kind).footprint) * 0.87,
         )
       )
@@ -716,10 +905,14 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       return 'Find level snow away from water and venues';
     if (Math.abs(x) < 9 + pad && z < -8 + pad && z > -26 - pad)
       return 'Leave space around the lodge';
-    if (reserved.some(([bx, bz, r]) => Math.hypot(x - bx, z - bz) < (r ?? 0.42) + pad))
+    if (
+      !spec.isHouse &&
+      reserved.some(([bx, bz, r]) => Math.hypot(x - bx, z - bz) < (r ?? 0.42) + pad)
+    )
       return 'Leave room around trees and landmarks';
     pt.set(x, 0, z);
     if (
+      !spec.isHouse &&
       pathEdges.some((edge) => edge.closestPointToPoint(pt, true, hit).distanceTo(pt) < pad + 0.78)
     )
       return 'Keep the path open';
@@ -763,17 +956,25 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     const spec = getSpec(kind),
       room = placed.get(ghost.roomId);
     if (
+      !decorating &&
       !ghost.reason &&
       Math.hypot(ghost.x - player.x, ghost.z - player.z) <
-        (spec.isHouse ? 4.3 : spec.footprint * 0.9)
+        (spec.isHouse ? spec.footprint + 0.3 : spec.footprint * 0.9)
     )
       ghost.reason = 'Step clear of the preview';
-    if (!ghost.reason && Math.hypot(ghost.x - player.x, ghost.z - player.z) > 15)
+    if (!decorating && !ghost.reason && Math.hypot(ghost.x - player.x, ghost.z - player.z) > 15)
       ghost.reason = 'Walk closer to this spot';
     ghost.valid = !ghost.reason;
+    const candidate: RoomItem = {
+      kind,
+      x: ghost.u,
+      z: ghost.v,
+      yaw: ghost.yaw - (room?.record.yaw ?? 0),
+    };
+    const height = room ? itemHeight(room.record.layout, room.record.room ?? [], candidate) : 0;
     ghostGroup.position.set(
       ghost.x,
-      room ? room.root.position.y + deck + 0.039 : base(ghost.x, ghost.z),
+      room ? room.root.position.y + deck + height + 0.003 : base(ghost.x, ghost.z),
       ghost.z,
     );
     ghostGroup.rotation.y = ghost.yaw;
@@ -788,10 +989,20 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     if (editing) {
       const e = placed.get(editing.record.id);
       if (e && editing.index === undefined) e.root.visible = !ghostGroup.visible;
-      else if (e?.house)
+      else if (e?.house && editing.index !== undefined) {
+        const contents = e.record.room ?? [];
+        const moved = editPiece(contents, editing.index, candidate);
         for (const child of e.house.room.children) {
-          if (child.userData.roomIndex === editing.index) child.visible = !ghostGroup.visible;
+          const i = child.userData.roomIndex;
+          if (i === editing.index) child.visible = !ghostGroup.visible;
+          else if (moved[i] && moved[i] !== contents[i]) {
+            child.position.x = moved[i].x;
+            child.position.z = moved[i].z;
+            child.rotation.y = moved[i].yaw;
+            if (kind === 'wall_shelf') child.userData.wallYaw = candidate.yaw;
+          }
         }
+      }
     }
     const mat = ghost.valid ? good : bad;
     if (haloRing.material !== mat || preview.userData.color !== mat) {
@@ -810,8 +1021,15 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       const e = placed.get(editing.record.id);
       if (e) e.root.visible = true;
       if (e?.house)
-        for (const child of e.house.room.children)
-          if (child.userData.roomIndex !== undefined) child.visible = true;
+        for (const child of e.house.room.children) {
+          const item = e.record.room?.[child.userData.roomIndex];
+          if (!item) continue;
+          child.visible = true;
+          child.position.x = item.x;
+          child.position.z = item.z;
+          child.rotation.y = item.yaw;
+          child.userData.wallYaw = child.userData.savedWallYaw;
+        }
       editing = undefined;
     }
   }
@@ -835,7 +1053,12 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     }
     const drawing = getSpec(next).isHouse ? (pick ? pick.record.layout : draft) : undefined;
     if (drawing || next === 'house_custom') {
-      customPreview = modularHome(m, drawing ?? blankPlan(), accent ?? HOUSE_ACCENTS[0].hex);
+      customPreview = modularHome(
+        m,
+        drawing ?? blankPlan(),
+        accent ?? HOUSE_ACCENTS[0].hex,
+        pick ? exteriorOf(pick.record) : undefined,
+      );
       preview = customPreview.root;
     } else {
       const key = next + (accent ?? '');
@@ -847,6 +1070,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     });
     ghostGroup.add(preview);
     ghostGroup.visible = active;
+    haloRing.visible = !decorating;
     haloRing.scale.setScalar(getSpec(next).footprint);
     if (pick) {
       const item = pick.index === undefined ? null : pick.record.room![pick.index];
@@ -861,16 +1085,12 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
   }
   function position(x: number, z: number) {
     const lot = getSpec(kind).isHouse && lotAt(x, z);
-    if (lot) {
-      x = lot.x;
-      z = lot.z;
-    }
-    ghost.x = Math.round(x * 10) / 10;
-    ghost.z = Math.round(z * 10) / 10;
+    ghost.x = lot ? lot.x : Math.round(x * 10) / 10;
+    ghost.z = lot ? lot.z : Math.round(z * 10) / 10;
     refresh();
   }
   function pickPlaced(ray: T.Raycaster): Pick | undefined {
-    const hits = ray.intersectObject(placedGroup, true);
+    const hits = ray.intersectObject(decorated()?.house?.room ?? placedGroup, true);
     for (const h of hits) {
       let o: T.Object3D | null = h.object,
         index: number | undefined;
@@ -878,7 +1098,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
         if (!o.visible || o instanceof T.Sprite) break;
         if (o.userData.roomIndex !== undefined) index = o.userData.roomIndex;
         const e = placed.get(o.userData.buildId);
-        if (e) return { record: e.record, index };
+        if (e && (!decorating || index !== undefined)) return { record: e.record, index };
       }
     }
   }
@@ -894,7 +1114,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     for (const t of grove.trees) push(t.x, t.z, 0.49);
     for (const [bx, bz, r] of barriers) push(bx, bz, r ?? 0.34);
     for (const { record: r, spec, house } of placed.values()) {
-      if (Math.abs(r.x - x) > 7 || Math.abs(r.z - z) > 7) continue;
+      if (Math.abs(r.x - x) > 9 || Math.abs(r.z - z) > 9) continue;
       if (!house) {
         if (spec.kind !== 'arch') push(r.x, r.z, spec.footprint * 0.85);
         continue;
@@ -911,7 +1131,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
         }
       };
       if (r.layout) {
-        if (Math.max(Math.abs(u), Math.abs(v)) > 4.2) continue;
+        if (Math.max(Math.abs(u), Math.abs(v)) > halfSpan + 1) continue;
         // Guide a slightly off-centre approach through the jambs. Only steer
         // when moving into an opening, so walking along a wall stays free.
         const prev = localPoint(r, player.x, player.z);
@@ -953,22 +1173,23 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     }
     return [x, z];
   }
+  let roomAngle: number | undefined;
   let overhead = 0,
     closeUp = 0,
     roomZoom = 0;
   function frame(camera: T.PerspectiveCamera, angle: number, dt: number) {
     if (reveal > 0) {
-      if (active) reveal = 0;
+      if (active || current) reveal = 0;
       else reveal = Math.max(0, reveal - dt);
     }
     const ease = (n: number, target: boolean) => T.MathUtils.damp(n, Number(target), 7, dt);
-    overhead = ease(overhead, active || !!current);
+    overhead = decorating || (current && !active) ? 0 : ease(overhead, active);
     closeUp = ease(closeUp, grove.busy);
     roomZoom = ease(roomZoom, !!current);
     const focus = player.clone();
     if (overhead > 0.001 || closeUp > 0.001) {
       const narrow = camera.aspect < 0.9;
-      const range = T.MathUtils.lerp(narrow ? 26 : 19, narrow ? 15 : 10.35, roomZoom);
+      const range = T.MathUtils.lerp(narrow ? 26 : 19, narrow ? 23 : 16.5, roomZoom);
       if (
         active &&
         !selecting &&
@@ -1023,11 +1244,19 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       camera.quaternion.slerp(q, 1 - w);
     }
     camera.updateMatrixWorld();
-    sightline.update(camera, player, reveal > 0.01 || active);
-    // Only crossing a house threshold should open its walls and roof.
+    sightline.update(camera, player, reveal > 0.01 || active || !!current);
+    // Only the home being decorated should lose its roof.
     for (const e of placed.values()) {
-      if (e.house && e.root.visible)
-        e.house.cutaway(e === current, e.root.worldToLocal(camera.position.clone()));
+      if (!e.house || !e.root.visible) continue;
+      const open = active && !outside && (decorating ? e === decorated() : e === current);
+      const face = open && decorating ? roomAngle : undefined;
+      e.house.cutaway(open, e.root.worldToLocal(camera.position.clone()), face);
+      for (const prop of e.house.room.children) {
+        const { wallYaw, roomIndex } = prop.userData;
+        if (wallYaw === undefined) continue;
+        const selected = editing?.record.id === e.record.id && editing.index === roomIndex;
+        prop.visible = !selected && (face === undefined || Math.cos(face - wallYaw) > 0.99);
+      }
     }
   }
   function update(dt: number, elapsed: number, p: T.Vector3, inside: boolean) {
@@ -1047,9 +1276,11 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
         root.scale.y = 0.01 + 0.99 * T.MathUtils.smoothstep(e.age, 0, 1);
       }
       const editingBuilding = editing?.record === record && editing.index === undefined;
-      if (e.distant) e.distant.group.visible = !editingBuilding && d >= 27 && d < 92;
-      if (!editingBuilding) root.visible = d < (house ? 27 : 48);
+      if (e.distant)
+        e.distant.group.visible = !editingBuilding && e !== decorated() && d >= 27 && d < 92;
+      if (!editingBuilding) root.visible = e === decorated() || d < (house ? 27 : 48);
       if (!root.visible) continue;
+      for (const mat of e.fires) mat.uniforms.uTime.value = elapsed;
       if (e.flameMat) e.flameMat.uniforms.uTime.value = elapsed;
       if (e.flameLight) e.flameLight.intensity = d > 18 ? 0 : 8 + Math.sin(elapsed * 6);
       if (house) {
@@ -1059,14 +1290,22 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
         }
         const u = localPoint(record, p.x, p.z);
         for (const h of house.hinges) {
-          const open = Math.hypot(u.x - h.x, u.z - h.z) < 1.5;
+          const open = !(outside && e === decorated()) && Math.hypot(u.x - h.x, u.z - h.z) < 1.5;
           h.leaf.rotation.y = T.MathUtils.damp(h.leaf.rotation.y, open ? 1.59 : 0, 13, dt);
         }
         if (house.hearth) house.hearth.material.uniforms.uTime.value = elapsed;
       }
     }
     light.intensity = current ? 6.8 + 0.76 * Math.sin(elapsed * 5) : 0;
-    if (current) light.position.copy(current.root.localToWorld(new T.Vector3(0, 1.56, -1.47)));
+    if (decorated()) {
+      light.position.copy(decorated()!.root.position);
+      light.position.y += 3.9;
+      light.intensity = outside ? 0 : 33;
+      light.distance = 12;
+    } else {
+      light.distance = 6;
+      if (current) light.position.copy(p).add(new T.Vector3(0, 1.86, -0.48));
+    }
     dust.forEach((s, i) => {
       s.visible = !!smoke;
       if (!s.visible || !smoke) return;
@@ -1091,8 +1330,9 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       | { record: BuildRecord; x: number; y: number; z: number; yaw: number; fire: boolean }
       | undefined;
     function check(e: PlacedEntry, kind: string, x: number, y: number, z: number, yaw: number) {
-      const fire = kind === 'campfire';
-      if (!fire && kind !== 'bench' && kind !== 'armchair' && kind !== 'stool') return;
+      const fire = kind === 'campfire' || kind === 'fireplace';
+      if (!fire && kind !== 'bench' && kind !== 'couch' && kind !== 'armchair' && kind !== 'stool')
+        return;
       const d = Math.hypot(p.x - x, p.z - z);
       if (d >= nearest) return;
       nearest = d;
@@ -1128,7 +1368,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
         ghost.x = x;
         ghost.z = z;
         return (
-          (after || Math.hypot(x - player.x, z - player.z) > 4.35) &&
+          (after || Math.hypot(x - player.x, z - player.z) > getSpec(kind).footprint + 0.3) &&
           (!editing || Math.hypot(x - editing.record.x, z - editing.record.z) > 0.5) &&
           !validate()
         );
@@ -1147,6 +1387,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     grove,
     protectSightline: sightline.protect,
     inventory,
+
     frame,
     update,
     floor,
@@ -1158,6 +1399,21 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       return draft;
     },
     nearbyUse,
+    porchUse(p: T.Vector3) {
+      if (current) return;
+      for (const { record, house } of placed.values()) {
+        if (!house) continue;
+        const goal = porch(record);
+        if (Math.hypot(p.x - goal.x, p.z - goal.z) > 2.05) continue;
+        const a = record.yaw + (record.layout ? entrance(record.layout).yaw : 0);
+        return {
+          record,
+          book:
+            owner === record.ownerId ||
+            (p.x - goal.x) * Math.cos(a) - (p.z - goal.z) * Math.sin(a) < -0.26,
+        };
+      }
+    },
     get active() {
       return active;
     },
@@ -1228,7 +1484,47 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     getRecord(id: string) {
       return placed.get(id)?.record;
     },
+    setDecorating(id: string) {
+      resetEdit();
+      decorating = id;
+      outside = false;
+      bad.opacity = id ? 0.48 : 0.135;
+      selecting = !!id;
+      ghostGroup.visible = false;
+    },
+    get decorating() {
+      return !!decorating;
+    },
+    setExteriorView(on: boolean) {
+      outside = on;
+    },
+    get houseTop() {
+      return decorated()?.house?.top ?? 4;
+    },
+    setRoomAngle(angle: number | undefined) {
+      roomAngle = angle;
+    },
+    get roomBase() {
+      return (decorated()?.root.position.y ?? 0) + deck;
+    },
+    previewFurniture(u: number, v: number, yaw: number) {
+      const home = decorated()?.record;
+      if (!home) return;
+      const c = Math.cos(home.yaw),
+        s = Math.sin(home.yaw);
+      ghost.x = home.x + u * c + v * s;
+      ghost.z = home.z - u * s + v * c;
+      ghost.yaw = home.yaw + yaw;
+      refresh();
+    },
+    catalogModel(kind: string) {
+      const model = previews.get(kind) ?? buildPropModel(kind, undefined, true).root;
+      previews.set(kind, model);
+      return model.clone();
+    },
     setActive(v: boolean) {
+      decorating = '';
+      outside = false;
       active = v;
       selecting = false;
       resetEdit();
@@ -1276,6 +1572,9 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     addRecord,
     removeRecord,
     pickPlaced,
+    hitPreview(ray: T.Raycaster) {
+      return ghostGroup.visible && !!preview && ray.intersectObject(preview, true).length > 0;
+    },
     resolveCollisions,
   };
 }

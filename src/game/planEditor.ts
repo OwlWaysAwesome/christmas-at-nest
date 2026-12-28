@@ -8,6 +8,9 @@ import {
   timber,
   planError,
   pitch,
+  size,
+  migratePlan,
+  timberPerFir,
   type Plan,
 } from '../../server/plan.mjs';
 import type { BuildRecord } from './net';
@@ -33,9 +36,11 @@ const surrounds = (plan: Plan) => ({
 function original(r?: BuildRecord): Plan {
   if (!r) return blankPlan();
   if (r.layout) return r.layout;
-  const p = surrounds({ tiles: 'n'.repeat(25), edges: blankPlan().edges });
-  for (const i of [1, 3, 25, 29, 36, 41, 48, 53]) p.edges = replace(p.edges, i, 'p');
-  p.edges = replace(p.edges, 27, 'd');
+  const p = surrounds(migratePlan({ tiles: 'n'.repeat(25), edges: '.'.repeat(60) }));
+  for (const e of seams)
+    if (outer(p, e) && Math.abs(e.vertical ? e.z : e.x) === pitch)
+      p.edges = replace(p.edges, e.i, 'p');
+  p.edges = replace(p.edges, seams.find((e) => e.z === pitch * 2.5 && e.x === 0)!.i, 'd');
   return p;
 }
 export function createPlanEditor(
@@ -85,7 +90,8 @@ export function createPlanEditor(
   let pending = false,
     prevX = 0,
     prevY = 0;
-  const cellBtns = Array.from({ length: 25 }, (_, i) => {
+  board.style.setProperty('--cells', String(size));
+  const cellBtns = Array.from({ length: size * size }, (_, i) => {
     const b = document.createElement('button');
     b.dataset.tile = String(i);
     board.append(b);
@@ -95,8 +101,8 @@ export function createPlanEditor(
     const b = document.createElement('button');
     b.dataset.edge = String(e.i);
     b.className = e.vertical ? 'edge upright' : 'edge';
-    b.style.left = (e.col + (e.vertical ? 0 : 0.5)) * 20 + '%';
-    b.style.top = (e.row + (e.vertical ? 0.5 : 0)) * 20 + '%';
+    b.style.left = ((e.col + (e.vertical ? 0 : 0.5)) * 100) / size + '%';
+    b.style.top = ((e.row + (e.vertical ? 0.5 : 0)) * 100) / size + '%';
     board.append(b);
     return b;
   });
@@ -110,7 +116,7 @@ export function createPlanEditor(
     const toolButton = (id: Tool) => dlg.querySelector<HTMLElement>('[data-tool="' + id + '"]')!;
     if (!timber(data)) {
       if (tool !== 'f') return mark(toolButton('f'), 'Start with the floor.');
-      return mark(cellBtns[12], 'Drag to draw a floor.');
+      return mark(cellBtns[Math.floor((size * size) / 2)], 'Drag to draw a floor.');
     }
     if (tool === 'x') return 'Tap to remove a piece.';
     const boundary = seams.filter((e) => outer(data, e));
@@ -171,7 +177,10 @@ export function createPlanEditor(
           : diff + ' timber';
     get('woodLeft').textContent =
       diff > balance
-        ? 'Chop ' + Math.ceil((diff - balance) / 4) + ' more fir' + (diff - balance > 4 ? 's' : '')
+        ? 'Chop ' +
+          Math.ceil((diff - balance) / timberPerFir) +
+          ' more fir' +
+          (diff - balance > timberPerFir ? 's' : '')
         : balance + ' available';
     get('usePlan').disabled = !!issue || (!!record && diff > balance);
     get('usePlan').textContent = record
@@ -192,9 +201,9 @@ export function createPlanEditor(
       b.setAttribute(
         'aria-label',
         'Row ' +
-          (1 + Math.floor(i / 5)) +
+          (1 + Math.floor(i / size)) +
           ', column ' +
-          ((i % 5) + 1) +
+          ((i % size) + 1) +
           ', ' +
           (data.tiles[i] === '.' ? 'empty' : data.tiles[i] === 'f' ? 'floor' : 'roof'),
       );
@@ -378,8 +387,8 @@ export function createPlanEditor(
     board.querySelectorAll('i').forEach((i) => i.remove());
     for (const item of existing?.room ?? []) {
       const dot = document.createElement('i');
-      dot.style.left = 50 + (20 * item.x) / pitch + '%';
-      dot.style.top = 50 + (20 * item.z) / pitch + '%';
+      dot.style.left = 50 + ((100 / size) * item.x) / pitch + '%';
+      dot.style.top = 50 + ((100 / size) * item.z) / pitch + '%';
       board.append(dot);
     }
     get('planTitle').textContent = existing ? 'Remodel' : 'House plan';

@@ -59,7 +59,7 @@ const both = (fn) => Promise.all(pages.map(fn));
         errors.push(e.message);
       });
       page.on('console', (m) => {
-        if (m.type() === 'error') console.log(m.text().slice(0, 180));
+        if (m.type() === 'error') errors.push(m.text().slice(0, 180));
       });
       page.on('websocket', (ws) =>
         ws.on('framereceived', ({ payload }) => {
@@ -131,6 +131,8 @@ const both = (fn) => Promise.all(pages.map(fn));
           await other.keyboard.press('Space');
           assert.equal(await turn.evaluate(() => window.__nest.games.rollTime), -1);
         }
+        await turn.keyboard.press('Space');
+        await turn.keyboard.press('Space');
         await turn.keyboard.down('Space');
         await turn.waitForTimeout(970);
         await turn.keyboard.up('Space');
@@ -171,6 +173,9 @@ const both = (fn) => Promise.all(pages.map(fn));
     assert.deepEqual(x.match.entries, y.match.entries);
     assert(x.match.entries.every((e) => e.done));
     await shot(b, sport + '-results');
+    await b.tap('#vMatchSwitch');
+    assert.equal(await b.locator('#vMatchChoices button:visible').count(), 2);
+    await b.tap('#vMatchSwitch');
     await a.click('#vStartMatch');
     await b.tap('#vStartMatch');
     await a.waitForSelector('#vStartMatch:enabled');

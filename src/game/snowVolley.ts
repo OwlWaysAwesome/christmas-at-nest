@@ -15,7 +15,12 @@ export function face(actor: Actor, to: Spot, dt: number, clip = 'Idle') {
 
 // A separate projectile and a small pool of snow flecks keep friendly fire
 // independent of the player's target, score and audio cues.
-export function snowVolley(parent: T.Group, audio: AudioModule, interactive = false) {
+export function snowVolley(
+  parent: T.Group,
+  audio: AudioModule,
+  interactive = false,
+  landing?: (p: T.Vector3) => void,
+) {
   const powder = new T.MeshBasicMaterial({ color: 0xf5fbff });
   const ball = puff(parent, powder, 0, 0, 0, 0.139);
   ball.visible = false;
@@ -76,6 +81,7 @@ export function snowVolley(parent: T.Group, audio: AudioModule, interactive = fa
         landed = true;
         landedAt = t;
         if (audible) audio.cue('snowLand');
+        landing?.(land);
       }
     }
     if (landed) {

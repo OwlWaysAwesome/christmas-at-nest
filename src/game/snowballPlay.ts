@@ -23,8 +23,9 @@ export function snowballPlay(
   obstacles: () => number[][],
   players: () => Partner[],
   send: (id: string) => void,
+  landing: (p: T.Vector3) => void,
 ) {
-  const volley = snowVolley(parent, audio, true);
+  const volley = snowVolley(parent, audio, true, landing);
   const shots: Shot[] = [];
   const spare: Shot['ball'][] = [];
   function recycle(index: number) {
@@ -135,7 +136,7 @@ export function snowballPlay(
     },
     receive(id: string, from: Actor, to: Actor, target: Aim) {
       if (shots.length >= 8) recycle(0);
-      const ball = spare.pop() ?? snowVolley(parent, audio, true);
+      const ball = spare.pop() ?? snowVolley(parent, audio, true, landing);
       ball.reset();
       shots.push({ id, from, to, target, ball });
     },

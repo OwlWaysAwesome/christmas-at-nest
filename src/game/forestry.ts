@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { timberPerFir } from '../../server/plan.mjs';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { at, box, mesh, part, bake, type Palette } from '../world/timber';
 import { terrainHeightAt } from '../world/env';
@@ -33,7 +34,7 @@ const sites = [
   [-30, 29],
   [-18, 32],
   [20.8, 27.8],
-  [28, 30.6],
+  [32.6, 33.5],
   [30.6, 23.2],
   [10, 11.7],
   [-8, 24.1],
@@ -44,13 +45,10 @@ const sites = [
   [4.5, -28.7],
   [-42, 7.45],
   [-42, 14.8],
-  [-53, 39],
-  [-68, 40],
-  [-89, 40],
-  [-109, 39],
-  [-65, -20],
-  [-81, -20],
-  [-100, -20],
+  [-53, 68],
+  [-68, 68],
+  [-89, 68],
+  [-109, 68],
   [-115, 0],
   [-115, 22],
   [13, -53],
@@ -166,7 +164,12 @@ export function forestry(
       }
     }
     if (best)
-      return { id: best.id, d, pos: V(best.x, best.y, best.z), label: 'Chop fir  ·  +4 timber' };
+      return {
+        id: best.id,
+        d,
+        pos: V(best.x, best.y, best.z),
+        label: 'Chop fir  ·  +' + timberPerFir + ' timber',
+      };
   }
   function begin(id: number, a: Actor) {
     const tree = trees[id];

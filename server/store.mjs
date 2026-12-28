@@ -1,3 +1,4 @@
+import { migrateBuild } from './plan.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +38,7 @@ export function createStore() {
           Archery: Array.isArray(lb.Archery) ? lb.Archery : [],
           Skiing: Array.isArray(lb.Skiing) ? lb.Skiing : [],
         },
-        builds: Array.isArray(parsed.builds) ? parsed.builds : [],
+        builds: Array.isArray(parsed.builds) ? parsed.builds.map(migrateBuild) : [],
       };
     } catch (err) {
       console.error('[store] Failed to parse state file, starting fresh:', err);

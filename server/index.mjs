@@ -1,7 +1,17 @@
+import { speak, cleanLine, heat, swingX, swingZ, porchNear } from './play.mjs';
 import { bounds, siteError } from './valley.mjs';
 import { createMatchHub } from './matches.mjs';
 import { createSocialHub } from './social.mjs';
-import { planError } from './plan.mjs';
+import {
+  validExterior,
+  decorError,
+  mount,
+  planError,
+  halfSpan,
+  roomLimit,
+  itemRadius,
+  migrateBuild,
+} from './plan.mjs';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -39,6 +49,20 @@ const BONFIRE_Z = 25.0;
 
 // Live multiplayer sessions: uid -> { ws, id, uid, characterId, displayName, state, lastMsg }
 const livePlayers = new Map();
+const returning = new Map();
+function remember(p) {
+  returning.set(p.uid, {
+    heat: p.heat,
+    lastChat: p.lastChat,
+    lastBonk: p.lastBonk,
+    revenge: p.revenge,
+    until: p.until,
+    safeUntil: p.safeUntil,
+    lastGuest: p.lastGuest,
+    lastBell: p.lastBell,
+    expires: Date.now() + 140000,
+  });
+}
 const games = createMatchHub(livePlayers, broadcast, computeBonfireCount);
 const social = createSocialHub(livePlayers, broadcast);
 
@@ -136,17 +160,9 @@ function broadcast(payload, excludeUid = null) {
 
 const buildOwner = (uid) =>
   crypto.createHash('sha256').update(`pub:${uid}:${NEST_SECRET}`).digest('hex').slice(0, 12);
-const indoorKinds = new Set([
-  'armchair',
-  'table',
-  'bench',
-  'presents',
-  'tree_festive',
-  'bookcase',
-  'stool',
-]);
+const indoorKinds = new Set(Object.keys(itemRadius));
 const buildKinds = new Set([
-  ...indoorKinds,
+  ...[...indoorKinds].filter((kind) => !mount(kind)),
   'house_custom',
   'house_cabin',
   'house_aframe',
@@ -254,24 +270,31 @@ const server = http.createServer(async (req, res) => {
     )
       return reject('You already have a home. Edit or move it instead.');
     if (!previous && current.length >= 160) return reject('The village is full of creations.');
-    const layout = body.layout ?? previous?.layout;
+    const migrated = Array.isArray(body.room ?? []) ? migrateBuild(body) : body;
+    const layout = migrated.layout ?? previous?.layout;
     if (layout && !isHouse) return reject('Only homes have floor plans.');
-    const room = isHouse ? (body.room ?? previous?.room ?? []) : [];
+    const exterior = body.exterior === undefined ? previous?.exterior : body.exterior;
+    if (exterior !== undefined && (!isHouse || !validExterior(exterior)))
+      return reject('Check the exterior decorations.');
+    const room = isHouse ? (migrated.room ?? previous?.room ?? []) : [];
     if (
       !Array.isArray(room) ||
-      room.length > 12 ||
+      room.length > roomLimit ||
       room.some(
         (v) =>
           !v ||
           !indoorKinds.has(v.kind) ||
           ![v.x, v.z, v.yaw].every(Number.isFinite) ||
-          Math.abs(v.x) > 2.8 ||
-          Math.abs(v.z) > (layout ? 2.8 : 2.45),
+          Math.abs(v.x) > (layout ? halfSpan : 3.2 - itemRadius[v.kind] * 0.5) ||
+          Math.abs(v.z) > (layout ? halfSpan : 2.8 - itemRadius[v.kind] * 0.5),
       )
     )
       return reject('Check the room layout.');
     if (layout !== undefined || kind === 'house_custom') {
       const reason = planError(layout, room);
+      if (reason) return reject(reason);
+    } else if (isHouse) {
+      const reason = decorError(undefined, room);
       if (reason) return reject(reason);
     }
     if (
@@ -279,7 +302,7 @@ const server = http.createServer(async (req, res) => {
         (b) =>
           b.id !== previous?.id &&
           (isHouse || b.kind.startsWith('house_')) &&
-          Math.hypot(x - b.x, z - b.z) < (isHouse && b.kind.startsWith('house_') ? 7 : 3.55),
+          Math.hypot(x - b.x, z - b.z) < (isHouse && b.kind.startsWith('house_') ? 14.86 : 7.43),
       ) &&
       (!previous || previous.x !== x || previous.z !== z)
     )
@@ -299,7 +322,9 @@ const server = http.createServer(async (req, res) => {
 
     const record = {
       id: previous?.id ?? crypto.randomUUID(),
+      notes: previous?.notes,
       layout: layout ? { tiles: layout.tiles, edges: layout.edges } : undefined,
+      exterior,
       room: room.map(({ kind, x, z, yaw }) => ({ kind, x, z, yaw })),
       kind,
       x: Math.round(x * 100) / 100,
@@ -689,6 +714,7 @@ wss.on('connection', (ws) => {
         } catch {
           // ignore
         }
+        remember(prev);
         games.exit(prev);
         social.leave(prev);
         livePlayers.delete(uid);
@@ -740,6 +766,9 @@ wss.on('connection', (ws) => {
           }
         }
       }
+      Object.assign(player, returning.get(uid));
+      returning.delete(uid);
+      heat(player);
       livePlayers.set(uid, player);
 
       const bonfireCount = computeBonfireCount();
@@ -747,6 +776,7 @@ wss.on('connection', (ws) => {
         JSON.stringify({
           type: 'welcome',
           selfId: publicId,
+          heat: heat(player),
           spawn: { x: player.state.x, z: player.state.z },
           characterId: player.characterId,
           displayName: player.displayName,
@@ -779,6 +809,91 @@ wss.on('connection', (ws) => {
       return;
     }
     if (player.venue) return;
+    const at = Date.now();
+    if (msg.type === 'chat') {
+      const line = speak(player, msg.text, at);
+      if (line) broadcast(line);
+      return;
+    }
+    if (msg.type === 'typing') {
+      if (
+        typeof msg.active !== 'boolean' ||
+        msg.active === player.typing ||
+        (msg.active && at - (player.lastTyping ?? 0) < 600)
+      )
+        return;
+      player.typing = msg.active;
+      if (msg.active) player.lastTyping = at;
+      broadcast({ type: 'typing', id: player.id, active: msg.active }, authedUid);
+      return;
+    }
+    if (msg.type === 'porch') {
+      const home = store.getBuilds().find((b) => b.id === msg.home);
+      const cooldown = msg.text === undefined ? 'lastBell' : 'lastGuest';
+      if (
+        !porchNear(player, home) ||
+        home.ownerId === player.id ||
+        at - (player[cooldown] ?? 0) < 3000
+      )
+        return;
+      player[cooldown] = at;
+      if (msg.text === undefined)
+        broadcast({ type: 'doorbell', home: home.id, id: player.id, name: player.displayName });
+      else {
+        const text = cleanLine(msg.text, 80);
+        if (!text) return;
+        const build = {
+          ...home,
+          notes: [...(home.notes ?? []), { text, name: player.displayName }].slice(-50),
+        };
+        store.saveBuild(build);
+        broadcast({ type: 'build:place', build });
+      }
+      return;
+    }
+    if (msg.type === 'swing') {
+      const s = player.state,
+        index = msg.index;
+      const reply = (index) => ws.send(JSON.stringify({ type: 'swing', index }));
+      if (index === -1) {
+        delete s.swing;
+        delete s.swingAngle;
+        delete s.swingVelocity;
+        return;
+      }
+      if (
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index > 3 ||
+        s.inside ||
+        s.room ||
+        s.busy ||
+        s.seat >= 0 ||
+        player.pair ||
+        s.swing !== undefined
+      )
+        return reply(-1);
+      const rider = [...livePlayers.values()].find((p) => p.state.swing === index);
+      const dx = s.x - swingX(index),
+        dz = s.z - swingZ;
+      if (msg.push) {
+        if (
+          rider &&
+          Math.abs(dx) < 1.45 &&
+          dz > 0.35 &&
+          dz < 3.75 &&
+          at - (rider.lastPush ?? 0) > 1100
+        ) {
+          rider.lastPush = at;
+          broadcast({ type: 'swing', index, push: rider.id, id: player.id });
+        }
+        return;
+      }
+      if (rider || Math.hypot(dx, dz) > 2.45) return reply(-1);
+      s.swing = index;
+      reply(index);
+      return;
+    }
     if (msg.type === 'social') {
       social.receive(player, msg);
       return;
@@ -809,6 +924,32 @@ wss.on('connection', (ws) => {
       if (typeof msg.inside === 'boolean') s.inside = msg.inside;
       s.room = typeof msg.room === 'string' ? msg.room.slice(0, 80) : undefined;
       s.busy = msg.busy === true;
+      if (s.swing !== undefined) {
+        if (
+          s.inside ||
+          s.room ||
+          s.seat >= 0 ||
+          Math.abs(s.x - swingX(s.swing)) > 2.5 ||
+          Math.abs(s.z - swingZ) > 3.6
+        ) {
+          delete s.swing;
+          delete s.swingAngle;
+          delete s.swingVelocity;
+          ws.send(JSON.stringify({ type: 'swing', index: -1 }));
+        } else {
+          s.swingAngle = Number.isFinite(msg.swingAngle)
+            ? Math.max(-1.36, Math.min(1.36, msg.swingAngle))
+            : 0;
+          s.swingVelocity = Number.isFinite(msg.swingVelocity)
+            ? Math.max(-4, Math.min(4, msg.swingVelocity))
+            : 0;
+        }
+      }
+      s.cocoa = !!msg.cocoa;
+      const previousLevel = s.mischief;
+      const currentHeat = heat(player);
+      if (previousLevel !== currentHeat.mischief)
+        ws.send(JSON.stringify({ type: 'heat', ...currentHeat }));
       social.watch(player);
 
       broadcast(
@@ -825,7 +966,21 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'event') {
       const kind = typeof msg.kind === 'string' ? msg.kind.slice(0, 24) : '';
-      if (!['lantern', 'cheer', 'bell', 'pet', 'cocoa', 'wave', 'push'].includes(kind)) return;
+      if (
+        ![
+          'lantern',
+          'cheer',
+          'bell',
+          'pet',
+          'cocoa',
+          'wave',
+          'push',
+          'card',
+          'angel',
+          'spin',
+        ].includes(kind)
+      )
+        return;
       broadcast({
         type: 'event',
         id: player.id,
@@ -843,6 +998,7 @@ wss.on('connection', (ws) => {
     if (!authedUid) return;
     const current = livePlayers.get(authedUid);
     if (current && current.ws === ws) {
+      remember(current);
       games.exit(current);
       social.leave(current);
       livePlayers.delete(authedUid);
@@ -857,6 +1013,7 @@ wss.on('connection', (ws) => {
 
 // Heartbeat keepalive for Render proxy WebSockets
 const heartbeat = setInterval(() => {
+  for (const [uid, p] of returning) if (p.expires < Date.now()) returning.delete(uid);
   for (const ws of wss.clients) {
     if (!ws.isAlive) {
       ws.terminate();
@@ -870,7 +1027,7 @@ const heartbeat = setInterval(() => {
 wss.on('close', () => clearInterval(heartbeat));
 
 server.listen(PORT, process.env.NEST_BIND || '0.0.0.0', () => {
-  console.log(`\n✨ Christmas at Nest multiplayer server running on port ${PORT}`);
+  console.log(`\n✨ Nest multiplayer server running on port ${PORT}`);
   if (!process.env.NEST_SECRET) {
     console.log(
       '⚠️  Using local dev NEST_SECRET. Set NEST_SECRET in Render env vars for production!',

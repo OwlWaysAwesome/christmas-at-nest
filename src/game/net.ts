@@ -1,5 +1,13 @@
 import { siteError } from '../../server/valley.mjs';
-import { type Plan, planError } from '../../server/plan.mjs';
+import {
+  type Plan,
+  type Exterior,
+  validExterior,
+  decorError,
+  planError,
+  migrateBuild,
+  roomLimit,
+} from '../../server/plan.mjs';
 import type { WishRecord } from './valley';
 
 export type CharacterId =
@@ -37,19 +45,45 @@ export interface PlayerNetState {
   inside: boolean;
   room?: string;
   busy?: boolean;
+  venue?: ActivitySport;
+  swing?: number;
+  swingAngle?: number;
+  swingVelocity?: number;
+  cocoa?: boolean;
+  mischief?: number;
+  cloud?: number;
+  crown?: number;
+  timeout?: number;
 }
 
 export type PairKind = 'hug' | 'five' | 'dance' | 'twirl';
 type Location = Pick<PlayerNetState, 'x' | 'y' | 'z' | 'yaw'>;
 type Pair = { token: number; kind: PairKind; from: string; to: string };
+export type PlayMessage =
+  | ({ type: 'heat' } & HeatState)
+  | { type: 'chat'; id: string; text: string; at: number }
+  | { type: 'typing'; active: boolean; id: string }
+  | { type: 'swing'; index: number; push?: string; id?: string }
+  | { type: 'doorbell'; home: string; id: string; name: string };
+export type HeatState = { mischief: number; cloud: number; crown: number; timeout: number };
 export type SocialMessage =
+  | ({
+      phase: 'bonk';
+      from: string;
+      to: string;
+      a: Location;
+      b: Location;
+      revenge: boolean;
+    } & HeatState)
+  | ({ phase: 'nice'; from: string } & HeatState)
   | ({ phase: 'invite' } & Pair)
   | ({ phase: 'start'; a: Location; b: Location } & Pair)
   | { phase: 'wave'; from: string }
-  | { phase: 'snow'; from: string; to: string; a: Location; b: Location }
+  | { phase: 'snow'; revenge?: boolean; from: string; to: string; a: Location; b: Location }
   | { phase: 'end'; token: number; reason: string }
   | { phase: 'unavailable' };
 type SocialRequest =
+  | { phase: 'bonk'; to?: string; npc?: string; x?: number; y?: number; z?: number }
   | { phase: 'offer'; kind: PairKind | 'wave' | 'snow'; to: string }
   | { phase: 'accept' | 'done' | 'cancel'; token: number };
 
@@ -74,7 +108,8 @@ export interface NestSession {
 export interface WorldNetEvent {
   id: string;
   characterId: CharacterId;
-  kind: 'lantern' | 'cheer' | 'bell' | 'pet' | 'cocoa' | 'wave' | 'push';
+  kind:
+    'lantern' | 'cheer' | 'bell' | 'pet' | 'cocoa' | 'wave' | 'push' | 'card' | 'spin' | 'angel';
   x: number;
   y: number;
   z: number;
@@ -88,7 +123,9 @@ export interface RoomItem {
   yaw: number;
 }
 export interface BuildRecord {
+  notes?: { name: string; text: string }[];
   layout?: Plan;
+  exterior?: Exterior;
   room?: RoomItem[];
   id: string;
   kind: string;
@@ -103,6 +140,7 @@ export interface BuildRecord {
 }
 
 export interface NetCallbacks {
+  onPlay(message: PlayMessage): void;
   onSocial(message: SocialMessage): void;
   onSpawn(position: Pick<Location, 'x' | 'z'>): void;
   onStatus(online: boolean, onlineCount: number): void;
@@ -130,7 +168,7 @@ const LOCAL_BUILDS_KEY = 'nest_village_builds_v1';
 function loadLocalBuilds(): BuildRecord[] {
   try {
     const raw = localStorage.getItem(LOCAL_BUILDS_KEY);
-    return raw ? (JSON.parse(raw) as BuildRecord[]) : [];
+    return raw ? (JSON.parse(raw) as BuildRecord[]).map(migrateBuild) : [];
   } catch {
     return [];
   }
@@ -155,6 +193,7 @@ export type Contender = {
   count: number;
   last?: number;
   frame: number;
+  goldFrames?: number[];
   done: boolean;
   left: boolean;
   timedOut?: boolean;
@@ -175,6 +214,7 @@ export type SportMessage =
   | Contest
   | { phase: 'clock'; sent: number; now: number }
   | { phase: 'connection'; online: boolean }
+  | { phase: 'dust'; id: number; from: string; to: string }
   | { phase: 'sample'; id: number; from: string; data: number[]; at: number }
   | { phase: 'open'; sport: ActivitySport; count: number }
   | { phase: 'closed'; id?: number; reason: string };
@@ -184,8 +224,19 @@ type SportCommand =
   | { phase: 'clock'; sent: number }
   | { phase: 'join'; sport: ActivitySport; avatar: string; name: string }
   | { phase: 'leave' | 'start'; id: number }
+  | { phase: 'dust'; id: number }
   | { phase: 'sample'; id: number; data: number[] }
-  | { phase: 'score'; id: number; index: number; pins?: number; x?: number; y?: number };
+  | {
+      phase: 'score';
+      id: number;
+      index: number;
+      golden?: boolean;
+      bonus?: number;
+      perfect?: boolean;
+      pins?: number;
+      x?: number;
+      y?: number;
+    };
 export interface LeaderboardEntry {
   id: string;
   name: string;
@@ -394,6 +445,7 @@ export function createNestNetwork(cb: NetCallbacks) {
         if (!selfId && msg.spawn) cb.onSpawn(msg.spawn as Pick<Location, 'x' | 'z'>);
         selfId = String(msg.selfId);
         connected = true;
+        if (msg.heat) cb.onPlay({ type: 'heat', ...(msg.heat as HeatState) });
         if (msg.displayName !== session.displayName) sendName();
         onSport?.({ phase: 'connection', online: true });
         const players = (msg.players as RemotePlayerRecord[]) || [];
@@ -402,7 +454,9 @@ export function createNestNetwork(cb: NetCallbacks) {
         onlineCount = players.length + 1;
         cb.onStatus(true, onlineCount);
         cb.onSnapshot(players, wishes, Number(msg.bonfireCount || 0), builds);
-      } else if (type === 'build:place') {
+      } else if (['chat', 'typing', 'swing', 'doorbell', 'heat'].includes(String(type)))
+        cb.onPlay(msg as unknown as PlayMessage);
+      else if (type === 'build:place') {
         cb.onBuildPlace?.(msg.build as BuildRecord);
       } else if (type === 'build:remove') {
         cb.onBuildRemove?.(String(msg.id));
@@ -633,6 +687,7 @@ export function createNestNetwork(cb: NetCallbacks) {
   async function placeBuild(payload: {
     replaceId?: string;
     layout?: Plan;
+    exterior?: Exterior;
     room?: RoomItem[];
     kind: string;
     x: number;
@@ -684,19 +739,28 @@ export function createNestNetwork(cb: NetCallbacks) {
         (b) =>
           b !== prev &&
           b.kind.startsWith('house_') &&
-          Math.hypot(b.x - payload.x, b.z - payload.z) < 7,
+          (!prev || prev.x !== payload.x || prev.z !== payload.z) &&
+          Math.hypot(b.x - payload.x, b.z - payload.z) < 14.86,
       )
     )
       return { ok: false, message: 'That plot is already taken.' };
     if (!prev && builds.length >= 160) {
       return { ok: false, message: 'Village build limit reached.' };
     }
+    if ((payload.room?.length ?? 0) > roomLimit) return { ok: false, message: 'Room full' };
     const layout = payload.layout ?? prev?.layout;
-    if (layout || payload.kind === 'house_custom') {
-      const message = planError(layout!, payload.room ?? prev?.room);
-      if (message) return { ok: false, message };
-    }
+    const exterior = payload.exterior === undefined ? prev?.exterior : payload.exterior;
+    if (exterior !== undefined && (!payload.kind.startsWith('house_') || !validExterior(exterior)))
+      return { ok: false, message: 'Check the exterior decorations.' };
+    const contents = payload.room ?? prev?.room;
+    const message =
+      layout || payload.kind === 'house_custom'
+        ? planError(layout!, contents)
+        : decorError(undefined, contents);
+    if (message) return { ok: false, message };
     const build: BuildRecord = {
+      notes: prev?.notes,
+      exterior,
       layout,
       room: payload.room ?? prev?.room,
       id: prev?.id ?? `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -758,6 +822,15 @@ export function createNestNetwork(cb: NetCallbacks) {
     },
     get connected() {
       return connected;
+    },
+    play(
+      request:
+        | { type: 'chat'; text: string }
+        | { type: 'typing'; active: boolean }
+        | { type: 'swing'; index: number; push?: boolean }
+        | { type: 'porch'; home: string; text?: string },
+    ) {
+      if (connected && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(request));
     },
     sendSport(request: SportCommand) {
       if (connected && ws?.readyState === WebSocket.OPEN)
