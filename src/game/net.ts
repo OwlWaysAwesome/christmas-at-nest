@@ -1,4 +1,7 @@
+import type {AdventureEvent,AdventureCommand} from '../../server/adventures.mjs';
+import {syncTime} from './range/climate';
 import { siteError } from '../../server/valley.mjs';
+import type { Ride } from '../../server/play.mjs';
 import {
   type Plan,
   type Exterior,
@@ -49,6 +52,7 @@ export interface PlayerNetState {
   swing?: number;
   swingAngle?: number;
   swingVelocity?: number;
+  ride?: Ride;
   cocoa?: boolean;
   mischief?: number;
   cloud?: number;
@@ -60,6 +64,7 @@ export type PairKind = 'hug' | 'five' | 'dance' | 'twirl';
 type Location = Pick<PlayerNetState, 'x' | 'y' | 'z' | 'yaw'>;
 type Pair = { token: number; kind: PairKind; from: string; to: string };
 export type PlayMessage =
+  | { type: 'rideUnavailable' }
   | ({ type: 'heat' } & HeatState)
   | { type: 'chat'; id: string; text: string; at: number }
   | { type: 'typing'; active: boolean; id: string }
@@ -204,13 +209,44 @@ export type Contest = {
   id: number;
   sport: ActivitySport;
   entries: Contender[];
-  turn: string;
   wind: number[];
   start: number;
   now: number;
   length: number;
 };
+export type ParkMove = {
+  phase: 'walk';
+  x: number;
+  z: number;
+  yaw: number;
+  lift: number;
+  action: string;
+  playing: boolean;
+};
+export type ParkVisitor = ParkMove & {
+  from: string;
+  name: string;
+  avatar: Contender['avatar'];
+  sport: ActivitySport;
+};
+export type ParkMessage =
+  | ParkVisitor
+  | { phase: 'arrival'; x: number; z: number }
+  | { phase: 'gone'; from: string }
+  | { phase: 'say'; from: string; text: string }
+  | { phase: 'social'; action: 'end'; token: number }
+  | {
+      phase: 'social';
+      action: 'offer' | 'start';
+      token: number;
+      from: string;
+      to: string;
+      kind: PairKind;
+      a: number[];
+      b: number[];
+    };
 export type SportMessage =
+  | ParkMessage
   | Contest
   | { phase: 'clock'; sent: number; now: number }
   | { phase: 'connection'; online: boolean }
@@ -219,10 +255,14 @@ export type SportMessage =
   | { phase: 'open'; sport: ActivitySport; count: number }
   | { phase: 'closed'; id?: number; reason: string };
 type SportCommand =
+  | ParkMove
+  | { phase: 'say'; text: string }
+  | { phase: 'social'; action: 'offer'; kind: PairKind; to: string }
+  | { phase: 'social'; action: 'cancel' | 'accept'; token: number }
   | { phase: 'watch'; sport: ActivitySport }
   | { phase: 'exit' }
   | { phase: 'clock'; sent: number }
-  | { phase: 'join'; sport: ActivitySport; avatar: string; name: string }
+  | { phase: 'join'; sport: ActivitySport }
   | { phase: 'leave' | 'start'; id: number }
   | { phase: 'dust'; id: number }
   | { phase: 'sample'; id: number; data: number[] }
@@ -360,6 +400,9 @@ export function createNestNetwork(cb: NetCallbacks) {
   let selfId = '';
   let disposed = false;
   let connected = false;
+  let lastRange: AdventureEvent | null = null;
+  let lastPos = { x: 0, y: 0, z: 0, yaw: 0 };
+  let onRange: ((msg: AdventureEvent | null) => void) | undefined;
   let onSport: ((msg: SportMessage) => void) | undefined;
 
   async function autoJoin(initialPos: {
@@ -412,6 +455,7 @@ export function createNestNetwork(cb: NetCallbacks) {
   }
 
   function connectWs(initialPos: { x: number; y: number; z: number; yaw: number }) {
+    lastPos = { ...initialPos };
     if (!serverUrl || session.offline) return;
     const wsUrl = serverUrl.replace(/^http/i, 'ws') + '/ws';
     try {
@@ -428,7 +472,7 @@ export function createNestNetwork(cb: NetCallbacks) {
           uid: session.uid,
           deviceToken: session.deviceToken,
           displayName: session.displayName,
-          ...initialPos,
+          ...lastPos,
         }),
       );
     };
@@ -443,6 +487,7 @@ export function createNestNetwork(cb: NetCallbacks) {
       const type = msg.type;
       if (type === 'welcome') {
         if (!selfId && msg.spawn) cb.onSpawn(msg.spawn as Pick<Location, 'x' | 'z'>);
+        syncTime(Number(msg.epoch));
         selfId = String(msg.selfId);
         connected = true;
         if (msg.heat) cb.onPlay({ type: 'heat', ...(msg.heat as HeatState) });
@@ -454,7 +499,9 @@ export function createNestNetwork(cb: NetCallbacks) {
         onlineCount = players.length + 1;
         cb.onStatus(true, onlineCount);
         cb.onSnapshot(players, wishes, Number(msg.bonfireCount || 0), builds);
-      } else if (['chat', 'typing', 'swing', 'doorbell', 'heat'].includes(String(type)))
+      } else if (
+        ['chat', 'typing', 'swing', 'rideUnavailable', 'doorbell', 'heat'].includes(String(type))
+      )
         cb.onPlay(msg as unknown as PlayMessage);
       else if (type === 'build:place') {
         cb.onBuildPlace?.(msg.build as BuildRecord);
@@ -481,6 +528,9 @@ export function createNestNetwork(cb: NetCallbacks) {
           msg.wish as WishRecord,
           (msg.origin as { x: number; y: number; z: number }) || { x: -24, y: 0.4, z: 22 },
         );
+      } else if (type === 'range') {
+        lastRange = msg as AdventureEvent;
+        onRange?.(lastRange);
       } else if (type === 'sport') {
         onSport?.(msg as unknown as SportMessage);
       } else if (type === 'social') {
@@ -493,17 +543,20 @@ export function createNestNetwork(cb: NetCallbacks) {
     ws.onclose = (ev) => {
       ws = null;
       connected = false;
+      lastRange = null;
+      onRange?.(null);
       onSport?.({ phase: 'connection', online: false });
       cb.onStatus(false, 1);
       if (disposed || ev.code === 4001 || ev.code === 4003) return;
       if (reconnectTimer !== null) clearTimeout(reconnectTimer);
       reconnectTimer = window.setTimeout(() => {
-        if (!disposed) connectWs(initialPos);
+        if (!disposed) connectWs(lastPos);
       }, 3500);
     };
   }
 
   function sendState(state: PlayerNetState, snapshot?: () => number[] | undefined) {
+    lastPos = { x: state.x, y: state.y, z: state.z, yaw: state.yaw };
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     const now = performance.now();
     if (now - lastSentAt < 50) return;
@@ -832,6 +885,11 @@ export function createNestNetwork(cb: NetCallbacks) {
     ) {
       if (connected && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(request));
     },
+    watchRange(fn: (msg: AdventureEvent | null) => void) {
+      onRange = fn;
+      if (lastRange) fn(lastRange);
+    },
+    sendRange(request:AdventureCommand){if(connected && ws?.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type:'range',...request}));},
     sendSport(request: SportCommand) {
       if (connected && ws?.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({ type: 'sport', ...request }));

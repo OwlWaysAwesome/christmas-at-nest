@@ -26,10 +26,25 @@ export function createVenueHud() {
     symbols +
     `
   <div id="vField"></div>
+  <nav id="vStations" aria-label="Travel to a sport">
+    ${(['Bowling', 'Skiing', 'Archery'] as const).map((s) => '<button data-sport="' + s + '" aria-label="' + s + '">' + icon(s) + '<span>' + s + '</span></button>').join('')}
+  </nav>
+  <div id="vSocial" hidden>
+    <button id="vTalk" aria-label="Chat" title="Chat (Enter)"><svg viewBox="0 0 24 24"><path d="M5 17a8 8 0 0 1-2-6C3 6 7 3 12 3s9 3 9 8-4 8-9 8H9l-5 3zM8 9h8M8 13h5"/></svg></button>
+    <button id="vWave" aria-label="Wave" title="Wave (E)">${icon('hand')}</button>
+    <div id="vPairActions" hidden><span id="vNear"></span>
+      <button id="vfive" title="High five (H)" aria-label="High five">${icon('fiveIcon')}</button>
+      <button id="vhug" title="Hug (G)" aria-label="Hug">${icon('hugIcon')}</button>
+      <button id="vdance" title="Dance (J)" aria-label="Dance">${icon('danceIcon')}</button>
+      <button id="vtwirl" title="Twirl (K)" aria-label="Twirl">${icon('twirlIcon')}</button>
+    </div>
+  </div>
+  <form id="vChat" hidden><input id="vMessage" aria-label="Park message" maxlength="90" placeholder="Say something…" autocomplete="off"><button class="vPrimary">Send</button><button id="vCancelChat" type="button" aria-label="Cancel">${icon('close')}</button></form>
+  <div id="vInvite" hidden><span id="vInvitation"></span><button id="vAccept" class="vPrimary">Accept</button><button id="vDecline" aria-label="Decline">${icon('close')}</button></div>
   <div class="vTop">
     <div class="vTopLeft">
       <button id="vStepBack" hidden aria-label="Step back" title="Step back to walk around (Esc)">${icon('doorIcon')}<span>Step back</span></button>
-      <div id="vPlace" class="vPill"></div>
+      <button id="vVillage" aria-label="Return to village" title="Village (Esc)">${icon('doorIcon')}</button><div id="vPlace" class="vPill"></div>
     </div>
     <div id="vScorePill" class="vPill" hidden>
       <span id="vProgress"></span>

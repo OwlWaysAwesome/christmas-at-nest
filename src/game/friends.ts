@@ -57,7 +57,7 @@ const routes: Route[] = [
   ['Meet', 'boy', 'lantern', [25.61, -7.99], [23.1, -5.48], [21.48, -6.65]],
 ];
 const fabric = ['#b03147', '#00614e', '#3e6299', '#cd7831', '#96527f', '#307c8e'];
-function equip(actor: Actor, job: Job, m: Palette, i: number) {
+function equip(actor: Actor, job: Job | 'play', m: Palette, i: number) {
   const knit = new T.MeshStandardMaterial({ color: fabric[i % fabric.length], roughness: 0.98 });
   const head = actor.model.getObjectByName('Head')!;
   const hat = part(head, 0, 0.272, 0);
@@ -83,7 +83,7 @@ function equip(actor: Actor, job: Job, m: Palette, i: number) {
         );
     };
   });
-  if (job === 'skate') return;
+  if (job === 'skate' || job === 'play') return;
   // Follow the hand in world space, allowing the handle to turn independently of the wrist.
   const hand = actor.model.getObjectByName('HandL')!;
   const item = part(actor.root);
@@ -134,6 +134,16 @@ export async function createFriends(
   const m = palette(ctx);
   const fishing = makeFishing(ctx, m);
   const swing = await makeSwing(ctx, m, shadow);
+  // Use the village rigs and winter clothes without giving the playground
+  // regulars a delivery route, hand prop or quest marker.
+  const playmates = await Promise.all(
+    ['Poppy', 'Finn', 'Holly', 'Tobi', 'Mira'].map(async (name, i) => {
+      const actor = await cast.spawnExtraActor(i % 2 ? 'boy_striped' : 'girl_pigtails', name);
+      equip(actor, 'play', m, i);
+      actor.setVisible(false);
+      return actor;
+    }),
+  );
   const workers = await Promise.all(
     routes.map(async ([name, style, job, ...points], i) => {
       const actor = await cast.spawnExtraActor(
@@ -247,6 +257,7 @@ export async function createFriends(
   }
   return {
     workers,
+    playmates,
     swing,
     fishing,
     emoteWorker(name: string, clip: string, duration = 1.8) {

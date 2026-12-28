@@ -1,3 +1,4 @@
+import { mountains } from './park';
 import * as T from 'three';
 import { at, bake, box, haze, lamp, mesh, palette, part, puff } from '../../world/timber';
 import { createSculptedRockGeometry } from '../../stageblock/geo';
@@ -12,8 +13,6 @@ import {
   clamp,
   lerp,
   smooth,
-  buildExitDoor,
-  buildGarland,
   buildNestPinePrototype,
   createNestVenueAtmosphere,
   createSoftDiscTexture,
@@ -84,6 +83,7 @@ interface Chunk {
   terrain: T.Mesh;
   hazards: Hazard[];
   obstacleMeshes: T.Group;
+  forest: ReturnType<ReturnType<typeof buildNestPinePrototype>>;
 }
 
 export function createSkiingVenue(ctx: VenueContext): Venue {
@@ -91,12 +91,12 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   root.name = 'EndlessAlpineSkiRun';
   const m = palette(ctx.world);
   const halo = ctx.world.pbr.warmHaloMap;
-  const shadowTex = ctx.shadowMap;
+  mountains(root);
   const atmo = createNestVenueAtmosphere(root, false);
   const pines = buildNestPinePrototype(ctx.world);
 
   // -------------------------------------------------------------------------
-  // 1. Summit Trailhead Chalet Deck & Physical Exit Door (anchored at d = 0)
+  // 1. Summit trailhead and launch deck
   // -------------------------------------------------------------------------
   const summitAnchor = part(root);
   const chalet = part(summitAnchor);
@@ -110,22 +110,6 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   box(chalet, m.stone, 0, -0.32, midZ, deckW + 0.5, 0.72, deckD + 0.5, 0.08);
   box(chalet, m.oak, 0, 0.04, midZ, deckW, 0.1, deckD, 0.02);
 
-  // The downhill camera starts behind the porch. Cut away only the wall
-  // and eaves for the run, leaving the deck, rails and starting arch intact.
-  const rearWall = part(summitAnchor);
-  // Back ski lodge cabin wall (split around the Exit Door)
-  box(rearWall, m.cedar, -2.75, 1.95, backZ, 3.7, 3.9, 0.32);
-  box(rearWall, m.cedar, 2.75, 1.95, backZ, 3.7, 3.9, 0.32);
-  box(rearWall, m.cedar, 0, 3.18, backZ, 2.0, 1.5, 0.32);
-  // Snow-draped porch overhang above Exit Door
-  const eave = part(rearWall, 0, 3.62, backZ - 1.15);
-  eave.rotation.x = -0.24;
-  box(eave, m.trim, 0, 0, 0, deckW + 0.4, 0.2, 2.6, 0.05);
-  box(eave, m.snow, 0, 0.2, 0, deckW + 0.6, 0.3, 2.75, 0.12);
-  buildGarland(rearWall, m, 0, 3.15, backZ - 2.35, deckW - 0.6);
-
-  bake(rearWall);
-
   // Side terrace railings & vintage wooden ski rack beside the trailhead
   for (const s of [-1, 1]) {
     box(chalet, m.trim, s * (deckW / 2 - 0.12), 0.56, midZ, 0.16, 1.05, deckD);
@@ -138,7 +122,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   // Timber ski launch gate right at the edge of the terrace (clickable to start!)
   const startGate = part(summitAnchor, 0, 0, -1.6);
   for (const s of [-1, 1]) {
-    box(startGate, m.trim, s * 2.8, 1.6, 0, 0.24, 3.3, 0.24);
+    box(startGate, m.trim, s * 2.8, 1.12, 0, 0.24, 4.26, 0.24);
     box(startGate, m.snow, s * 2.8, 3.32, 0, 0.34, 0.16, 0.34, 0.05);
   }
   box(startGate, m.oak, 0, 3.12, 0, 6.2, 0.26, 0.26);
@@ -168,19 +152,6 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     sk.rotation.x = -0.18;
   }
   bake(chalet);
-
-  const exitDoor = buildExitDoor(
-    rearWall,
-    m,
-    halo,
-    shadowTex,
-    0,
-    0.08,
-    backZ - 0.16,
-    PI,
-    m.cedar,
-    'Exit to Village',
-  );
 
   // -------------------------------------------------------------------------
   // 2. Shared Procedural Materials & Obstacle Geometries for Infinite Chunks
@@ -324,7 +295,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   const snowball = mesh(root, new T.SphereGeometry(0.18, 10, 8), m.snow, 0, 0, 0);
   snowball.visible = false;
 
-  function populateChunk(chunk: Chunk, chunkIndex: number) {
+  function populateChunk(chunk: Chunk, chunkIndex: number, finish = Infinity) {
     chunk.index = chunkIndex;
     const startD = chunkIndex * CHUNK_LEN;
     chunk.startD = startD;
@@ -356,9 +327,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
           rollerHeight(d) +
           Math.pow((edgeOffset - trailHalfWidth(d)) * 0.24, 1.45) * 2.15;
         const sc = 0.8 + hash1(chunkIndex * 53 + k * 11 + s) * 0.72;
-        const tree = pines.createSingleTree(sc, hash1(chunkIndex * 19 + k) * PI * 2);
-        tree.position.set(wx, wy - 0.15, -d);
-        g.add(tree);
+        chunk.forest.add(wx, wy - 0.15, -d, sc, hash1(chunkIndex * 19 + k) * PI * 2);
       }
     }
 
@@ -412,8 +381,8 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       );
     }
 
-    // Don't place hazards right on the launch pad (first 34m are clean run-in!)
-    if (startD < 24) return;
+    // Clear the launch and the finish apron. Keep the trees on the banks.
+    if (startD < CHUNK_LEN || startD + CHUNK_LEN >= finish) return chunk.forest.commit();
 
     const lane = sin(chunkIndex * 1.15) * 2.35;
     const gateD = startD + 6;
@@ -510,12 +479,11 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       } else {
         // Snow-laden alpine pine tree right on the slope
         const sc = 0.68 + hash1(seedBase + 6) * 0.58;
-        const tree = pines.createSingleTree(sc, hash1(seedBase + 7) * PI * 2);
-        tree.position.set(wx, wy - 0.15, -d);
-        g.add(tree);
+        chunk.forest.add(wx, wy - 0.15, -d, sc, hash1(seedBase + 7) * PI * 2);
         chunk.hazards.push({ kind: 'pine', x: wx, d, radius: 0.68 * sc + 0.22 });
       }
     }
+    chunk.forest.commit();
   }
 
   for (let i = 0; i < NUM_CHUNKS; i++) {
@@ -531,6 +499,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       terrain,
       hazards: [],
       obstacleMeshes,
+      forest: pines(group, 18),
     };
     populateChunk(chunk, i);
     chunks.push(chunk);
@@ -598,10 +567,6 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   // 5. Responsive Skiing Physics & Endless Run State
   // -------------------------------------------------------------------------
   let mode: 'roam' | 'ski' | 'crashed' = 'roam';
-  let roamX = 0;
-  let roamZ = 3.2;
-  let roamYaw = PI;
-  let stepTimer = 0;
 
   let distance = 0; // total meters traveled down the endless mountain!
   let skiX = 0;
@@ -645,6 +610,10 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     4.3,
     0.21,
   );
+  const reverseSign = finishGate.children[0].clone();
+  reverseSign.position.z = -0.21;
+  reverseSign.rotation.y = PI;
+  finishGate.add(reverseSign);
   for (const side of [-1, 1]) {
     box(finishGate, m.trim, side * 10, 1.95, 0, 0.32, 5.2, 0.32);
     lamp(finishGate, m, side * 10, 4.9, 0, 1.2);
@@ -756,7 +725,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       if (toss?.to === id) snowEnd.set(r.x, 1.18 + r.y - gap * SLOPE, -gap);
       const visible =
         !entry.left &&
-        gap > -4 &&
+        gap > (crossed ? -85 : -7) &&
         gap < 88 &&
         (Math.abs(gap) > 0.72 || Math.abs(skiX - r.x) > 0.52);
       rider.setVisible(visible);
@@ -792,7 +761,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         pose.reach(side, pose.point(0.36 * side, 0.54, 0.26), 1);
         linkPole(stick, pose.palm(side), pose.point(side * 0.5, -0.05, -0.56), 0.014);
       });
-      rider.showName(ctx.player.root.position, ctx.camera, 5);
+      rider.showName(ctx.player.root.position, ctx.camera, 7);
     }
     if (toss) {
       if (toss.from === match.self?.id) snowStart.set(skiX, 1.3 + jumpY, 0);
@@ -882,9 +851,6 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     poles.forEach((pl) => (pl.visible = false));
     sprayPoints.visible = false;
     trackLineL.visible = trackLineR.visible = false;
-    roamX = 0;
-    roamZ = 2.6;
-    roamYaw = 0; // face back toward the Exit Door
     const a = ctx.player;
     a.root.rotation.set(0, 0, 0);
     ctx.hud({ badge: '', primary: '', secondary: '', showJump: false });
@@ -893,9 +859,6 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   function enter(player: Actor) {
     mode = 'roam';
     resetWorldToSummit();
-    roamX = 0;
-    roamZ = 2.25;
-    roamYaw = PI;
     skis.visible = false;
     poles.forEach((pl) => (pl.visible = false));
     sprayPoints.visible = false;
@@ -903,8 +866,6 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     player.root.rotation.set(0, 0, 0);
     player.floorHeight = 0.08;
     player.play('Idle');
-    player.step(0, roamX, roamZ, roamYaw, 0, true, 0.08);
-    exitDoor.update(0, player.root.position, true);
   }
 
   function leave() {
@@ -946,8 +907,6 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     sport: 'Skiing',
     title: 'Alpine Ski Run',
     root,
-    indoors: false,
-    exitDoor,
     enter,
     leave,
     isPlaying: () => mode !== 'roam',
@@ -966,7 +925,6 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       if (code === 'KeyA' || code === 'KeyD') startTrick(code);
     },
     onClickWorld(raycaster: T.Raycaster) {
-      if (raycaster.intersectObject(exitDoor.interactive, true).length > 0) return 'exit';
       if (mode === 'roam' && raycaster.intersectObject(startGate, true).length > 0) return 'start';
       return null;
     },
@@ -975,66 +933,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       const intensity = mode === 'ski' ? clamp(distance / 900, 0.3, 2.2) : 0.45;
       atmo.update(elapsed, ctx.camera, sin(elapsed * 0.35) * intensity, intensity);
 
-      rearWall.visible = mode === 'roam';
-      if (mode === 'roam') {
-        const move = input.axes;
-        const moving = move.lengthSq() > 0.01;
-        if (moving) {
-          const speed = input.sprint ? 4.3 : 2.9;
-          roamX = clamp(roamX + move.x * speed * dt, -3.5, 3.5);
-          roamZ = clamp(roamZ + move.y * speed * dt, -1.65, backZ - 0.55);
-          roamYaw = Math.atan2(move.x, move.y);
-          a.move(dt, roamX, roamZ, roamYaw, speed * move.length(), input.sprint);
-          if ((stepTimer -= dt) <= 0) {
-            ctx.audio.cue(roamZ < 0 ? 'step' : 'woodStep');
-            stepTimer = 0.3;
-          }
-        } else {
-          a.play('Idle');
-          a.step(dt, roamX, roamZ, roamYaw, 0, false, 0.08);
-        }
-
-        const doorState = exitDoor.update(dt, a.root.position);
-        if (doorState.crossed) {
-          ctx.requestExit();
-          return;
-        }
-
-        // Stepping forward right through the launch arch starts the ski run seamlessly!
-        if (roamZ < -1.35 && Math.abs(roamX) < 2.6) {
-          startActivity();
-          return;
-        }
-
-        const nearGate = roamZ < 0.8;
-        const prompt = doorState.near
-          ? touch
-            ? 'Exit to village'
-            : 'Exit to village · F'
-          : nearGate
-            ? touch
-              ? 'Start skiing'
-              : 'Start skiing · F'
-            : null;
-
-        const backing = smooth(roamZ, 3.0, backZ - 0.7);
-        ctx.view(
-          V(
-            lerp(roamX * 0.48, roamX * 0.4 + 2.2, backing),
-            2.25,
-            clamp(lerp(roamZ + 2.9, roamZ - 2.3, backing), 0.1, backZ - 0.65),
-          ),
-          V(roamX * 0.2, lerp(0.65, 1.35, backing), lerp(roamZ - 14, backZ - 0.15, backing)),
-          ctx.camera.aspect < 0.85 ? 62 : 50,
-        );
-        ctx.hud({
-          prompt,
-          showJump: false,
-          hint: prompt ? '' : 'Ski through the gate to start.',
-        });
-        return;
-      }
-
+      if (mode === 'roam') return;
       // ---------------------------------------------------------------------
       // Endless Alpine Descent & Wipeout States
       // ---------------------------------------------------------------------
@@ -1045,7 +944,23 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
 
       if (match.playing) {
         showRacers(dt);
-        if (crossed) return;
+        if (crossed) {
+          // Watch the remaining racers approach from the other side of the finish.
+          const x = finishGate.position.x;
+          a.play('Cheer');
+          a.step(dt, skiX, 0, PI, 0, true, 0.12);
+          a.root.rotation.set(-SLOPE_ANGLE, PI, 0, 'YXZ');
+          skis.position.set(skiX, 0.02, 0);
+          skis.rotation.set(-SLOPE_ANGLE, 0, 0);
+          poles.forEach((p) => (p.visible = false));
+          const portrait = ctx.camera.aspect < 0.85;
+          const center = portrait ? lerp(x, skiX, 0.43) : x;
+          const back = portrait
+            ? Math.max(20, 11.8 / ctx.camera.aspect)
+            : Math.max(14, 20 / ctx.camera.aspect);
+          ctx.view(V(center, 1.85, -back), V(center, 2.28, 1.5), portrait ? 68 : 58);
+          return;
+        }
         match.sample([
           distance,
           skiX,
@@ -1139,6 +1054,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         sprayPoints.visible = false;
         match.report({});
         ctx.hud({ badge: 'Finish', primary: distance + ' m' });
+        ctx.note('Finished!');
         ctx.audio.cue('win');
         ctx.burst(V(skiX, 1, 0), 0xffcb77, 92);
         return;
@@ -1181,8 +1097,10 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
 
       // 3. Recycle chunks that have passed behind the skier!
       for (const ch of chunks) {
-        if (ch.startD + CHUNK_LEN < distance - 18) {
-          populateChunk(ch, nextChunkIndex++);
+        // Keep the last stretch of the course for the uphill finish camera.
+        const finish = match.playing ? match.table!.length : Infinity;
+        if (ch.startD + CHUNK_LEN < distance - 18 && nextChunkIndex * CHUNK_LEN < finish + 60) {
+          populateChunk(ch, nextChunkIndex++, finish);
         }
       }
 
@@ -1386,11 +1304,11 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       // 7. Dynamic Alpine Chase Camera looking downhill along -Z
       camRoll += (-steerSmoothed * 0.045 - camRoll) * (1 - Math.exp(-dt * 6));
       const narrow = ctx.camera.aspect < 0.85;
-      const lineup = match.playing && narrow ? 1 - smooth(distance, 4, 35) : 0;
+      const lineup = match.playing ? 1 - smooth(distance, 4, 35) : 0;
       const eye = V(
         skiX * (1 - lineup * 0.8) - steerSmoothed * 0.72,
-        lerp(2.55, 3.25, smooth(distance, 3, 15)) + jumpY * 0.8,
-        6.15 + lineup * 1.55 + (isTuck ? -0.4 : 0),
+        lerp(3.1, 3.83, smooth(distance, 3, 15)) + (match.playing ? 0.6 : 0) + jumpY * 0.8,
+        (match.playing ? (narrow ? 9.5 : 8.25) : 7.15) + lineup * 1.15 + (isTuck ? -0.4 : 0),
       );
       const focus = V(skiX * (1 - lineup) + steerSmoothed * 1.15, -1.35 + jumpY * 0.67, -9.5);
       const fov = narrow ? 68 : 52 + clamp((skiSpeed - 14) * 0.55, 0, 14);
@@ -1450,7 +1368,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         speedKmh: Math.round(skiSpeed * 3.6),
         zone: zoneName(distance),
         onIce,
-        player: mode === 'roam' ? [roamX, roamZ] : [skiX, distance],
+        player: [skiX, distance],
       };
     },
   };

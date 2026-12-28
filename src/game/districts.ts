@@ -1,3 +1,4 @@
+import {railDistance} from '../../server/range.mjs';
 import * as T from 'three';
 import { lots, meadow, streets } from '../../server/valley.mjs';
 import { terrainHeightAt as ground } from '../world/env';
@@ -5,6 +6,7 @@ import {
   at,
   bake,
   box,
+  festoon,
   haze,
   lamp,
   mesh,
@@ -24,16 +26,6 @@ const V = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
 type Block = [number, number, number];
 export const parcelNames = ['Berry', 'Honey', 'Mint'];
 
-function festoon(g: T.Group, m: Palette, a: T.Vector3, b: T.Vector3, count: number) {
-  const mid = a.clone().lerp(b, 0.5);
-  mid.y -= 0.62;
-  const line = new T.CatmullRomCurve3([a, mid, b]);
-  mesh(g, new T.TubeGeometry(line, 16, 0.023, 4), m.trim, 0, 0, 0);
-  for (let j = 0; j < count; j++) {
-    const p = line.getPointAt((j + 0.5) / count);
-    puff(g, m.light, p.x, p.y - 0.07, p.z, 0.079, 0.109, 0.079);
-  }
-}
 function arch(g: T.Group, m: Palette, halo: T.Texture) {
   for (const s of sides) {
     const x = s * 3.6;
@@ -63,7 +55,7 @@ function meadowDetails(root: T.Group, m: Palette, halo: T.Texture, blocks: Block
   arch(gate, m, halo);
   box(gate, m.trim, 0, 4.35, 0, 5.4, 1.28, 0.53);
   for (const side of sides) {
-    plaque(gate, side === 1 ? 'Pine Meadow' : 'West Lane', 5.2, 0, 4.35, side * 0.29).rotation.y =
+    plaque(gate, side === 1 ? 'Homes' : 'Cottages', 5.2, 0, 4.35, side * 0.29).rotation.y =
       side < 0 ? Math.PI : 0;
     blocks.push([meadow.east, 10 + side * 3.6, 0.61]);
   }
@@ -239,7 +231,7 @@ function bellArch(g: T.Group, m: Palette, halo: T.Texture, shadow: T.Texture, bl
   const { x, z } = landmarks.bells;
   const frame = part(g);
   arch(frame, m, halo);
-  plaque(frame, 'Bell Grove', 3.55, 0, 4.56, 0.42);
+  plaque(frame, 'Bells', 3.2, 0, 4.56, 0.42);
   for (const s of sides) blocks.push([x + s * 3.6, z, 0.64]);
   for (let i = -7; i <= 7; i++)
     puff(frame, i % 3 ? m.pine : m.red, i * 0.48, 4.24, 0, 0.32, 0.24, 0.29);
@@ -329,7 +321,7 @@ function iceLane(g: T.Group, m: Palette, blocks: Block[]) {
       puff(rink, m.snow, s * 3.92, 0.12, end * 8.96, 0.74, 0.31, 0.57);
     }
   }
-  plaque(rink, 'Curling Rink', 4.4, 0, 1.25, -9.24);
+  plaque(rink, 'Curling', 3.8, 0, 1.25, -9.24);
   for (const s of sides) box(rink, m.trim, s * 1.55, 0.62, -9.35, 0.15, 1.38, 0.15);
   const rings = [2.35, 1.69, 1.07, 0.46];
   for (const [i, rad] of rings.entries()) {
@@ -368,6 +360,7 @@ function trailLights(root: T.Group, m: Palette, blocks: Block[], halo: T.Texture
         d = curve.getTangentAt(t);
       p.addScaledVector(d.cross(up), i % 2 ? 1.95 : -1.95);
       if (
+        (p.x>92&&(railDistance(p.x,p.z)<2.15||Math.hypot(p.x-205,p.z+42)<7||Math.hypot(p.x-282,p.z+69)<10)) ||
         Math.hypot(p.x, p.z) < 42 ||
         (p.x < -26 && p.x > -63 && p.z < -15 && p.z > -42) ||
         (p.x < -39 && p.x > -117 && p.z > -20 && p.z < 39) ||
@@ -436,16 +429,23 @@ export function districts(ctx: WorldBuildContext, shadow: T.Texture) {
   const gate = meadowDetails(housing, m, halo, blocks);
   trailLights(root, m, blocks, halo);
   for (const [x, z, angle, name] of [
-    [-17, 5, 0.48, '← Pine Meadow'],
-    [-34, 14.5, -2.02, 'Pine Meadow →'],
+    [-17, 5, 0.48, '← Homes'],
+    [-34, 14.5, -2.02, 'Homes →'],
     [-22, -34, -0.52, 'Market →'],
-    [9, -30, -0.4, 'Winter Market'],
-    [40, -55, -1.19, 'Curling Rink →'],
-    [48, 23, -1.78, '← Curling Rink'],
-    [49, 32, -1.98, 'Bell Grove →'],
-    [-57, 55, -1.32, 'Overlook →'],
-    [61, 51, 2.85, 'Bell Grove ←'],
-    [-79, 39, Math.PI, 'Pine Meadow'],
+    [9, -30, -0.4, 'Market'],
+    [40, -55, -1.19, 'Curling →'],
+    [48, 23, -1.78, '← Curling'],
+    [49, 32, -1.98, 'Bells →'],
+    [-57, 55, -1.32, 'Lookout →'],
+    [61, 51, 2.85, 'Bells ←'],
+    [-79, 39, Math.PI, 'Homes'],
+    [82, 62, -1.48, 'East Valley →'],
+    [89, -2.5, -1.45, 'East Valley →'],
+    [122, 65, -1.52, 'Train Station'],
+    [137, 61, Math.PI, 'Fishing Lake ↑'],
+    [239, 63, -0.14, 'Snow Fort ↑'],
+    [149, -88, Math.PI, 'Fishing Lake ↑'],
+    [281, -86, Math.PI, 'Sled Hill ↑'],
   ] as const) {
     const post = part(root, x, ground(x, z), z, angle);
     box(post, m.oak, 0, 0.84, 0, 0.16, 2.24, 0.16);

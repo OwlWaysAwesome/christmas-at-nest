@@ -1,5 +1,10 @@
+import {makeMemories} from './range/memories';
+import './range/memories.css';
+import { makeRange } from './range';
 import { accessories, snowPrints } from './merriment';
 import { bonfireSwings } from './bonfireSwings';
+import { makePlayground, slideDuration } from './playground';
+import { playgroundFriends } from './playgroundFriends';
 import { palette } from '../world/timber';
 import { nearTrail } from './layout';
 import { type HeatState, type PlayMessage } from './net';
@@ -262,15 +267,27 @@ export function runGame(
     audio,
     yard.burst,
   );
+  const playground = makePlayground(
+    builder.group,
+    timberPalette,
+    worldCtx.pbr.warmHaloMap,
+    shadowTex,
+    audio,
+    yard.burst,
+  );
+  builder.protectSightline(playground.fixed);
+  builder.protectSightline(swings.root);
   const allBlocks: [number, number, number][] = [
     ...YARD_BLOCKS,
     ...swings.posts,
+    ...playground.blocks,
     ...areas.blocks,
     ...valley.colliders,
     [activities.friend.x, activities.friend.z, 0.67],
   ];
 
   const obstacles = () => [...allBlocks, ...builder.walkingBlocks()];
+  const playmates = playgroundFriends(friends, playground, swings, obstacles, yard.burst);
   const breaks = villageBreaks(friends.workers, winter, builder.group, audio, obstacles);
   const snow = snowballPlay(
     builder.group,
@@ -489,6 +506,7 @@ export function runGame(
   }
 
   function removeRemotePlayer(id: string) {
+    range.drop(id);
     for (const rec of loadingPlayers) if (rec.id === id) loadingPlayers.delete(rec);
     if (pair?.peer.id === id) stopPair('remote');
     const r = remoteAvatars.get(id);
@@ -514,6 +532,13 @@ export function runGame(
         return;
       }
       if (msg.type === 'swing') return handleSwing(msg);
+      if (msg.type === 'rideUnavailable') {
+        if (playground.current) {
+          leaveRide();
+          toast('That seat is taken');
+        }
+        return;
+      }
       if (msg.type === 'doorbell') {
         if (builder.room?.id === msg.home || msg.id === net.selfId) {
           audio.cue('doorbell');
@@ -538,6 +563,7 @@ export function runGame(
     onStatus(online, count) {
       if (!online) {
         if (swing >= 0) leaveSwing();
+        if (playground.current) leaveRide();
         loadingPlayers.clear();
         for (const id of remoteAvatars.keys()) removeRemotePlayer(id);
       }
@@ -631,6 +657,32 @@ export function runGame(
     },
   });
 
+  const range = makeRange(
+    worldCtx.scene,
+    timberPalette,
+    net,
+    {
+      actor: () => localActor,
+      toast,
+      sound: (cue) => audio.cue(cue),
+      reward: (timber) => builder.spendAndRefund({ timber }, true),
+      caught: () => notifyQuestAction('fish'),
+      burst: (x, y, z, n) => yard.burst(x, y, z, n),
+      frame(r, phi, theta, dy, dz) {
+        yaw = localActor.root.rotation.y;
+        input.release();
+        velocity.set(0, 0);
+        manualOrbit = false;
+        framing = 1;
+        departure = 0;
+        focusBias.set(0, dy, dz);
+        snapBoom = true;
+        setOrbit(r, phi, theta, camera.aspect < 1 ? 64 : 49, false);
+      },
+    },
+    worldCtx.pbr.warmHaloMap,
+  );
+
   function setActiveWanderer(charId: CharacterId) {
     stopPair();
     snow.cancel();
@@ -711,6 +763,9 @@ export function runGame(
       directActivity === 'Skiing'
     ) {
       void enterCottageActivity(directActivity);
+    } else {
+      const place=new URLSearchParams(location.search).get('place');
+      if(place&&destinations.some(s=>s.id===place))travel(place);
     }
   }
 
@@ -772,9 +827,7 @@ export function runGame(
       return;
     }
     if (firstTip.hidden) {
-      firstTip.textContent = coarse.matches
-        ? 'Stick to move · Drag to look'
-        : 'WASD to move · Drag to look';
+      firstTip.textContent = coarse.matches ? 'Stick · Drag' : 'WASD · Drag';
       firstTip.hidden = skipTip.hidden = false;
     }
   }
@@ -1241,7 +1294,7 @@ export function runGame(
 
     for (const w of friends.workers) {
       if (w.actor.upstairs ? !(indoor && localActor.upstairs) : indoor) continue;
-      if (!w.actor.root.visible) continue;
+      if (!w.actor.root.visible || playmates.riding(w.name)) continue;
       consider(w.name, w.actor.root.position.x, w.actor.root.position.z, w.skating ? 4.0 : 3.2);
     }
 
@@ -1276,6 +1329,7 @@ export function runGame(
   const cancelButton = el<HTMLButtonElement>('cancelInvite');
   function busyForPlayers() {
     return !!(
+      range.busy || playground.current ||
       swing >= 0 ||
       angel > 0 ||
       builder.active ||
@@ -1538,7 +1592,7 @@ export function runGame(
     const option: InteractOption | null = prompt
       ? { kind: 'play', label: prompt.label }
       : worldInteraction();
-    if (prompt && (!chosenTarget || swing >= 0)) return option;
+    if (prompt && (!chosenTarget || range.busy || swing >= 0 || playground.current)) return option;
     if (encounter || seatedId >= 0 || !remoteAvatars.size) return option;
     const peers = nearbyPlayers();
     if (chosenTarget === 'world' && option && peers.length) return option;
@@ -1683,6 +1737,7 @@ export function runGame(
 
   function canPlaySnow() {
     return (
+      !range.busy && !playground.current &&
       swing < 0 &&
       !angel &&
       !pair &&
@@ -1946,12 +2001,7 @@ export function runGame(
         notifyQuestAction('bonfire_warm');
       }
       audio.cue('sit');
-      toast(
-        seat.zone === 'bonfire'
-          ? 'Warming up by the bonfire · Press R to warm hands, WASD or Space to stand'
-          : 'Stargazing over the valley · Press L to release a lantern',
-        3200,
-      );
+      toast(seat.zone === 'bonfire' ? 'R warm · Space stand' : 'L lantern · Space stand', 2400);
       return;
     }
     if (opt.kind === 'door') visit();
@@ -2037,7 +2087,15 @@ export function runGame(
     orbit.enableDamping = false;
     orbit.update();
     orbit.enableDamping = damping;
-    setOrbit(narrow ? r * 1.14 : r, phi, theta, narrow ? Math.max(60, fov) : fov, false);
+    // The slide and carousel sit on opposite edges of the camp.
+    if (zone === 'bonfire') {
+      if (narrow) fov = 65;
+      r = Math.max(r, 10.8 / (camera.aspect * Math.tan(T.MathUtils.degToRad(fov / 2))));
+    } else if (narrow) {
+      r *= 1.14;
+      fov = Math.max(60, fov);
+    }
+    setOrbit(r, phi, theta, fov, false);
     el('toast').hidden = true;
   }
 
@@ -2056,6 +2114,8 @@ export function runGame(
     const indoor = inside() || !!builder.room;
     if (indoor) {
       aim.set(p.x, p.y + localActor.scale * 0.84, p.z);
+    } else if (playground.current) {
+      playground.focus(aim);
     } else if (ceremonyFocus) {
       aim.copy(ceremonyFocus).lerp(delta.set(-24, 5.5, 24), 0.5);
     } else if (framing) {
@@ -2065,6 +2125,13 @@ export function runGame(
       aim.set(p.x + velocity.x * 0.12, p.y + 1.62, p.z + velocity.y * 0.12);
       if (departure > 0)
         aim.lerp(delta.copy(p).add(focusBias), T.MathUtils.smoothstep(departure, 0, 1));
+    }
+    const railView=range.railView;
+    if(railView!==undefined&&!manualOrbit){
+      cameraAngle.setFromVector3(offset.subVectors(camera.position,orbit.target));
+      const deltaYaw=railView-cameraAngle.theta;
+      cameraAngle.theta+=Math.atan2(Math.sin(deltaYaw),Math.cos(deltaYaw))*(1-Math.exp(-dt*6));
+      camera.position.copy(orbit.target).add(offset.setFromSpherical(cameraAngle));
     }
     const spring = 1 - Math.exp(-dt * (ceremonyFocus ? 3.5 : indoor ? 6.5 : 9.5));
     delta.subVectors(aim, orbit.target).multiplyScalar(spring);
@@ -2276,6 +2343,16 @@ export function runGame(
     el('viewfinder').hidden = !photographing;
     takeCamera();
   }
+  const memories=makeMemories(worldCtx.scene,timberPalette,{
+    open:openModal,close:closeAnyModal,toast,
+    records:()=>range.status.records,
+    home:()=>builder.portraitSpot(),
+    camera:()=>{if(!photographing)toggleCard();},
+  });
+  el('memoriesBtn').onclick=el('openAlbum').onclick=()=>{
+    if(menu().open)closeAnyModal(menu());
+    void memories.open();
+  };
   el('photoMode').onclick = el('endCard').onclick = toggleCard;
   el('snapCard').onclick = () => {
     stage.composer.render(0);
@@ -2298,6 +2375,15 @@ export function runGame(
     c.fillStyle = '#195449';
     c.font = w * 0.035 + 'px serif';
     for (const x of [0.1, 0.9]) c.fillText('✧ ✦ ✧', w * x, h + pad * 3.29);
+    const place = builder.room?.label || (inside() ? 'Lodge' : zone(localActor.root.position));
+    const names=Array.from(remoteAvatars.values())
+      .filter(r=>r.actor.root.visible&&r.actor.root.position.distanceTo(localActor.root.position)<12)
+      .map(r=>r.displayName);
+    void memories.keep(image,place,names).then(saved=>{
+      const button=el('openAlbum');
+      button.textContent=saved?'Saved ✓':'Check album';
+      window.setTimeout(()=>button.textContent='Memories',2100);
+    });
     image.toBlob((blob) => {
       if (!blob) return;
       const a = document.createElement('a');
@@ -2354,7 +2440,9 @@ export function runGame(
     }
   }
   function resetPlay() {
+    range.stop();
     leaveSwing();
+    if (playground.current) leaveRide();
     launch = undefined;
     angel = angelHold = spin = roasting = 0;
   }
@@ -2394,7 +2482,29 @@ export function runGame(
     cocoa = !cocoa;
     audio.cue('cup');
   }
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  function frameRide(boarding: boolean) {
+    if (manualOrbit || fixedCamera || reduceMotion.matches) return;
+    const narrow = camera.aspect < 1;
+    const slide = playground.current?.kind === 'slide';
+    const r = slide ? 11 : playground.current?.kind === 'reindeer' ? 6.2 : 9;
+    setOrbit(
+      boarding ? r * (narrow ? 1.36 : 1) : 13.8,
+      boarding ? 1.22 : 1.346,
+      orbit.getAzimuthalAngle(),
+      narrow ? 60 : 45,
+      true,
+    );
+  }
+  function leaveRide(landed = false) {
+    playground.leave(localActor, landed);
+    pumpUntil = 0;
+    frameRide(false);
+  }
   function playPrompt() {
+    const adventure=range.prompt();
+    if(adventure)return adventure;
+    if (playground.current) return { label: 'Get off', run: () => leaveRide() };
     if (swing >= 0) return { label: 'Stand up', run: leaveSwing };
     if (valley.seats[seatedId]?.zone === 'bonfire') {
       return {
@@ -2427,6 +2537,28 @@ export function runGame(
       };
     if (Math.hypot(p.x - 26, p.z - 28.25) < 1.44)
       return { label: cocoa ? 'Return cocoa' : 'Take hot cocoa', run: takeMug };
+    const ride = playground.nearby(p, remoteAvatars);
+    if (ride)
+      return {
+        label: ride.label,
+        run: () => {
+          input.release();
+          velocity.set(0, 0);
+          waving = cheering = warming = wishingAnim = angelHold = 0;
+          framing = departure = 0;
+          playground.enter(ride, p);
+          frameRide(true);
+          if (ride.kind !== 'slide') {
+            const action =
+              ride.kind === 'carousel'
+                ? 'spin faster'
+                : ride.kind === 'trampoline'
+                  ? 'bounce higher'
+                  : 'rock higher';
+            toast((coarse.matches ? 'Tap jump to ' : 'W or Space to ') + action, 2200);
+          }
+        },
+      };
     const index = Math.round((p.x - 25.5) / 2.12 + 1.5);
     if (index < 0 || index > 3 || Math.abs(p.z - swingZ) > 3.48) return;
     const rider = [...remoteAvatars.values()].find((v) => v.target.swing === index);
@@ -2466,6 +2598,11 @@ export function runGame(
       net.play({ type: 'typing', active: true });
     },
     jump() {
+      if(range.locked)return range.jump();
+      if (playground.current) {
+        pumpUntil = time + 0.85;
+        return;
+      }
       if (swing >= 0) {
         const b = swings.bays[swing];
         if (
@@ -2511,7 +2648,7 @@ export function runGame(
       if (cast.isKittenFollowing()) notifyQuestAction('pet_jump');
     },
     wave() {
-      if (jumping || encounter || taskMotion || swing >= 0 || angel) return;
+      if (jumping || encounter || taskMotion || swing >= 0 || playground.current || angel) return;
       input.release();
       velocity.set(0, 0);
       waving = 1.65;
@@ -2532,7 +2669,7 @@ export function runGame(
     dance: () => personAction('dance'),
     twirl: () => personAction('twirl'),
     warmOrCheer() {
-      if (jumping || encounter || taskMotion || swing >= 0 || angel) return;
+      if (jumping || encounter || taskMotion || swing >= 0 || playground.current || angel) return;
       velocity.set(0, 0);
       const p = localActor.root.position;
       if (
@@ -2577,14 +2714,13 @@ export function runGame(
     },
     pause() {
       if (photographing) return toggleCard();
+      if(range.busy)return range.exit();
       if (pair) return stopPair();
       if (menu().open) closeAnyModal(menu());
       else if (!document.querySelector('dialog[open]')) {
         updateGuideName();
-        el('goal').textContent = coarse.matches
-          ? 'Move with the stick. Drag to look around.'
-          : 'Use WASD or the arrow keys to walk. Drag to look around.';
-        el('soundLabel').textContent = audio.isMuted() ? 'Sound off' : 'Sound on';
+        el('goal').textContent = coarse.matches ? 'Stick to move · Drag to look' : 'WASD to move · Drag to look';
+        el('soundLabel').textContent = audio.isMuted() ? 'Muted' : 'Sound on';
         el('tips').removeAttribute('open');
         openModal(menu());
       }
@@ -2701,6 +2837,7 @@ export function runGame(
         cast,
         audio,
         net,
+        friends.swing,
         (exitedSport) => {
           hud.hidden = hudHidden;
           orbit.enabled = true;
@@ -2790,7 +2927,7 @@ export function runGame(
     if (!builder.canAfford('house_custom')) {
       route = 'wood';
       toast('Chop a marked fir');
-    } else if (!findPlot()) toast('All plots are taken in Pine Meadow.');
+    } else if (!findPlot()) toast('No open plots');
     else if (plotTarget && !atPlot()) {
       travel('homes', plotTarget);
       route = 'plot';
@@ -2801,7 +2938,7 @@ export function runGame(
     const before = builder.getGhostState();
     const next = builder.findClearing(before);
     if (!next || (next.x === before.x && next.z === before.z)) {
-      toast('No other open plots in Pine Meadow.');
+      toast('No other open plots');
       return;
     }
     travel('homes', next);
@@ -2893,7 +3030,7 @@ export function runGame(
       trail.hide();
       if (route === 'park') {
         audio.cue('bell');
-        toast('Northstar Games · Walk to a door to play');
+        toast('Games Park');
       }
       route = null;
       return;
@@ -2912,11 +3049,11 @@ export function runGame(
       (route === 'friend'
         ? who?.displayName
         : route === 'wood'
-          ? 'Red-banded fir'
+          ? 'Fir tree'
           : route === 'park'
-            ? 'Northstar'
+            ? 'Games Park'
             : route === 'plot'
-              ? 'Pine Meadow ' + (lotAt(target.x, target.z)?.name ?? '')
+              ? 'Homes ' + (lotAt(target.x, target.z)?.name ?? '')
               : 'Home') +
       '  ·  ' +
       Math.round(remaining) +
@@ -3119,7 +3256,7 @@ export function runGame(
       btn.id = 'designHouse';
       if (plan || builder.inventory.timber) btn.classList.add('selected');
       if (!inMeadow(localActor.root.position.x, localActor.root.position.z)) {
-        if (el('findPlot').hidden) action('Pine Meadow', goToMeadow);
+        if (el('findPlot').hidden) action('Homes', goToMeadow);
       } else if (plan) action('Next plot', browsePlots);
     } else {
       const home = builder.owned();
@@ -3177,6 +3314,7 @@ export function runGame(
     if (
       next &&
       (swing >= 0 ||
+        range.busy || playground.current ||
         angel ||
         photographing ||
         inside() ||
@@ -3395,7 +3533,7 @@ export function runGame(
     );
   };
   function startChop(id: number) {
-    if (builder.grove.busy || jumping || taskMotion || encounter) return;
+    if (builder.grove.busy || jumping || taskMotion || encounter || playground.current) return;
     input.release();
     velocity.set(0, 0);
     builder.grove.begin(id, localActor);
@@ -3679,6 +3817,8 @@ export function runGame(
 
     const ceremonyAurora = ceremony.update(dt, time);
     const p = localActor.root.position;
+    range.tick(dt);
+    memories.tick(p);
     const overlookBonus =
       !inside() &&
       Math.hypot(p.x - VALLEY_LANDMARKS.overlook.x, p.z - VALLEY_LANDMARKS.overlook.z) < 12.0
@@ -3708,7 +3848,7 @@ export function runGame(
     }
     const pump = direction.y < -0.18,
       brake = direction.y > 0.18;
-    if (angel || swing >= 0) direction.set(0, 0);
+    if (angel || swing >= 0 || playground.current) direction.set(0, 0);
     if (seatedId < 0) roasting = 0;
     let actionName = 'idle';
     let jumpHeight: number | undefined;
@@ -3748,8 +3888,20 @@ export function runGame(
 
     if (direction.lengthSq() > 0.01 && builder.grove.busy) builder.grove.cancel();
     const procedural = !!taskMotion || !!encounter || builder.grove.busy || !!snow.partner;
-    if (swing >= 0) {
-      swings.ride(swing, localActor, dt, pump || input.held('Space') || time < pumpUntil, brake);
+    const pumping = pump || input.held('Space') || time < pumpUntil;
+    playground.tick(dt, p, pumping, remoteAvatars);
+    if (range.locked) {
+      velocity.set(0,0);
+      actionName=range.move(dt,localActor,direction);
+      yaw=localActor.root.rotation.y;
+    } else if (playground.current) {
+      const ride = playground.current;
+      playground.pose(localActor, ride, dt);
+      yaw = localActor.root.rotation.y;
+      actionName = ride.kind;
+      if (ride.kind === 'slide' && ride.phase >= slideDuration) leaveRide(true);
+    } else if (swing >= 0) {
+      swings.ride(swing, localActor, dt, pumping, brake);
       actionName = 'swing';
       yaw = Math.PI;
     } else if (angel) {
@@ -3772,12 +3924,7 @@ export function runGame(
             if (!findPlot()) toast('All plots are taken in Pine Meadow.');
           } else route = 'wood';
         }
-        toast(
-          route === 'plot' && !atPlot()
-            ? '+' + timberPerFir + ' timber · Walk west or choose Pine Meadow on the map'
-            : '+' + timberPerFir + ' timber · ' + builder.inventory.timber + ' stored',
-          2700,
-        );
+        toast('+' + timberPerFir + ' timber', 2200);
         if (learning) finishTips();
       });
     } else if (taskMotion) {
@@ -3902,6 +4049,7 @@ export function runGame(
           z = b + dz * shift;
         }
       });
+      [x,z]=range.resolve(p,x,z);
       const distMoved = Math.hypot(x - p.x, z - p.z);
       const spd = distMoved / Math.max(0.001, dt);
       if (velocity.length() > 0.14 && waving <= 0 && wishingAnim <= 0) {
@@ -3989,6 +4137,7 @@ export function runGame(
       }
     }
 
+    range.throwing(localActor);
     if (!fixedCamera && inLodge(p.x, p.z, inside()) !== inside()) {
       director.followMode(inside() ? 'exterior' : 'floor1');
     }
@@ -4037,6 +4186,14 @@ export function runGame(
       r.actor.updateShadow(p);
       if (!sameRoom) continue;
       r.actor.showName(pair?.active && pair.peer === r ? r.actor.root.position : p, stage.camera);
+      if (r.target.ride) {
+        playground.pose(r.actor, r.target.ride, dt);
+        r.curX = r.actor.root.position.x;
+        r.curY = r.actor.root.position.y;
+        r.curZ = r.actor.root.position.z;
+        r.curYaw = r.actor.root.rotation.y;
+        continue;
+      }
       if (r.target.swing !== undefined) {
         taken.add(r.target.swing);
         swings.ride(r.target.swing, r.actor, dt, false, false, r.target);
@@ -4057,6 +4214,7 @@ export function runGame(
       r.curZ = lerp(r.curZ, r.target.z, blend);
       const dYaw = Math.atan2(Math.sin(r.target.yaw - r.curYaw), Math.cos(r.target.yaw - r.curYaw));
       r.curYaw += dYaw * blend;
+      if(range.remote(dt,r.id,r.actor,r.target.action,r.curX,r.curY,r.curZ,r.curYaw))continue;
       if (r.target.action === 'hugDori') {
         const distance = Math.hypot(r.curX - landmarks.swing.x, r.curZ - landmarks.swing.z);
         if (distance < 1.4) remoteHug = 1 - T.MathUtils.smoothstep(distance, 0.49, 1.17);
@@ -4083,8 +4241,19 @@ export function runGame(
         r.actor.step(dt, r.curX, r.curZ, r.curYaw, r.target.lift ?? 0, false, seatOverride);
         if (r.target.pose) r.actor.pose.applySnapshot(r.target.pose);
       }
+      range.throwing(r.actor,r.id);
     }
 
+    const snowPartner = snow.partner?.id ? undefined : snow.partner?.name;
+    const atPlay = playmates.update(
+      dt,
+      p,
+      inside() || !!builder.room,
+      taken,
+      remoteAvatars,
+      encounter?.name,
+      snowPartner,
+    );
     swings.idle(taken, dt);
     activities.update(
       document.querySelector('dialog[open]') ? 0 : dt,
@@ -4101,7 +4270,6 @@ export function runGame(
       },
     );
 
-    const snowPartner = snow.partner?.id ? undefined : snow.partner?.name;
     const visitors = breaks.update(
       dt,
       p,
@@ -4129,7 +4297,7 @@ export function runGame(
       encounter?.name ?? null,
       withDori ? (encounter?.kind === 'hug' ? encounter.squeeze : null) : remoteHug,
       localActor,
-      visitors,
+      atPlay.size ? new Set([...visitors, ...atPlay]) : visitors,
       snowPartner,
     );
 
@@ -4172,6 +4340,7 @@ export function runGame(
       !encounter &&
       seatedId < 0 &&
       swing < 0 &&
+      !range.busy && !playground.current &&
       remoteAvatars.size > 0 &&
       nearbyPlayers().length + (nearby?.peer ? Number(!!(playPrompt() || worldInteraction())) : 1) >
         1;
@@ -4258,7 +4427,14 @@ export function runGame(
       if (spin > 0.83) spin = 0;
     }
     if (roasting) actionName = 'roast';
-    fun.update(localActor, time, mischief, cocoa, actionName === 'idle', roasting);
+    fun.update(
+      localActor,
+      time,
+      mischief,
+      cocoa && !playground.current,
+      actionName === 'idle',
+      roasting,
+    );
     for (const entry of npcList) if (entry.actor.root.visible) fun.update(entry.actor, time);
     for (const v of remoteAvatars.values())
       if (v.actor.root.visible) {
@@ -4269,7 +4445,7 @@ export function runGame(
           v.actor,
           time,
           v.target,
-          v.target.cocoa,
+          v.target.cocoa && !v.target.ride,
           v.target.action === 'idle',
           v.target.action === 'roast' ? time - (roastStarts.get(v.id) ?? time) : 0,
         );
@@ -4286,6 +4462,7 @@ export function runGame(
         vz: velocity.y,
         action: actionName === 'wish' ? 'idle' : actionName,
         seat: seatedId,
+        ride: playground.current,
         cocoa,
         swing: swing >= 0 ? swing : undefined,
         swingAngle: swings.bays[swing]?.a,
@@ -4392,6 +4569,8 @@ export function runGame(
       configurable: true,
       get: () => ({
         player: [localActor.root.position.x, localActor.root.position.z],
+        range: range.status,
+        setClock: range.setClock,
         games: venues?.active ? venues.status : null,
         taskMotion: taskMotion?.job,
         interaction: encounter && {
@@ -4414,6 +4593,7 @@ export function runGame(
         winter: winter.status,
         fair: fairGames.state,
         outings: breaks.status,
+        playground: playmates.status,
         snowball: snow.status,
         roof: cottage.roof.visible && !!cottage.roof.parent,
         height: localActor.root.position.y,
@@ -4426,6 +4606,7 @@ export function runGame(
         azimuth: orbit.getAzimuthalAngle(),
         onIce: isOnFrozenPond(localActor.root.position.x, localActor.root.position.z),
         seat: seatedId,
+        ride: playground.current,
         cocoa,
         swing: swing >= 0 ? swing : undefined,
         swingAngle: swings.bays[swing]?.a,

@@ -32,7 +32,7 @@ Keep the village visible while a friend turns, steps in and returns a gesture. U
 Use the existing Three.js clock for approach, contact, reaction and release. A hand meets a measured point on the other rig before a heart or glint appears. Hold the contact long enough to read from the play camera. Movement cancels. Keep the swing pivot fixed and add energy on the return stroke. One small shader batch serves the closest interaction. Check both children, a tall friend, pets, flight and the seated rider from the side as well as the play camera.
 
 ## Northstar Games
-Continue the timber silhouettes, soft contact shadows, warm bulbs and blue snow of the Nest lodge (see the village opening shot). The new destination is an alpine fairground. Frame the lodge between two lower sport halls, with a moving chairlift above the roofline. Follow pools of lantern light on foot or use the three event shortcuts. Keep the skyline open in place of an event selection screen.
+The three West Lane cottage doors lead to one open winter sports park. A short view from above follows the gondolas to the selected station. Moving skips the approach. With reduced motion the camera starts behind the player. The star-marked promenade connects four maple lanes, an alpine launch and four archery targets. Warm lamps, tall pines, grandstands and wooden gates mark the approaches.
 
 Use ink blue, spruce, cranberry, cream and brass. Retain Fredoka, Nunito, 42px controls and frosted HUD surfaces. Use hand-painted style venue signs, striped pennants and concentric target colours to distinguish events. Keep coaching to a single contextual line. Drag to look, aim or carve, with keys and touch equivalents. Let the ball and arrow lead the camera and remember medals locally. Verify each round, replay, exit, narrow screens and village return in browser.
 
@@ -57,9 +57,9 @@ Frame snowball volleys against the red lodge doors, above the nearby action butt
 
 ## Northstar matches
 
-Keep the shooting lane and slope visible. Use the bowling hall’s chalkboard, brass rim and warm lettering for the lobby and result. During play, shrink the board into the upper left and reserve the center for aim. Match the colored fletchings to the score rows. On a phone, widen the ski camera at the start to show the other riders.
+The camera frames the players together for the countdown and between shots. Fit the row of competitors to the visible width on phones. Move closer as an archer draws or a bowling ball rolls down the lane. At the ski finish, face back up the trail to see other racers approach.
 
-Use the existing Three.js game loop and village socket. The server owns lobby seats, the starting clock, turn order and standings. The current bowler sends pin transforms so the other devices can watch without running independent pin simulations. Each ski camera draws the other racers relative to its own moving terrain. Reuse the cast and ski models, limit the field to four, and send movement samples at up to 18 per second. Keep the solo course and local score flow available offline.
+The park shares the village socket, character rigs, speech bubbles and paired gestures. People can arrive from different cottages, meet on foot and see which sports have open seats. The server manages places, starting times, round conditions, scoring and results. Each bowler runs the physics for one lane and shares the ball and pin positions. Archers share their draw, arrow flight and impacts. Skiers see the other racers relative to their own moving terrain. Each match holds two to four players. Solo play and personal bests work offline.
 
 ## The valley loop
 
@@ -92,3 +92,17 @@ Keep the watercolor map, quiet village HUD and the existing twilight palette. Th
 A seven-square plan spans 10.5 metres. Legacy plans retain their address, are padded by one tile on every side and keep furnishings on their original tiles. Furniture offsets grow with the tile pitch. The indoor camera checks the walls, ceiling, stairs and loft before drawing each frame. Build Mode is the only walking mode with a cutaway.
 
 The three sports share replay controls and local timber rewards. Match scores and turn order stay on the village server. Bowling sends ball and pin motion to the other players. Archery uses a shared clock and wind. Ski races use the same terrain seed, a server clock and validated racer positions for snowball targeting. Solo skiing scores distance plus bonuses. Race results use finish times.
+
+## Bonfire playground
+
+Two strings of lights join the swing frame to a snow-covered slide tower and a striped merry-go-round. The smaller toys sit low enough to see the fire from the seesaw. The [camp view](docs/Bonfire-Playground.jpg) fits the whole clearing on arrival. Walking brings the camera back to the player. During a ride the camera stays centred on the equipment. A manual camera adjustment or reduced motion keeps the player's zoom.
+
+The playground uses the village render loop, shared timber materials and separate batches for each moving part. Both slide lanes use the same curve for the rider and the chute. The server checks seat availability and the clients animate each shared ride once per frame. The same controls work offline.
+
+Five regulars play in the clearing. Chai and Ofey walk over from camp and return to the same point on their rounds. They share the village pathfinder, player poses and ride mechanisms. NPC turns run locally, with players taking priority on each seat. Away from the clearing, the regulars disappear and their routines pause. Reduced motion softens the swings and rocking and skips the snow bursts on landing.
+
+## The Aurora Range
+
+Extend the playable valley east on the same ground, under the same sky. The reference points are the lantern pools of Bell Grove, the open sightlines at Northstar and the lodge's oak and brass details. Use a station timetable and a second illustrated map sheet so a new visitor can board within one stop or travel directly. Keep the old village pins legible. Plan the view around the avatar, with short feedback above, the existing movement controls below and one nearby action. Photo mode clears the controls.
+
+Keep Nunito for actions and Fredoka for destination boards, pine #154e47, cranberry #ae3644, brass #ffcf78, frost #d9edff and twilight #11283e. Use the existing Three.js loop for the railway, timed weather, sled physics and shared encounters. Batch static geometry by area and pool moving scenery. Use a common clock for the trains and skies. Avoid camera shake, mute ornamental motion with reduced motion, and keep touchscreen controls available beside keyboard shortcuts. Check sightlines in daylight and darkness, movement between stops, two visitors solving the cave and playing a fort round, and saving a local photo through a reload.

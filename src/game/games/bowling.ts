@@ -1,24 +1,13 @@
 import { computeBowlingScore } from '../../../server/bowling.mjs';
 import * as T from 'three';
 import * as C from 'cannon-es';
-import { at, bake, box, haze, lamp, mesh, palette, part } from '../../world/timber';
-import { createBonfireFlameMesh } from '../../world/flame';
+import { at, bake, box, mesh, palette, part } from '../../world/timber';
+import { lineup } from './matches';
+import { lane } from '../../../server/park.mjs';
 import { contact } from '../yard';
 import type { Actor } from '../cast';
 import type { Venue, VenueContext, VenueInput } from './events';
-import {
-  V,
-  PI,
-  sin,
-  cos,
-  clamp,
-  lerp,
-  smooth,
-  buildExitDoor,
-  buildGarland,
-  createNestVenueAtmosphere,
-  makeCanvasTexture,
-} from './worldKit';
+import { V, PI, sin, cos, clamp, lerp, smooth, makeCanvasTexture } from './worldKit';
 
 const DECK = 0.12;
 const FOUL_Z = -0.2;
@@ -99,138 +88,13 @@ function createMapleLaneMaterial() {
 
 export function createBowlingVenue(ctx: VenueContext): Venue {
   const root = new T.Group();
-  root.name = 'VillageBowlingParlor';
+  root.name = 'Maple Lanes';
   const m = palette(ctx.world);
-  const halo = ctx.world.pbr.warmHaloMap;
   const shadowTex = ctx.shadowMap;
-  const atmo = createNestVenueAtmosphere(root, true);
-
-  // -------------------------------------------------------------------------
-  // 1. Cozy Alpine Timber Bowling Hall Architecture (matching Grand Nest Lodge)
-  // -------------------------------------------------------------------------
   const shell = part(root);
-  const hallW = 11.2;
-  const wallH = 4.6;
-  const backZ = 6.4;
-  const frontZ = -19.8;
-  const midZ = (backZ + frontZ) * 0.5;
-  const hallD = backZ - frontZ;
-
-  // Warm planked timber parlor floor + raised oiled maple bowling lane
-  box(shell, m.oak, 0, -0.06, midZ, hallW, 0.12, hallD, 0.02);
-  // Subtle braided crimson parlor rug in the lounge area near the Exit Door
-  const rug = mesh(shell, new T.CylinderGeometry(1, 1, 0.02, 40), m.red, -2.55, 0.015, 2.5);
-  rug.scale.set(1.9, 1, 2.3);
-
-  // Timber walls with vertical trim posts, sealed gable peaks & warm beams
-  box(shell, m.cedar, 0, wallH / 2, frontZ, hallW, wallH, 0.34);
-  const gableShape = new T.Shape();
-  gableShape.moveTo(-hallW / 2, 0);
-  gableShape.lineTo(hallW / 2, 0);
-  gableShape.lineTo(0, 2.25);
-  gableShape.closePath();
-  const gableGeo = new T.ExtrudeGeometry(gableShape, { depth: 0.3, bevelEnabled: false });
-  mesh(shell, gableGeo, m.cedar, 0, wallH - 0.05, frontZ - 0.15);
-  mesh(shell, gableGeo, m.cedar, 0, wallH - 0.05, backZ - 0.15);
-  // Back wall split cleanly around the Exit Door opening
-  box(shell, m.cedar, -3.3, wallH / 2, backZ, 4.6, wallH, 0.34);
-  box(shell, m.cedar, 3.3, wallH / 2, backZ, 4.6, wallH, 0.34);
-  box(shell, m.cedar, 0, 3.55, backZ, 2.2, 2.1, 0.34);
-
-  for (const s of [-1, 1]) {
-    box(shell, m.cedar, s * (hallW / 2), wallH / 2, midZ, 0.32, wallH, hallD);
-    // Horizontal wainscoting & crown trim
-    for (const y of [0.22, 1.35, wallH - 0.16]) {
-      box(shell, m.trim, s * (hallW / 2 - 0.18), y, midZ, 0.16, 0.18, hallD);
-    }
-    // Pitched roof rafters & wooden ceiling planks
-    const roofSlope = part(shell, s * 2.95, wallH + 1.05, midZ);
-    roofSlope.rotation.z = -s * 0.36;
-    box(roofSlope, m.trim, 0, 0, 0, 6.4, 0.24, hallD + 0.6);
-
-    // Wall pilasters & frosted twilight windows looking out to snowy village
-    for (let z = 4.2; z >= -18; z -= 4.2) {
-      box(shell, m.trim, s * (hallW / 2 - 0.16), wallH / 2, z, 0.24, wallH, 0.26);
-    }
-    for (const wz of [-2.1, -6.3, -10.5, -14.7]) {
-      const win = part(shell, s * (hallW / 2 - 0.16), 2.55, wz, (-s * PI) / 2);
-      box(win, m.trim, 0, 0, 0, 1.56, 1.72, 0.16, 0.04);
-      // Cool moonlit blue-hour winter glass outside!
-      mesh(
-        win,
-        new T.PlaneGeometry(1.32, 1.48),
-        new T.MeshBasicMaterial({ color: new T.Color(0.32, 0.48, 0.72) }),
-        0,
-        0,
-        0.09,
-      );
-      box(win, m.oak, 0, 0, 0.11, 0.07, 1.5, 0.05);
-      box(win, m.oak, 0, 0, 0.11, 1.36, 0.07, 0.05);
-      box(win, m.oak, 0, -0.84, 0.14, 1.66, 0.12, 0.24);
-    }
-  }
-
-  // Exposed overhead timber tie-beams + warm hanging brass lanterns + pine garlands
-  const lanternLights: T.PointLight[] = [];
-  for (let z = 3.2; z >= -16.5; z -= 4.8) {
-    box(shell, m.trim, 0, wallH - 0.15, z, hallW - 0.3, 0.24, 0.26);
-    if (z === 3.2 || z === -6.4 || z === -16) {
-      buildGarland(shell, m, 0, wallH - 0.32, z + 0.14, hallW - 1.2);
-    }
-    for (const lx of [-2.4, 2.4]) {
-      box(shell, m.trim, lx, wallH - 0.56, z, 0.05, 0.78, 0.05);
-      lamp(shell, m, lx, wallH - 1.04, z, 0.92);
-      haze(shell, halo, lx, wallH - 1.04, z, 2.6, 2.6, 0.58);
-    }
-    if (z === 3.2 || z === -6.4 || z === -16) {
-      const pl = at(root, new T.PointLight('#ffbb6e', 18, 13, 1.55), 0, wallH - 1.15, z);
-      lanternLights.push(pl);
-    }
-  }
-
-  // Stone fireplace on the left parlor wall (real Nest lodge warmth!)
-  const hearth = part(shell, -hallW / 2 + 0.55, 0, 1.9, PI / 2);
-  box(hearth, m.trim, 0, 1.1, -0.1, 2.8, 2.2, 0.56);
-  for (let j = 0; j < 6; j++) {
-    for (const s of [-1, 1]) {
-      box(hearth, m.stone, s * 1.1, j * 0.34 + 0.17, 0.18, 0.62, 0.34, 0.72, 0.06);
-    }
-  }
-  box(hearth, m.oak, 0, 2.18, 0.1, 3.15, 0.24, 1.02, 0.06);
-  box(hearth, m.stone, 0, 0.1, 0.36, 3.1, 0.2, 1.1, 0.05);
-  buildGarland(hearth, m, 0, 2.15, 0.68, 2.65);
-  for (let i = 0; i < 4; i++) {
-    mesh(
-      hearth,
-      new T.CylinderGeometry(0.1, 0.11, 0.92, 9),
-      m.oak,
-      (i - 1.5) * 0.24,
-      0.28,
-      0.34,
-    ).rotation.x = 1.44;
-  }
-  const fire = createBonfireFlameMesh();
-  fire.mesh.position.set(-hallW / 2 + 0.9, 0.22, 1.9);
-  fire.mesh.scale.setScalar(0.55);
-  root.add(fire.mesh);
-  const fireLight = at(
-    root,
-    new T.PointLight('#ff8b3d', 16, 10, 1.5),
-    -hallW / 2 + 1.55,
-    1.25,
-    1.9,
-  );
-
-  // Cozy wooden spectator benches & vintage hardwood ball rack beside the approach
-  for (const bx of [-3.75, 3.75]) {
-    const bench = part(shell, bx, 0, 2.2, bx < 0 ? 0.35 : -0.35);
-    box(bench, m.oak, 0, 0.48, 0, 0.58, 0.1, 2.35, 0.03);
-    box(bench, m.trim, 0, 0.88, bx < 0 ? -0.26 : 0.26, 0.08, 0.44, 2.32, 0.02);
-    for (const bz of [-0.92, 0.92]) box(bench, m.trim, 0, 0.24, bz, 0.5, 0.48, 0.12);
-  }
-
+  // Each maple lane has its own approach, ball return and raised pin deck.
   // Handcrafted oak ball return rack on right side of the foul line (clickable to start!)
-  const ballRack = part(root, 2.35, 0, 0.5);
+  const ballRack = part(root, 2.2, 0, 0.5);
   box(ballRack, m.trim, 0, 0.42, 0, 0.66, 0.1, 1.85, 0.025);
   for (const rz of [-0.72, 0.72]) box(ballRack, m.oak, 0, 0.21, rz, 0.58, 0.42, 0.14);
   const rackColors = [0xeb4d29, 0x55bde7, 0x754838];
@@ -254,7 +118,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   const laneLen = 21.8;
   const laneMidZ = -8.4;
   const laneMesh = mesh(
-    root,
+    shell,
     new T.BoxGeometry(LANE_HALF_W * 2, DECK, laneLen),
     mapleMat,
     0,
@@ -303,21 +167,8 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   box(shell, m.trim, 0, 3.38, -17.7, 4.42, 1.18, 0.14, 0.03);
   mesh(root, new T.PlaneGeometry(4.2, 1.0), boardMat, 0, 3.38, -17.61);
 
+  box(shell, m.snow, 0, 4.05, -17.7, 4.48, 0.18, 0.58);
   bake(shell);
-
-  // Physical Exit Door on the back wall (z = 6.22, facing -Z into the bowling hall)
-  const exitDoor = buildExitDoor(
-    root,
-    m,
-    halo,
-    shadowTex,
-    0,
-    0,
-    backZ - 0.18,
-    PI,
-    m.red,
-    'Exit to Village',
-  );
 
   // -------------------------------------------------------------------------
   // 3. Chalk Aim Guide (subtle natural chalk marks on the wood lane, not neon!)
@@ -478,12 +329,6 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   // 5. Game State & Chalkboard Renderer
   // -------------------------------------------------------------------------
   let mode: 'roam' | 'play' = 'roam';
-  let playerX = 0;
-  let playerZ = 4.1;
-  let playerYaw = PI;
-  let stepTimer = 0;
-  let orbitYaw = 0;
-
   let frames: FrameState[] = [];
   let roundIdx = 0; // 0..TOTAL_ROUNDS-1
   let rollInRound = 0;
@@ -497,7 +342,6 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   let rollTime = -1;
   let tallied = false;
   let inGutter = false;
-  let lastBowler = '';
   const match = ctx.matches;
   function sendLane() {
     if (!match.playing) return;
@@ -519,28 +363,107 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     data.push(selection, hook, beat, Number(perfect), streak);
     match.sample(data);
   }
-  function watchLane(data: number[], dt: number) {
-    const previous = rollTime;
-    [stanceX, aimAngle, charge, power, rollTime] = data;
-    if (data.length === 94) {
-      ballMat.color.setHex(rackColors[data[89]]);
-      hook = data[90];
-      ballMat.emissive.setHex(data[92] || data[93] ? 0xa74105 : 0);
-    }
-    if (previous < 0.62 && rollTime >= 0.62) ctx.audio.cue('roll');
-    const weight = previous > rollTime ? 1 : 1 - Math.exp(-dt * 28);
-    const point = V().fromArray(data, 5);
-    if (ballMesh.position.z > -14 && point.z <= -14) ctx.audio.cue('pinHit');
-    ballMesh.position.lerp(point, weight);
-    ballMesh.visible = ballShade.visible = !!data[8];
-    const rotation = new T.Quaternion();
-    pins.forEach((p, i) => {
-      const j = 9 + i * 8;
-      p.model.visible = p.shade.visible = !!data[j];
-      p.model.position.lerp(point.fromArray(data, j + 1), weight);
-      p.model.quaternion.slerp(rotation.fromArray(data, j + 4).normalize(), weight);
-      p.shade.position.set(p.model.position.x, DECK + 0.012, p.model.position.z);
+  // Only the owner simulates a rack. Render all of the other racks and balls
+  // from their actual snapshots, relative to the local player's lane.
+  const others = Array.from({ length: 3 }, () => {
+    const group = part(root);
+    group.add(shell.clone(), ballRack.clone());
+    const ball = ballMesh.clone();
+    ball.material = ballMat.clone();
+    const shade = ballShade.clone();
+    group.add(ball, shade);
+    const rack = pins.map((p) => {
+      const model = p.model.clone(),
+        shadow = p.shade.clone();
+      group.add(model, shadow);
+      return { model, shadow };
     });
+    const score = makeCanvasTexture(512, 120, () => {});
+    mesh(
+      group,
+      new T.PlaneGeometry(4.18, 0.99),
+      new T.MeshBasicMaterial({ map: score.tex }),
+      0,
+      3.38,
+      -17.61,
+    );
+    return { group, ball, shade, rack, score, slot: 0, last: '', roll: -1 };
+  });
+  function layout(slot: number) {
+    let n = 0;
+    for (let i = 0; i < 4; i++) {
+      if (i === slot) continue;
+      const r = others[n++];
+      r.slot = i;
+      r.group.position.x = lane('Bowling', i) - lane('Bowling', slot);
+      r.ball.visible = r.shade.visible = false;
+      r.last = '';
+      r.roll = -1;
+      r.rack.forEach(({ model, shadow }, j) => {
+        model.visible = shadow.visible = true;
+        model.position.set(pins[j].x, DECK + 0.26, pins[j].z);
+        model.quaternion.identity();
+        shadow.position.set(pins[j].x, DECK + 0.01, pins[j].z);
+      });
+    }
+    displayRivals(0, false);
+  }
+  const point = V(),
+    rotation = new T.Quaternion();
+  function displayRivals(dt: number, playing = true) {
+    for (const r of others) {
+      const guest = playing ? match.rival(r.slot) : undefined;
+      const title = guest
+        ? guest.entry.name + '   ·   ' + guest.entry.score
+        : 'LANE  0' + (r.slot + 1);
+      if (title !== r.last) {
+        r.last = title;
+        const c = r.score.ctx;
+        c.fillStyle = '#183747';
+        c.fillRect(0, 0, 512, 120);
+        c.fillStyle = '#ffe1a0';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = '600 51px Fredoka, sans-serif';
+        c.fillText(title, 256, 62, 485);
+        r.score.tex.needsUpdate = true;
+      }
+      if (!guest) {
+        r.ball.visible = r.shade.visible = false;
+        continue;
+      }
+      const { actor, entry, data } = guest;
+      const roll = data?.[4] ?? -1;
+      const x = r.group.position.x;
+      const weight = roll < r.roll ? 1 : 1 - Math.exp(-26 * dt);
+      r.roll = roll;
+      actor.setVisible(true);
+      stance(actor, dt, x + (data?.[0] ?? 0), data?.[2] ?? 0, roll);
+      actor.showName(ctx.player.root.position, ctx.camera, 7);
+      if (!data) {
+        r.ball.visible = r.shade.visible = !entry.done;
+        r.ball.position.copy(actor.pose.palm(-1));
+        r.ball.position.x -= x;
+        r.ball.position.y -= 0.12;
+        r.shade.position.set(r.ball.position.x, DECK + 0.01, r.ball.position.z);
+        continue;
+      }
+      r.ball.visible = r.shade.visible = !!data[8] && !entry.done;
+      (r.ball.material as T.MeshStandardMaterial).color.setHex(rackColors[data[89] ?? 0]);
+      r.ball.position.lerp(point.fromArray(data, 5), weight);
+      r.shade.position.set(r.ball.position.x, DECK + 0.01, r.ball.position.z);
+      r.rack.forEach(({ model, shadow }, i) => {
+        const j = 9 + i * 8;
+        model.visible = shadow.visible = !!data[j];
+        model.position.lerp(point.fromArray(data, j + 1), weight);
+        model.quaternion.slerp(rotation.fromArray(data, j + 4).normalize(), weight);
+        shadow.position.set(model.position.x, DECK + 0.012, model.position.z);
+        model.material =
+          i === 0 && [3, 5].includes(entry.frame) && !entry.goldFrames?.includes(entry.frame)
+            ? goldPin
+            : pinMat;
+      });
+    }
   }
 
   function drawChalkboard() {
@@ -798,6 +721,35 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     drawChalkboard();
   }
 
+  const releaseAt = 0.62;
+  let followBall = 0,
+    approach = 0;
+  function stance(a: Actor, dt: number, stanceX: number, charge: number, rollTime: number) {
+    const pose = a.pose;
+    const u = smooth(rollTime, 0.2, releaseAt);
+    const follow = smooth(rollTime, releaseAt, 1.05);
+    const wind = clamp(charge * 1.9, 0, 1) * (1 - u);
+    const stepZ = FOUL_Z + 1.72 - u * 1.32;
+
+    a.play('Idle');
+    a.step(dt, stanceX - 0.3, stepZ, PI, 0, true, DECK);
+    pose.crouch(0.05 * wind + 0.17 * u - 0.13 * follow);
+    pose.tilt('Chest', 0.22 * wind + 0.62 * u - 0.55 * follow, 0, 0.1 * u);
+    pose.tilt('ThighL', -0.45 * u + 0.3 * follow);
+    pose.tilt('ThighR', 0.64 * u - 0.42 * follow);
+    pose.reach(1, pose.point(0.5, 0.82, 0.18), 1);
+    pose.reach(
+      -1,
+      pose.point(
+        -0.32,
+        0.68 + 0.14 * wind - 0.32 * u + 0.62 * follow,
+        0.16 - 0.62 * wind + 0.24 * u,
+      ),
+      1,
+    );
+
+    return u;
+  }
   function finishMatch() {
     if (match.playing) {
       rollTime = -1;
@@ -806,9 +758,6 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     const { total } = computeBowlingScore(frames);
     mode = 'roam';
     ballMesh.visible = ballShade.visible = aimGroup.visible = false;
-    playerX = 0;
-    playerZ = 2.6;
-    playerYaw = PI;
     ctx.finish(
       total + bonus,
       String(total + bonus) + ' points',
@@ -820,9 +769,10 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     bonus = streak = 0;
     golden = false;
     choose(selection);
-    lastBowler = '';
     ctx.player.setVisible(true);
     mode = 'play';
+    layout(match.slot);
+    followBall = approach = 0;
     frames = [{ rolls: [] }];
     roundIdx = 0;
     rollInRound = 0;
@@ -842,9 +792,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     rollTime = -1;
     ballMesh.visible = ballShade.visible = aimGroup.visible = false;
     resetRack(true);
-    playerX = 0;
-    playerZ = 2.7;
-    playerYaw = 0; // face toward the Exit Door so leaving feels effortless
+    layout(1);
     ctx.hud({
       badge: '',
       primary: '',
@@ -852,22 +800,14 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     });
   }
 
-  function enter(player: Actor) {
+  function enter() {
     mode = 'roam';
-    playerX = 0;
-    playerZ = 3.1;
-    playerYaw = PI;
-    orbitYaw = 0;
     resetRack(true);
     ballMesh.visible = ballShade.visible = aimGroup.visible = false;
     frames = [];
     drawChalkboard();
-    player.floorHeight = 0.02;
-    player.play('Idle');
-    player.step(0, playerX, playerZ, playerYaw, 0, true, 0.02);
-    exitDoor.update(0, player.root.position, true);
+    layout(1);
   }
-
   function leave() {
     mode = 'roam';
     holding = false;
@@ -882,10 +822,8 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
 
   return {
     sport: 'Bowling',
-    title: 'Bowling Parlor',
+    title: 'Maple Lanes',
     root,
-    indoors: true,
-    exitDoor,
     enter,
     leave,
     isPlaying: () => mode === 'play',
@@ -937,7 +875,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         choose(rack.object.userData.ball);
         return 'start';
       }
-      if (ray.intersectObject(exitDoor.interactive, true).length > 0) return 'exit';
+
       if (
         mode === 'roam' &&
         (ray.intersectObject(ballRack, true).length > 0 ||
@@ -948,89 +886,11 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
       return null;
     },
     update(dt: number, elapsed: number, input: VenueInput) {
-      let a = ctx.player;
-      fire.material.uniforms.uTime.value = elapsed;
-      fireLight.intensity = 15 + sin(elapsed * 6.5) * 1.8 + cos(elapsed * 11.2) * 1.1;
-      atmo.update(elapsed, ctx.camera);
-
-      if (mode === 'roam') {
-        const move = input.axes;
-        const moving = move.lengthSq() > 0.01;
-        if (moving) {
-          const speed = input.sprint ? 4.4 : 2.9;
-          // Screen forward = -Z (facing down the lane)
-          const dx = move.x * cos(orbitYaw) + move.y * sin(orbitYaw);
-          const dz = move.y * cos(orbitYaw) - move.x * sin(orbitYaw);
-          playerX = clamp(playerX + dx * speed * dt, -3.4, 3.4);
-          playerZ = clamp(playerZ + dz * speed * dt, 0.35, backZ - 0.55);
-          // Avoid clipping into the ball rack on right
-          if (playerX > 1.55 && playerZ < 1.75 && playerZ > -0.6) playerX = 1.55;
-          playerYaw = Math.atan2(dx, dz);
-          a.move(dt, playerX, playerZ, playerYaw, speed * move.length(), input.sprint);
-          if ((stepTimer -= dt) <= 0) {
-            ctx.audio.cue('woodStep');
-            stepTimer = 0.3;
-          }
-        } else {
-          a.play('Idle');
-          a.step(dt, playerX, playerZ, playerYaw, 0, false, 0.02);
-        }
-
-        const doorState = exitDoor.update(dt, a.root.position);
-        if (doorState.crossed) {
-          ctx.requestExit();
-          return;
-        }
-
-        const nearLane = playerZ < 1.95 && Math.abs(playerX) < 2.65;
-        const prompt = doorState.near
-          ? touch
-            ? 'Exit to village'
-            : 'Exit to village · F'
-          : nearLane
-            ? touch
-              ? 'Bowl'
-              : 'Bowl · F'
-            : null;
-
-        // Cozy third-person room view showing both the lane ahead and the warm hall;
-        // swings smoothly aside when walking back toward the Exit Door so you see the open doorway!
-        const backing = smooth(playerZ, 3.6, backZ - 0.7);
-        const camEye = V(
-          lerp(playerX * 0.48, playerX * 0.4 + 2.35, backing),
-          2.25,
-          clamp(lerp(playerZ + 3.05, playerZ - 2.6, backing), -1.0, backZ - 0.65),
-        );
-        const camFocus = V(playerX * 0.3, 1.25, lerp(playerZ - 5.5, backZ - 0.2, backing));
-        ctx.view(camEye, camFocus, ctx.camera.aspect < 0.85 ? 60 : 48);
-
-        ctx.hud({
-          prompt,
-          hint: prompt ? '' : 'Walk to the lane to bowl.',
-        });
-        return;
-      }
-
-      const turn = match.table?.turn ?? '';
-      const watching = match.playing && turn !== match.self?.id;
-      if (lastBowler !== turn) {
-        lastBowler = turn;
-        resetRack(true);
-        for (const [id, actor] of match.guests) actor.setVisible(id === turn);
-        ctx.player.setVisible(!watching);
-      }
-      const bowler = match.table?.entries.find((e) => e.id === turn);
-      const spectatorData = watching ? match.samples.get(turn)?.data : undefined;
-      if (watching) {
-        a = match.guests.get(turn) ?? a;
-        if (spectatorData) watchLane(spectatorData, dt);
-        pins[0].model.material =
-          bowler && [3, 5].includes(bowler.frame) && !bowler.goldFrames?.includes(bowler.frame)
-            ? goldPin
-            : pinMat;
-      }
-      const pose = a.pose;
-      if (!watching && rollTime < 0) {
+      if (mode === 'roam') return;
+      const a = ctx.player;
+      displayRivals(dt);
+      const waiting = !!match.self?.done || match.paused;
+      if (!waiting && rollTime < 0) {
         if (beat === 0) {
           stanceX = clamp(
             input.pointer ? input.pointer.x * 0.92 : stanceX + input.axes.x * dt * 1.15,
@@ -1054,36 +914,15 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         }
       }
 
-      const releaseAt = 0.62;
-      const u = smooth(rollTime, 0.2, releaseAt);
-      const follow = smooth(rollTime, releaseAt, 1.05);
-      const wind = clamp(charge * 1.9, 0, 1) * (1 - u);
-      const stepZ = FOUL_Z + 1.72 - u * 1.32;
-
-      a.play('Idle');
-      a.step(dt, stanceX - 0.3, stepZ, PI, 0, true, DECK);
-      pose.crouch(0.05 * wind + 0.17 * u - 0.13 * follow);
-      pose.tilt('Chest', 0.22 * wind + 0.62 * u - 0.55 * follow, 0, 0.1 * u);
-      pose.tilt('ThighL', -0.45 * u + 0.3 * follow);
-      pose.tilt('ThighR', 0.64 * u - 0.42 * follow);
-      pose.reach(1, pose.point(0.5, 0.82, 0.18), 1);
-      pose.reach(
-        -1,
-        pose.point(
-          -0.32,
-          0.68 + 0.14 * wind - 0.32 * u + 0.62 * follow,
-          0.16 - 0.62 * wind + 0.24 * u,
-        ),
-        1,
-      );
-
+      const u = stance(a, dt, stanceX, charge, rollTime);
+      const pose = a.pose;
       if (rollTime < releaseAt) {
         ballMesh.visible = ballShade.visible = true;
         ballMesh.position.copy(pose.palm(-1));
         ballMesh.position.y -= 0.12;
         ballMesh.position.lerp(V(stanceX, DECK + BALL_R, FOUL_Z), smooth(u, 0.6, 1));
-        if (!watching && rollTime >= 0 && rollTime + dt >= releaseAt) launchBall();
-      } else if (!watching) {
+        if (!waiting && rollTime >= 0 && rollTime + dt >= releaseAt) launchBall();
+      } else if (!waiting) {
         // Apply subtle realistic oil-to-dry lane hook on the back half of the lane
         if (!inGutter && ballBody.position.z < -7.5 && ballBody.position.z > -16.8) {
           ballBody.velocity.x += spinBias * dt;
@@ -1134,56 +973,64 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
       }
 
       ballShade.position.set(ballMesh.position.x, DECK + 0.015, ballMesh.position.z);
-      aimGroup.visible = rollTime < 0;
+      if (match.self?.done) ballMesh.visible = ballShade.visible = false;
+      aimGroup.visible = !waiting && rollTime < 0;
       aimGroup.position.set(stanceX, 0, FOUL_Z);
       aimGroup.rotation.y = -aimAngle;
       aimGroup.children.forEach(
         (dot) =>
-          (dot.position.x =
-            hookStrength(spectatorData?.[89]) * (Math.max(0, -dot.position.z - 7.3) / 9.1) ** 2),
+          (dot.position.x = hookStrength() * (Math.max(0, -dot.position.z - 7.3) / 9.1) ** 2),
       );
       goldPin.emissiveIntensity = 0.72 + 0.28 * sin(elapsed * 5);
-      if (!watching) {
-        ballMat.color.setHex(rackColors[selection]);
-        ballMat.emissive.setHex(perfect || streak ? 0xa74105 : 0);
-      }
-      boardMat.emissive.setHex((spectatorData?.[93] ?? streak) >= 2 ? 0x9e5306 : 0);
+      ballMat.color.setHex(rackColors[selection]);
+      ballMat.emissive.setHex(perfect || streak ? 0xa74105 : 0);
+      boardMat.emissive.setHex(streak >= 2 ? 0x9e5306 : 0);
       boardMat.emissiveIntensity = 0.36 + 0.18 * sin(elapsed * 6);
       chalkMat.opacity = 0.64 + 0.17 * sin(elapsed * 5);
-
-      const camFollow = smooth(FOUL_Z - ballMesh.position.z, 0, 14.5);
       const narrow = ctx.camera.aspect < 0.85;
+
+      const track = rollTime >= releaseAt ? smooth(FOUL_Z - ballMesh.position.z, 0, 15) : 0;
+      followBall = T.MathUtils.damp(followBall, track, track > followBall ? 9 : 6, dt);
+      const fov = narrow ? 66 : 49;
+      const start = match.playing
+        ? lineup(match, ctx.camera.aspect, fov)
+        : { x: stanceX * 0.42 + 0.42, y: 3.15, z: 6.5 };
+      approach = T.MathUtils.damp(
+        approach,
+        match.playing && match.table!.entries.length > 2 && beat > 0 && !waiting ? 1 : 0,
+        7,
+        dt,
+      );
+      const center = match.playing ? lerp(start.x, 0.26, approach) : 0;
       ctx.view(
         V(
-          lerp(stanceX * 0.55 + (narrow ? 0.12 : 0.42), 0.15, camFollow),
-          lerp(1.92, 1.02, camFollow),
-          lerp(narrow ? 3.8 : 3.25, -12.6, camFollow),
+          lerp(lerp(start.x, stanceX * 0.42 + 0.42, approach), 0.25, followBall),
+          lerp(lerp(start.y, 3.15, approach), 1.38, followBall),
+          lerp(lerp(start.z, 6.75, approach), -12.2, followBall),
         ),
-        V(lerp(stanceX * 0.25, 0, camFollow), 0.52, lerp(-5.5, -17.2, camFollow)),
-        (narrow ? 56 : 42) - (impact >= 0 && rollTime - impact < 0.25 ? 6 : 0),
+        V(lerp(center, 0, followBall), 0.76, lerp(-6, -17.2, followBall)),
+        lerp(fov, narrow ? 55 : 39, followBall),
       );
-
       const { total } = computeBowlingScore(frames);
       ctx.hud({
-        badge: watching
-          ? `Frame ${bowler?.frame} / 5`
-          : `Round ${roundIdx + 1} / ${TOTAL_ROUNDS} · Roll ${rollInRound + 1}`,
-        primary: `${watching ? bowler?.score : total + bonus} pts`,
-        secondary: watching ? '' : names[selection] + (goldRound() ? ' · Gold pin +15' : ''),
+        badge: match.self?.done
+          ? 'Finished'
+          : 'Frame ' + (roundIdx + 1) + ' / 5 · Roll ' + (rollInRound + 1),
+        primary: (match.self?.score ?? total + bonus) + ' pts',
+        secondary: names[selection] + (goldRound() ? ' · Gold pin +15' : ''),
         hint:
-          watching || rollTime >= 0
+          waiting || rollTime >= 0
             ? ''
             : beat === 0
               ? touch
                 ? 'Tap to set position'
-                : 'Position · A/D or slide, then tap or Space'
+                : 'A/D to move · Space to set position'
               : beat === 1
                 ? aimHint + ' · ' + Math.round(hook * 100) + '%'
-                : 'Release or tap in the gold',
-        power: rollTime < 0 && (watching ? spectatorData?.[91] === 2 : holding) ? power : undefined,
+                : 'Release in the gold',
+        power: rollTime < 0 && holding ? power : undefined,
       });
-
-      if (watching || match.paused) return;
+      if (waiting) return;
       sendLane();
       if (rollTime >= 0) rollTime += dt;
       if (tallied && rollTime - tallyTime > 0.34) {
@@ -1210,7 +1057,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         perfect,
         bonus,
         streak,
-        player: [playerX, playerZ],
+        player: ctx.player.root.position.toArray(),
       };
     },
   };

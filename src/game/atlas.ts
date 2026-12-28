@@ -16,64 +16,64 @@ type Stop = {
 export const destinations: Stop[] = [
   {
     id: 'homes',
-    name: 'Pine Meadow',
-    tip: 'Build & decorate homes',
+    name: 'Homes',
+    tip: 'Build & decorate',
     group: 'homes',
     pin: [12.5, 44.5],
     pose: [-51, 10, -1.5, 1.25, -2.5, 21, 0.8, 0.43, 50],
   },
   {
     id: 'park',
-    name: 'Northstar Games',
-    tip: 'Bowling, archery & skiing',
+    name: 'Games Park',
+    tip: 'Bowling, archery, skiing',
     group: 'games',
     pin: [20.5, 34.8],
     pose: [-43, -26, 0, 2.6, -6, 24, 1.25, 0, 50],
   },
   {
     id: 'market',
-    name: 'Winter Market',
-    tip: 'Parcel rush minigame',
+    name: 'Market',
+    tip: 'Parcel game',
     group: 'games',
     pin: [54, 19.5],
     pose: [market.x, market.z + 3.9, 0, 2, -3.3, 15, 1.26, 0, 47],
   },
   {
     id: 'curling',
-    name: 'Curling Rink',
-    tip: 'Slide three stones',
+    name: 'Curling',
+    tip: 'Ice curling',
     group: 'games',
     pin: [91.5, 62],
     pose: [curling.x, curling.z + 8, 0, 0.6, -7, 21, 0.83, 0.36, 46],
   },
   {
     id: 'bells',
-    name: 'Bell Grove',
-    tip: 'Echo the bells',
+    name: 'Bells',
+    tip: 'Bell memory',
     group: 'games',
     pin: [87.8, 93],
     pose: [bells.x, bells.z + 3.6, 0, 2.7, -3.1, 13.6, 1.28, 0, 46],
   },
   {
     id: 'cottage',
-    name: 'Grand Nest Lodge',
-    tip: 'Great room, photos & workshop',
+    name: 'Lodge',
+    tip: 'Hearth & workshop',
     group: 'places',
     pin: [50, 56],
     pose: [0, -3.1, 0, 5.72, -5, 23.8, 1.492, 0, 44],
   },
   {
     id: 'village',
-    name: 'West Lane',
-    tip: 'Activity cottages & deliveries',
+    name: 'Cottages',
+    tip: 'West cottages',
     group: 'places',
     pin: [30.5, 56.8],
     pose: [-20, 4.4, -6, 2.4, -5.97, 24, 1.29, 0.91, 46],
   },
   {
     id: 'lake',
-    name: 'Mirror Lake',
-    tip: 'Skate, spin & ice fish',
+    name: 'Skating Lake',
+    tip: 'Skate & fish',
     group: 'places',
     pin: [73.5, 50],
     pose: [14, 5.1, 8, 1.1, -5.8, 26, 1.22, -0.9, 48],
@@ -81,46 +81,82 @@ export const destinations: Stop[] = [
   {
     id: 'wishing',
     name: 'Wishing Tree',
-    tip: 'Hang a star & read wishes',
+    tip: 'Make a wish',
     group: 'places',
     pin: [33.5, 90.5],
     pose: [-23.8, 29.16, -0.2, 5.18, -4.9, 21.5, 1.315, 0.065, 45],
   },
   {
     id: 'bonfire',
-    name: 'Bonfire Camp',
-    tip: 'Fire, 4 swings & cocoa',
+    name: 'Bonfire',
+    tip: 'Fire & playground',
     group: 'places',
     pin: [72.5, 90.5],
-    pose: [23.1, 28, 2.74, 1.32, -2.85, 13.2, 1.09, 0.21, 45],
+    pose: [23.52, 28.72, 2.33, 1.44, 7.08, 20.4, 1.1, -0.16, 48],
   },
   {
     id: 'overlook',
-    name: 'Aurora Overlook',
-    tip: 'Release lanterns & ring bell',
+    name: 'Lookout',
+    tip: 'Lanterns & bell',
     group: 'places',
     pin: [49.8, 92.2],
     pose: [0, 32.4, 0, -0.94, -10, 34, 1.125, 0, 61],
   },
+  {
+    id: 'rail',
+    name: 'Train Station',
+    tip: 'Ride the train',
+    group: 'places',
+    pin: [28, 86],
+    pose: [136, 71.4, 0, 1.25, 2.45, 16, 1.18, Math.PI + 0.43, 49],
+  },
+  {
+    id: 'ice',
+    name: 'Fishing Lake',
+    tip: 'Ice fishing',
+    group: 'games',
+    pin: [30, 49],
+    pose: [145, -40.5, 0, 1.1, -2, 12, 1.17, -0.39, 48],
+  },
+  {
+    id: 'fort',
+    name: 'Snow Fort',
+    tip: 'Snowball battle',
+    group: 'games',
+    pin: [51, 74],
+    pose: [218, 27, 4, 1.6, 0, 13, 1.16, -Math.PI / 2, 49],
+  },
+  {
+    id: 'sled',
+    name: 'Sled Hill',
+    tip: 'Downhill sledding',
+    group: 'games',
+    pin: [74, 34],
+    pose: [282, -69, 0, 0.5, 3.6, 11, 1.12, Math.PI, 51],
+  },
 ];
+
+const eastern = (p: Point) => p.x >= 99;
 
 type Point = { x: number; z: number };
 type Visitor = Point & { id: string; name: string; place: string; color: string };
-const anchors = destinations.map(({ id, pose, pin }) => {
-  const pos = (
-    {
-      cottage: landmarks.cottage,
-      market,
-      curling,
-      bells,
-      bonfire: landmarks.bonfire,
-      lake: landmarks.lake,
-      wishing: landmarks.wishingTree,
-      overlook: landmarks.overlook,
-    } as Record<string, Point>
-  )[id] ?? { x: pose[0], z: pose[1] };
-  return [pos.x, pos.z, ...pin];
-});
+const anchors = destinations
+  .filter((s) => s.pose[0] < 99)
+  .map(({ id, pose, pin }) => {
+    const pos = (
+      {
+        cottage: landmarks.cottage,
+        market,
+        curling,
+        bells,
+        bonfire: landmarks.bonfire,
+        lake: landmarks.lake,
+        wishing: landmarks.wishingTree,
+        overlook: landmarks.overlook,
+      } as Record<string, Point>
+    )[id] ?? { x: pose[0], z: pose[1] };
+    return [pos.x, pos.z, ...pin];
+  });
 anchors.push(
   [-120, -80, 2, 3],
   [-120, 75, 2, 96],
@@ -132,11 +168,11 @@ anchors.push(
   [0, -80, 53, 4],
   [0, -3, 50, 65],
 );
+
 export function mapPoint({ x, z }: Point) {
   let left = 0,
     top = 0,
     total = 0;
-  // Blend local affine estimates so walking through an anchor keeps moving the pin.
   for (const [u, v, l, t] of anchors) {
     const dx = x - u,
       dz = z - v,
@@ -147,12 +183,20 @@ export function mapPoint({ x, z }: Point) {
   }
   return [Math.max(2, Math.min(98, left / total)), Math.max(5, Math.min(96, top / total))];
 }
+
+function eastMapPoint({ x, z }: Point): [number, number] {
+  const left = Math.max(8, Math.min(92, 10 + (x - 95) * 0.345));
+  const top = Math.max(20, Math.min(89, 27 + (z + 98) * 0.342));
+  return [left, top];
+}
+
 export function zone(p: Point) {
-  if (inMeadow(p.x, p.z)) return 'Pine Meadow';
-  if (lakeDistanceNorm(p.x, p.z) <= 1) return 'Mirror Lake';
+  if (inMeadow(p.x, p.z)) return 'Homes';
+  if (lakeDistanceNorm(p.x, p.z) <= 1) return 'Skating Lake';
   const dist = ({ pose: [x, z] }: Stop) => Math.hypot(x - p.x, z - p.z);
   return destinations.reduce((a, b) => (dist(a) < dist(b) ? a : b)).name;
 }
+
 export function villageAtlas(
   dialog: HTMLDialogElement,
   act: (id: string, follow: boolean) => void,
@@ -169,13 +213,13 @@ export function villageAtlas(
     const button = document.createElement('button');
     button.dataset.waypoint = id;
     button.dataset.group = group;
-    button.setAttribute('aria-label', 'Travel to ' + name + ' · ' + tip);
+    button.setAttribute('aria-label', name + ' · ' + tip);
     const number = document.createElement('b');
     number.textContent = String(i + 1);
     const title = document.createElement('span');
     title.textContent = name;
     const description = document.createElement('small');
-    description.textContent = tip;
+    description.textContent = '';
     title.appendChild(description);
     button.append(number, title);
     const marker = button.cloneNode(true) as HTMLButtonElement;
@@ -183,7 +227,7 @@ export function villageAtlas(
     marker.style.left = pin[0] + '%';
     marker.style.top = pin[1] + '%';
     const preview = () => {
-      tipSlot.textContent = name + ': ' + tip;
+      tipSlot.textContent = tip;
     };
     const restore = () => {
       tipSlot.textContent = '';
@@ -196,6 +240,35 @@ export function villageAtlas(
     nav.append(button);
     return { id, name, button, marker };
   });
+
+  let east = false;
+  const sheet = dialog.querySelector<HTMLButtonElement>('#rangeSheet')!;
+  const trailBtn = dialog.querySelector<HTMLButtonElement>('#showTrail');
+  const original = image.src,
+    description = image.alt;
+
+  function selectSheet(showEast: boolean) {
+    east = showEast;
+    sheet.textContent = east ? '← Village' : 'East Valley →';
+    dialog.querySelector('h2')!.textContent = east ? 'East Valley' : 'Village';
+    image.src = east ? './assets/east-valley.webp' : original;
+    image.alt = east
+      ? 'East Valley map: Fishing Lake, Sled Hill, Snow Fort, and Train Station.'
+      : description;
+    if (trailBtn) trailBtn.hidden = east;
+    entries.forEach(({ marker, button }, i) => {
+      marker.hidden = button.hidden = destinations[i].pose[0] >= 99 !== east;
+    });
+    tipSlot.textContent = '';
+  }
+
+  let visitorsNow: Visitor[] = [];
+  sheet.onclick = () => {
+    selectSheet(!east);
+    live(visitorsNow);
+  };
+  selectSheet(false);
+
   const strip = dialog.querySelector<HTMLElement>('#mapFriends')!,
     list = strip.querySelector('div')!,
     actions = dialog.querySelector<HTMLElement>('#findFriend')!;
@@ -213,7 +286,9 @@ export function villageAtlas(
     selected = '';
     actions.hidden = true;
   });
+
   function live(visitors: Visitor[]) {
+    visitorsNow = visitors;
     for (const [id, { pin, chip }] of pins)
       if (!visitors.some((v) => v.id === id)) {
         pin.remove();
@@ -224,7 +299,10 @@ export function villageAtlas(
     strip.hidden = visitors.length < 2;
     const width = atlas.clientWidth || 800,
       height = atlas.clientHeight || (width * 2) / 3;
-    const points = destinations.map(({ pin: [u, v] }) => [(u * width) / 100, (v * height) / 100]);
+    const points = destinations
+      .filter((s) => s.pose[0] >= 99 === east)
+      .map(({ pin: [u, v] }) => [(u * width) / 100, (v * height) / 100]);
+    const landmarkCount = points.length;
     for (const v of visitors) {
       const me = v.id === 'you';
       let item = pins.get(v.id);
@@ -268,7 +346,9 @@ export function villageAtlas(
       }
       pin.setAttribute('aria-pressed', String(selected === v.id));
       chip.setAttribute('aria-pressed', String(selected === v.id));
-      const [l, t] = mapPoint(v);
+      pin.hidden = eastern(v) !== east;
+      if (pin.hidden) continue;
+      const [l, t] = east ? eastMapPoint(v) : mapPoint(v);
       let x = 0,
         y = 0;
       const compact = width < 540;
@@ -277,11 +357,11 @@ export function villageAtlas(
         x = Math.min(width - 36, Math.max(36, (l * width) / 100 + radius * Math.sin(i * 2.4)));
         y = Math.min(
           height - 20,
-          Math.max(18, (t * height) / 100 - 24 + radius * Math.cos(i * 2.4)),
+          Math.max(18, (t * height) / 100 - 26 + radius * Math.cos(i * 2.4)),
         );
         const clear = points.every(([a, b], idx) => {
-          const isLandmark = idx < destinations.length;
-          if (isLandmark && !compact) return Math.abs(x - a) > 74 || Math.abs(y - b) > 30;
+          const isLandmark = idx < landmarkCount;
+          if (isLandmark && !compact) return Math.abs(x - a) > 74 || Math.abs(y - b) > 32;
           return Math.hypot(x - a, y - b) > 34;
         });
         if (clear) break;
@@ -297,11 +377,13 @@ export function villageAtlas(
     }
     actions.hidden = !selected;
   }
+
   return {
     live,
     open(p: Point, occupied: number) {
+      selectSheet(eastern(p));
       const near = zone(p);
-      location.textContent = 'Near ' + near;
+      location.textContent = near;
       tipSlot.textContent = '';
       for (const { name, button, marker } of entries) {
         const isCurrent = name === near;
@@ -309,10 +391,9 @@ export function villageAtlas(
         marker.classList.toggle('current', isCurrent);
         for (const b of [button, marker]) {
           if (b.dataset.waypoint === 'homes') {
-            const tip =
-              occupied < lots.length ? lots.length - occupied + ' open' : 'All plots taken';
+            const tip = occupied < lots.length ? lots.length - occupied + ' open' : 'Full';
             b.querySelector('small')!.textContent = tip;
-            b.setAttribute('aria-label', 'Travel to Pine Meadow · Build & decorate homes · ' + tip);
+            b.setAttribute('aria-label', 'Homes · ' + tip);
           }
         }
       }

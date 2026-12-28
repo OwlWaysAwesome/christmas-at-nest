@@ -576,7 +576,7 @@ const { chromium } = require('playwright-core'),
       await design();
       await shot('ready', 1300);
       assert.equal(await p.isDisabled('#buildPlaceBtn'), true);
-      assert.match((await state()).builds.ghost.reason, /Pine Meadow/);
+      assert.match((await state()).builds.ghost.reason, /Homes/);
       await click('#findPlot');
       await until(() => window.__nest.interactLabel === 'Preview home');
       await press('f');

@@ -1,4 +1,5 @@
-import { speak, cleanLine, heat, swingX, swingZ, porchNear } from './play.mjs';
+import {createAdventures} from './adventures.mjs';
+import { speak, cleanLine, heat, swingX, swingZ, porchNear, rideState } from './play.mjs';
 import { bounds, siteError } from './valley.mjs';
 import { createMatchHub } from './matches.mjs';
 import { createSocialHub } from './social.mjs';
@@ -65,6 +66,10 @@ function remember(p) {
 }
 const games = createMatchHub(livePlayers, broadcast, computeBonfireCount);
 const social = createSocialHub(livePlayers, broadcast);
+const adventures=createAdventures(livePlayers,(p,msg)=>{
+  if(p.ws.readyState===1)p.ws.send(JSON.stringify(msg));
+});
+setInterval(()=>adventures.tick(Date.now()),60).unref();
 
 function corsHeaders(req) {
   const origin = req.headers.origin;
@@ -715,6 +720,7 @@ wss.on('connection', (ws) => {
           // ignore
         }
         remember(prev);
+        adventures.leave(prev);
         games.exit(prev);
         social.leave(prev);
         livePlayers.delete(uid);
@@ -775,6 +781,7 @@ wss.on('connection', (ws) => {
       ws.send(
         JSON.stringify({
           type: 'welcome',
+          epoch:Date.now(),
           selfId: publicId,
           heat: heat(player),
           spawn: { x: player.state.x, z: player.state.z },
@@ -787,6 +794,7 @@ wss.on('connection', (ws) => {
         }),
       );
 
+      adventures.publish(player);
       broadcast({ type: 'player:join', player: serializePlayer(player), bonfireCount }, uid);
       return;
     }
@@ -804,12 +812,14 @@ wss.on('connection', (ws) => {
       return;
     }
     if (msg.type === 'sport') {
-      if (msg.phase === 'watch') social.leave(player);
+      if (msg.phase === 'watch') {social.leave(player);adventures.leave(player);}
       games.receive(player, msg);
+      if(msg.phase==='exit')adventures.publish(player);
       return;
     }
     if (player.venue) return;
     const at = Date.now();
+    if(msg.type==='range')return adventures.receive(player,msg,at);
     if (msg.type === 'chat') {
       const line = speak(player, msg.text, at);
       if (line) broadcast(line);
@@ -905,7 +915,7 @@ wss.on('connection', (ws) => {
 
       const s = player.state;
       if (Number.isFinite(msg.x)) s.x = Math.max(bounds.west, Math.min(bounds.east, msg.x));
-      if (Number.isFinite(msg.y)) s.y = Math.max(-2, Math.min(24, msg.y));
+      if (Number.isFinite(msg.y)) s.y = Math.max(-2, Math.min(32, msg.y));
       if (Number.isFinite(msg.z)) s.z = Math.max(bounds.north, Math.min(bounds.south, msg.z));
       if (Number.isFinite(msg.yaw)) s.yaw = msg.yaw;
       if (Number.isFinite(msg.vx)) s.vx = Math.max(-12, Math.min(12, msg.vx));
@@ -945,6 +955,9 @@ wss.on('connection', (ws) => {
             : 0;
         }
       }
+      s.ride = rideState(player, msg.ride, livePlayers.values());
+      if (s.ride) s.busy = true;
+      else if (msg.ride) ws.send(JSON.stringify({ type: 'rideUnavailable' }));
       s.cocoa = !!msg.cocoa;
       const previousLevel = s.mischief;
       const currentHeat = heat(player);
@@ -999,6 +1012,7 @@ wss.on('connection', (ws) => {
     const current = livePlayers.get(authedUid);
     if (current && current.ws === ws) {
       remember(current);
+      adventures.leave(current);
       games.exit(current);
       social.leave(current);
       livePlayers.delete(authedUid);

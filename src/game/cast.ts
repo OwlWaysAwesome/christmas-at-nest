@@ -102,11 +102,16 @@ function behindBuilding(sprite: T.Sprite, camera: T.PerspectiveCamera) {
     if (blocked(localSight.copy(sight).applyMatrix4(house.inverse), house.bounds)) return true;
   return false;
 }
-export function fadeName(sprite: T.Sprite, distance: number, camera: T.PerspectiveCamera) {
+export function fadeName(
+  sprite: T.Sprite,
+  distance: number,
+  camera: T.PerspectiveCamera,
+  village = true,
+) {
   const opacity = 1 - T.MathUtils.smoothstep(distance, 2.1, 3.25);
   sprite.visible = opacity > 0.015;
   if (!sprite.visible) return;
-  if (behindBuilding(sprite, camera)) {
+  if (village && behindBuilding(sprite, camera)) {
     sprite.visible = false;
     return;
   }
@@ -227,7 +232,7 @@ export class Actor {
       this.baseOffsetY +
       (this.nameShown ? 0.26 + distance * factor * 19 : 0) +
       0.035 * Math.sin(age * 0.004);
-    sp.visible = this.model.visible && d < 26 && !behindBuilding(sp, camera);
+    sp.visible = this.model.visible && d < 26 && (!this.village || !behindBuilding(sp, camera));
     if (!sp.visible) return;
     const pop = 1 - Math.exp(-age * 0.021) * Math.cos(age * 0.025);
     const scale = pop * factor * Math.min(0.49, innerWidth / 700);
@@ -236,6 +241,7 @@ export class Actor {
     sp.material.opacity =
       Math.min(1, (this.speechLife - age) / 440) * (this.typing ? this.dots : 1);
   }
+  village = true;
   upstairs = false;
   readonly root = new T.Group();
   readonly mixer: T.AnimationMixer | null;
@@ -257,6 +263,9 @@ export class Actor {
   private bank = 0;
   private pitchLean = 0;
   private baseOffsetY: number;
+  get liftHeight() {
+    return this.model.position.y - this.baseOffsetY - (this.isFlying ? 0.58 : 0);
+  }
   floorHeight?: number;
 
   constructor(
@@ -371,6 +380,7 @@ export class Actor {
       label,
       viewer === this.root.position ? Infinity : viewer.distanceTo(this.root.position) / rangeScale,
       camera,
+      this.village,
     );
   }
   updateShadow(viewer: T.Vector3) {

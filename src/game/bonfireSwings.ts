@@ -88,18 +88,18 @@ export function bonfireSwings(
     dt: number,
     pump = false,
     brake = false,
-    remote?: PlayerNetState,
+    source?: PlayerNetState | 'guest',
   ) {
     const bay = bays[index],
       prev = bay.v;
-    if (remote) {
+    if (source && source !== 'guest') {
       bay.a = T.MathUtils.damp(
         bay.a,
-        (remote.swingAngle ?? 0) + 0.04 * (remote.swingVelocity ?? 0),
+        (source.swingAngle ?? 0) + 0.04 * (source.swingVelocity ?? 0),
         18,
         dt,
       );
-      bay.v = remote.swingVelocity ?? 0;
+      bay.v = source.swingVelocity ?? 0;
     } else {
       const drive =
         pump && !brake && !(bay.a * bay.v >= 0 && Math.abs(bay.a) > 0.64)
@@ -111,11 +111,11 @@ export function bonfireSwings(
       );
       if (bay.v * bay.a > 0) bay.v = T.MathUtils.clamp(bay.v, -cap, cap);
       bay.a = T.MathUtils.clamp(bay.a + bay.v * dt, -1.28, 1.28);
-      if (prev * bay.v <= 0 && Math.abs(bay.a) > 0.33) {
+      if (!source && prev * bay.v <= 0 && Math.abs(bay.a) > 0.33) {
         audio.cue('creak');
         if (Math.abs(bay.a) > 0.88) burst(seat.x, seat.y, seat.z, 9);
       }
-      if (Math.abs(bay.v) > 1.54 && Math.abs(prev) <= 1.54) audio.cue('rush');
+      if (!source && Math.abs(bay.v) > 1.54 && Math.abs(prev) <= 1.54) audio.cue('rush');
     }
     bay.pivot.rotation.x = bay.a;
     bay.pivot.localToWorld(seat.set(0, -length + 0.052, 0));

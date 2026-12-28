@@ -1,20 +1,6 @@
 import * as T from 'three';
-import {
-  at,
-  bake,
-  box,
-  haze,
-  lamp,
-  mesh,
-  palette,
-  part,
-  puff,
-  type Palette,
-} from '../../world/timber';
 import { firLayer } from '../../world/fir';
-import { contact } from '../yard';
 import type { WorldBuildContext } from '../../world/types';
-import type { ExitDoorHandle } from './events';
 
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 export const { sin, cos, PI } = Math;
@@ -216,7 +202,14 @@ export function createNestVenueAtmosphere(root: T.Group, indoors: boolean) {
 
   // Primary lighting coupled to Nest twilight moon or warm interior hearth
   const keyLight = new T.DirectionalLight(indoors ? '#ffdfb8' : '#b9dbff', indoors ? 0.95 : 1.38);
-  keyLight.position.copy(indoors ? V(6, 14, 10) : sunDir.clone().multiplyScalar(55).add(V(0, 24, 0)));
+  keyLight.position.copy(
+    indoors
+      ? V(6, 14, 10)
+      : sunDir
+          .clone()
+          .multiplyScalar(55)
+          .add(V(0, 24, 0)),
+  );
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(1024, 1024);
   keyLight.shadow.camera.left = -28;
@@ -251,7 +244,11 @@ export function createNestVenueAtmosphere(root: T.Group, indoors: boolean) {
       }
       if (!indoors) {
         // Keep shadow frustum anchored around camera/player for crisp shadows even on endless ski slope
-        keyLight.target.position.set(camera.position.x, camera.position.y - 2, camera.position.z - 12);
+        keyLight.target.position.set(
+          camera.position.x,
+          camera.position.y - 2,
+          camera.position.z - 12,
+        );
         keyLight.position
           .copy(keyLight.target.position)
           .addScaledVector(sunDir, 44)
@@ -278,7 +275,6 @@ export function buildNestPineMaterial(ctx: WorldBuildContext) {
 }
 
 export function buildNestPinePrototype(ctx: WorldBuildContext) {
-  const m = palette(ctx);
   const foliageMat = buildNestPineMaterial(ctx);
   const trunkMat = new T.MeshStandardMaterial({
     color: '#4e3c32',
@@ -290,150 +286,38 @@ export function buildNestPinePrototype(ctx: WorldBuildContext) {
   );
   const trunkGeo = new T.CylinderGeometry(0.14, 0.27, 2.8, 7);
 
-  function createSingleTree(scale = 1, rotY = 0) {
-    const g = new T.Group();
-    const tr = new T.Mesh(trunkGeo, trunkMat);
-    tr.position.y = 1.2 * scale;
-    tr.scale.setScalar(scale);
-    tr.castShadow = true;
-    tr.receiveShadow = true;
-    g.add(tr);
-    for (let j = 0; j < tiers.length; j++) {
-      const lm = new T.Mesh(tiers[j], foliageMat);
-      lm.position.y = scale * (1.42 + j * 1.035);
-      lm.rotation.y = rotY + j * 0.45;
-      lm.scale.setScalar(scale);
-      lm.castShadow = true;
-      lm.receiveShadow = true;
-      g.add(lm);
-    }
-    return g;
-  }
-
-  return { m, foliageMat, trunkMat, tiers, trunkGeo, createSingleTree };
-}
-
-/**
- * Handcrafted timber ribbon/garland matching Grand Nest Lodge.
- */
-export function buildGarland(g: T.Group, m: Palette, x: number, y: number, z: number, w: number) {
-  const pts: T.Vector3[] = [];
-  for (let i = 0; i <= 16; i++) {
-    const u = i / 16;
-    const pt = new T.Vector3(x + w * (u - 0.5), y - 0.24 * Math.sin(u * PI), z);
-    pts.push(pt);
-    if (i % 2 === 0) puff(g, i % 6 === 0 ? m.red : m.light, pt.x, pt.y - 0.08, z + 0.09, 0.068);
-  }
-  mesh(g, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 16, 0.095, 7), m.pine, 0, 0, 0);
-}
-
-/**
- * Physical Exit Door back to the snowy village!
- * Matches the Nest cottage front doors: weathered timber frame, wreath, brass knob,
- * glowing snowy village exterior light behind the hinged leaf, and subtle carved wood sign.
- * Walking up to the open doorway swings it open and stepping through exits cleanly to West Lane.
- */
-export function buildExitDoor(
-  parent: T.Group,
-  m: Palette,
-  halo: T.Texture,
-  shadowTex: T.Texture,
-  x: number,
-  y: number,
-  z: number,
-  rotY: number,
-  doorColor: T.Material,
-  labelText = 'Exit to Village',
-): ExitDoorHandle {
-  const group = part(parent, x, y, z, rotY);
-  group.name = 'ExitDoorToVillage';
-
-  const w = 1.48;
-  const h = 2.42;
-
-  // Frame, stone sill & cool-moonlit snowy exterior glow behind the swinging door
-  box(group, m.stone, 0, 0.08, 0.22, w + 0.72, 0.16, 0.72, 0.04);
-  box(group, m.trim, -w / 2 - 0.14, h / 2, 0, 0.24, h + 0.32, 0.34, 0.04);
-  box(group, m.trim, w / 2 + 0.14, h / 2, 0, 0.24, h + 0.32, 0.34, 0.04);
-  box(group, m.trim, 0, h + 0.14, 0, w + 0.56, 0.28, 0.36, 0.05);
-
-  // Soft snowy moonlit doorway portal glow behind the hinged leaf (feels like opening onto winter night!)
-  const outsideGlowMat = new T.MeshBasicMaterial({ color: new T.Color(0.88, 1.15, 1.52) });
-  mesh(group, new T.PlaneGeometry(w - 0.06, h - 0.06), outsideGlowMat, 0, h / 2, -0.06);
-
-  // Hinged wooden door leaf with pine wreath and brass handle
-  const hinge = part(group, -w / 2, 0, 0.04);
-  const leaf = part(hinge, w / 2, 0, 0);
-  box(leaf, doorColor, 0, h / 2, 0, w, h, 0.14, 0.04);
-  for (const s of [-1, 1]) {
-    box(leaf, m.trim, s * w * 0.23, h * 0.25, 0.08, w * 0.38, h * 0.36, 0.05, 0.02);
-    box(leaf, m.trim, s * w * 0.23, h * 0.68, 0.08, w * 0.38, h * 0.3, 0.05, 0.02);
-  }
-  // Wreath on door
-  const wreath = part(leaf, 0, h * 0.69, 0.13);
-  wreath.scale.setScalar(0.24);
-  mesh(wreath, new T.TorusGeometry(1, 0.28, 9, 28), m.pine, 0, 0, 0);
-  for (let i = 0; i < 10; i++) {
-    const a = (i * PI * 2) / 10;
-    puff(wreath, i % 2 ? m.red : m.gold, sin(a), cos(a), 0.25, 0.17);
-  }
-  puff(leaf, m.gold, w * 0.36, h * 0.44, 0.14, 0.072);
-  bake(leaf);
-
-  // Warm lantern over doorway + carved timber plaque
-  lamp(group, m, w / 2 + 0.42, h - 0.25, 0.26, 0.84);
-  haze(group, halo, w / 2 + 0.42, h - 0.25, 0.42, 2.2, 2.2, 0.68);
-  const doorLight = at(group, new T.PointLight('#ffbb68', 9, 8, 1.6), 0, h + 0.2, 0.9);
-  doorLight.castShadow = false;
-
-  const { tex } = makeCanvasTexture(512, 128, (c) => {
-    c.fillStyle = '#241815';
-    c.fillRect(0, 0, 512, 128);
-    c.strokeStyle = '#d9a65b';
-    c.lineWidth = 6;
-    c.strokeRect(8, 8, 496, 112);
-    c.fillStyle = '#fff1cc';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.font = '600 46px Fredoka, Nunito, sans-serif';
-    c.fillText(labelText, 256, 66, 440);
-  });
-  box(group, m.trim, 0, h + 0.54, 0.08, 1.84, 0.48, 0.1, 0.025);
-  mesh(
-    group,
-    new T.PlaneGeometry(1.72, 0.4),
-    new T.MeshStandardMaterial({ map: tex, roughness: 0.72 }),
-    0,
-    h + 0.54,
-    0.136,
-  );
-
-  // Subtle floor mat inside threshold
-  box(group, m.oak, 0, 0.03, 0.68, 1.44, 0.04, 0.76, 0.015);
-  const pad = contact(shadowTex, 2.4, 1.4, 0.42);
-  at(group, pad, 0, 0.015, 0.55);
-
-  const worldPos = new T.Vector3(x, y, z);
-  let openAmt = 0;
-  let armed = false;
-
-  return {
-    group,
-    interactive: leaf,
-    hinge,
-    position: worldPos,
-    update(dt: number, playerPos: T.Vector3, instant = false) {
-      const d = Math.hypot(playerPos.x - worldPos.x, playerPos.z - worldPos.z);
-      // Arm auto-exit once player has been at least 1.55m away from the door (so spawning inside doesn't instantly exit!)
-      if (d > 1.55) armed = true;
-      const near = d < 2.05;
-      const target = near ? 1 : 0;
-      openAmt = instant ? target : clamp(openAmt + (target > openAmt ? 1 : -1) * dt * 3.1, 0, 1);
-      // Swing outward toward the snowy village so the leaf never blocks the interior camera!
-      hinge.rotation.y = openAmt * 1.28;
-      const crossed = armed && d < 0.96;
-      return { near, crossed };
-    },
+  // Share geometry across the park and all recycled trail sections. Keep
+  // each section independently cullable, with six draw calls for all its trees.
+  return function plant(parent: T.Group, capacity: number) {
+    const layers = [trunkGeo, ...tiers].map((geometry, i) => {
+      const trees = new T.InstancedMesh(geometry, i ? foliageMat : trunkMat, capacity);
+      trees.receiveShadow = trees.castShadow = true;
+      parent.add(trees);
+      return trees;
+    });
+    let count = 0;
+    const matrix = new T.Matrix4();
+    return {
+      add(x: number, y: number, z: number, size: number, yaw: number) {
+        layers.forEach((layer, i) => {
+          const h = i ? 1.42 + (i - 1) * 1.035 : 1.2;
+          matrix
+            .makeRotationY(yaw + (i - 1) * 0.45)
+            .scale(V(size, size, size))
+            .setPosition(x, y + h * size, z);
+          layer.setMatrixAt(count, matrix);
+        });
+        count++;
+      },
+      commit() {
+        for (const layer of layers) {
+          layer.count = count;
+          layer.instanceMatrix.needsUpdate = true;
+          layer.computeBoundingSphere();
+        }
+        count = 0;
+      },
+    };
   };
 }
 

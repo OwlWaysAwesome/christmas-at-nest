@@ -54,8 +54,8 @@ export function blocksSegment(a: Spot, b: Spot, x: number, z: number, radius: nu
   const u = T.MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return (a.x + dx * u - x) ** 2 + (a.z + dz * u - z) ** 2 < radius * radius;
 }
-function route(from: Spot, to: Spot, blocks: number[][]) {
-  const nodes = [from, ...corners, to];
+export function walkingRoute(from: Spot, to: Spot, blocks: number[][], links = corners) {
+  const nodes = [from, ...links, to];
   const cost = nodes.map(() => Infinity),
     prev = nodes.map(() => -1);
   const done = new Set<number>();
@@ -163,7 +163,7 @@ export function villageBreaks(
       let joined = false;
       for (const { worker } of options) {
         const at = worker.actor.root.position;
-        const path = route(point(at.x, at.z), target, blocks);
+        const path = walkingRoute(point(at.x, at.z), target, blocks);
         if (!path) continue;
         walkers.push({
           worker,

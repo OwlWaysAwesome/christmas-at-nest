@@ -14,12 +14,33 @@ Walk north into the Grand Nest Lodge. The door swings inward when you approach. 
 
 Open the map to travel to the cottages on West Lane, skate on Mirror Lake, send an anonymous wish at the Wishing Tree, sit at the bonfire, or see the whole valley from Aurora Overlook. All 11 destinations are connected on foot. Try crossing the arched bridge and ringing the bell on the ridge.
 
+## East Valley
+
+Walk east past Bells or Skating Lake through the timber gateways, or open the map (**Tab**) and select **East Valley** to travel directly. Both **Village** and **East Valley** use simplified hand-painted watercolor maps (`public/assets/nest-valley.webp` and `public/assets/east-valley.webp`) with concise place names (**Lodge**, **Cottages**, **Skating Lake**, **Wishing Tree**, **Bonfire**, **Lookout**, **Homes**, **Games Park**, **Market**, **Curling**, **Bells**, **Train Station**, **Fishing Lake**, **Snow Fort**, and **Sled Hill**).
+
+- **Dynamic sky and weather**: Shared eight-minute day and night cycle with sunrise, warm daylight, sunset, starlight, animated northern lights, snowfall, and blizzards synchronized across multiplayer clients.
+- **Valley Express**: Four animated steam trains circulate continuously across **Train Station**, **Snow Fort**, **Sled Hill**, and **Fishing Lake** with eight passenger seats per train. Press **F** on a platform to board, ride with friends, and press **F** again to step off at the next stop.
+- **Sled Hill**: Steer curved alpine toboggans through eight numbered slalom gates and two sculpted snow jump ramps. Steer with **A/D**, tuck with **W**, brake with **S**, jump with **Space** or **F**, and take the summit lift back to the top. Other players riding the slope remain visible.
+- **Snow Fort**: Join Red vs. Blue multiplayer snowball battles (or practice solo against the animated snowman). Press **F** to throw, **Space** to jump incoming snowballs, and **Y** (or tap **Wall**) to build breakable snow cover. First team to five hits wins timber rewards.
+- **Fishing Lake**: Walk onto the natural frozen pond near the log angler's cabin and wooden pier, then press **F** at any of the three ice holes to cast. Watch the float dip, press **F** to hook, and tap **F** three times to reel in silver trout, arctic grayling, lake whitefish, or rare aurora char during the northern lights.
+- **Memories**: Press **C** (or open **Menu → Postcard**) to frame and save private postcards to local IndexedDB storage. Open **Memories** to write captions, track sledding and fishing bests, download or delete photos, and pin a favorite photo to display in a wooden frame on your home porch.
+
+Run `node --test tools/range.test.mjs` for the shared train and Snow Fort rules. With Vite running on port 5193, run:
+
+```sh
+NEST_TEST_URL=http://127.0.0.1:5193/ node tools/range.cjs solo
+NEST_TEST_URL=http://127.0.0.1:5193/ node tools/range.cjs tour
+NEST_TEST_URL=http://127.0.0.1:5193/ node tools/range.cjs ice
+NEST_TEST_URL=http://127.0.0.1:5193/ node tools/range.cjs pair
+```
+
 ## Playing with friends
 
 - Open the map with **Tab**. Choose a live pin or a name in **Friends in Nest** to travel nearby or follow the compass. Indoor visits take you to the porch.
 - Press **Enter** or **/** to type up to 90 characters. **Enter** sends a bubble and **Esc** cancels. Try saying “hoot” near the Wishing Tree.
 - Press **X** for a mitten bonk. Hit back within six seconds with **X** or **T** for free revenge. Repeat bonks bring a snow cloud and then a coal crown. Wave to a friend with **E** or share a hug to make up.
 - At Bonfire Camp, press **F** at a swing to sit. Pump with **W** or **Space**, brake with **S** and launch with **Shift + Space** or a double tap. Stand behind a friend and press **F** to push.
+- Walk past the swings to the [playground](docs/Bonfire-Playground.jpg). Press **F** or tap the prompt to ride. Race down the twin slides, share the four-seat merry-go-round or seesaw, rock on the reindeer, or bounce on the snowflake trampoline. Hold **W** or **Space**, or tap **Jump**, for a boost. The slides let you off in the snow. Press **F** or tap **Get off** to leave any ride early.
 - Sit by the fire and press **F** to roast a marshmallow. Press it again when golden. Use **Space** to stand. Pick up a steaming mug from the stump.
 - Hold **R** on fresh snow for a snow angel. Press **Space** at speed on Mirror Lake to spin. Use **C** or the guide for a downloadable postcard.
 - At a friend's door, press **F** to ring or step to the book on the left to sign. The homeowner can read the latest 50 notes on the porch.
@@ -60,19 +81,27 @@ Run `node --test tools/*.test.mjs` for the shared rules and `node tools/valley-s
 
 For browser checks, run the development server on port 5181 and use Chrome. Run `node tools/homesteads.cjs` for the full home lifecycle and `node tools/decorating.cjs` for desktop and touch furnishing, undo, redo, recycling and reload. Append `trail` or `mobile` for the summit walk or touch controls. Use `first` or `first mobile` to check the guided build from zero timber through reload. Use `sight` to check tree visibility while approaching a fir. Use `winter` or `winter mobile` for the robin, cocoa and snowball challenge. Run `node tools/homesteads.cjs outings` for autonomous breaks, append `mobile` or `long` for a phone viewport or a second round, and use `node tools/homesteads.cjs greet` to check quest credit and taking over the feeder. Use `challenge` for starting a snowball exchange and `volley` or `volley mobile` for joining one and dodging. Set `NEST_TEST_URL` to use another local development URL. Each check uses a fresh browser context with the village sign-in request stubbed for offline play.
 
-## Northstar multiplayer
+## Northstar Park
 
-Enter the same venue with friends using separate devices or browser profiles connected to the same game server. Choose **Play together** (`P`) to open a table. Other players choose **Join match** there. The host can start with two to four players. A countdown gives everyone time to get ready. Choose **Leave** or press `Esc` to step away.
+Any of the three sports cottages on West Lane brings you into the same snowy park. Each one drops you near its own station. Walk along the stars with **WASD**, run with **Shift**, jump with **Space** and drag to look around. Use the station buttons to travel quickly. Press **F** at a gate to play solo, including offline. Press **Esc** to return to the park, then **Esc** again to return to the village.
 
-- **Bowling** rotates after each frame. Watch the active bowler, ball and pins on the same lane. Strikes and spares count when their bonus rolls resolve.
-- **Archery** gives everyone nine arrows, the same crosswinds and a shared pendulum clock. Rival arrows show the colors from the live standings.
+![The three Northstar stations under the gondolas](docs/Northstar-Park.jpg)
+
+Use separate devices or browser profiles on the same game server. In the park, press **Enter** to chat and **E** to wave. Stand near a friend to invite them to a hug (**G**), high five (**H**), dance (**J**) or twirl (**K**). Accept with **F**, cancel with **Esc**, or use the on-screen controls.
+
+Select a sport and choose **Play together** (**P**). Friends anywhere in the park can see the number waiting on the station button. They can travel there and choose **Join**. The host starts the countdown with two to four players. Choose **Leave** or press **Esc** to step away.
+
+- **Bowling** gives each player a lane. Bowl at your own pace and watch friends throw beside you. Everyone sees the same pinfalls and live scores. Strikes and spares count when their bonus rolls resolve.
+- **Archery** gives each archer a target, nine arrows, the same crosswinds and a shared pendulum clock. The camera frames the shooting line, moves in as you draw and follows the shot.
 - **Skiing** starts everyone together for a 450 m race. After a fall, get up and keep racing. The server records finish times. Ski behind another racer to draft. Use **T** to toss snow at the next racer ahead once every eight seconds.
 
-A match lasts for one session. Scores stay on the results screen, separate from solo personal bests. Choose **Play together again** to join a new table. Walk to a station as usual to play solo, including offline.
+![Four players ready to bowl in parallel](docs/Northstar-Lanes.jpg)
 
-Run `node --test tools/matches.test.mjs` for the match rules. With Vite on port 5181, run `node tools/northstar.cjs Bowling`, `node tools/northstar.cjs Archery` or `node tools/northstar.cjs Skiing`. Each check launches two Chrome profiles with an isolated test database. Use `NEST_TEST_URL=http://127.0.0.1:4196/ node tools/northstar.cjs Bowling --preview` for a smoke test of a built preview.
+A match lasts for one session. Scores stay on the results screen, separate from solo personal bests. Choose **Play together again** to join a new table. The match ends after five minutes for bowling and archery or 105 seconds for skiing if someone does not finish.
 
-## Solo activities on West Lane
+Run `node --test tools/matches.test.mjs` for the match rules. With Vite on port 5181, run `node tools/northstar.cjs Bowling`, `node tools/northstar.cjs Archery` or `node tools/northstar.cjs Skiing`. Each check launches two Chrome profiles with an isolated test database. Add `--four` for a four-player check covering station travel, live opponents and a disconnect. Use `NEST_TEST_URL=http://127.0.0.1:4196/ node tools/northstar.cjs Bowling --preview` for a smoke test of a built preview.
+
+## Solo games at Northstar Park
 
 Each completed game earns two to eight timber for building. Play again or switch sports from the results screen.
 
@@ -114,6 +143,9 @@ Approach a neighbor to see a name. Step back and it fades away. Owl watches over
 | Firewood | Ofey, Kai |
 | Upstairs toy workshop | Baby Bond |
 | Ice patrol | Luca, Luna, Chiggy |
+| Playground | Poppy, Finn, Holly, Tobi, Mira |
+
+At Bonfire Camp, the playground friends race down the slides, cheer when they land and take turns on every ride. Chai and Ofey join them between rounds. You can share a ride with a villager, and they'll make room when you need a seat.
 
 Scar, Invuu, Ananya, Cookie and Piyush take turns visiting the cocoa stall and robin feeder. Pairs also meet at the lodge steps for snowball fights. They give you room at the stations and stop to respond to greetings. Their throws leave your best score alone.
 
@@ -122,6 +154,28 @@ Tap a nearby villager outdoors to start a snowball fight or join one at the lodg
 Use separate browser profiles or devices to play together. Two tabs sharing one visitor profile hand off the same session. With Vite running on port 5181, run `node tools/multiplayer.cjs` for a two-player Chrome check with an isolated server on port 3047. Run `node tools/hangout.cjs` for mobile chat, bonks, live map travel, indoor views and a postcard download on a separate test server on port 3077. Run `node --test tools/social.test.mjs` for server rules.
 
 Each player runs their own village routes and activities. The server shares player movement and poses, Dori’s pushes, wishes and other multiplayer events. Use the small close button on an active task to stop the route.
+
+With Vite on port 5181, run `node tools/playground.cjs` or `node tools/playground.cjs mobile` to check NPC motion on all six rides, seat handoffs and villagers returning to work. The mobile check uses emulated touch and reduced motion.
+
+## East Valley
+
+Walk east past Bells or Skating Lake through the timber gateways, or open the map (**Tab**) and select **East Valley** to travel directly. Both **Village** and **East Valley** use simplified hand-painted watercolor maps (`public/assets/nest-valley.webp` and `public/assets/east-valley.webp`) with concise place names (**Lodge**, **Cottages**, **Skating Lake**, **Wishing Tree**, **Bonfire**, **Lookout**, **Homes**, **Games Park**, **Market**, **Curling**, **Bells**, **Train Station**, **Fishing Lake**, **Snow Fort**, and **Sled Hill**).
+
+- **Dynamic sky and weather**: Shared eight-minute day and night cycle with sunrise, warm daylight, sunset, starlight, animated northern lights, snowfall, and blizzards synchronized across multiplayer clients.
+- **Valley Express**: Four animated steam trains circulate continuously across **Train Station**, **Snow Fort**, **Sled Hill**, and **Fishing Lake** with eight passenger seats per train. Press **F** on a platform to board, ride with friends, and press **F** again to step off at the next stop.
+- **Sled Hill**: Steer curved alpine toboggans through eight numbered slalom gates and two sculpted snow jump ramps. Steer with **A/D**, tuck with **W**, brake with **S**, jump with **Space** or **F**, and take the summit lift back to the top. Other players riding the slope remain visible.
+- **Snow Fort**: Join Red vs. Blue multiplayer snowball battles (or practice solo against the animated snowman). Press **F** to throw, **Space** to jump incoming snowballs, and **Y** (or tap **Wall**) to build breakable snow cover. First team to five hits wins timber rewards.
+- **Fishing Lake**: Walk onto the natural frozen pond near the log angler's cabin and wooden pier, then press **F** at any of the three ice holes to cast. Watch the float dip, press **F** to hook, and tap **F** three times to reel in silver trout, arctic grayling, lake whitefish, or rare aurora char during the northern lights.
+- **Memories**: Press **C** (or open **Menu → Postcard**) to frame and save private postcards to local IndexedDB storage. Open **Memories** to write captions, track sledding and fishing bests, download or delete photos, and pin a favorite photo to display in a wooden frame on your home porch.
+
+Run `node --test tools/range.test.mjs` for the shared train and Snow Fort rules. With Vite running on port 5193, run:
+
+```sh
+NEST_TEST_URL=http://127.0.0.1:5193/ node tools/range.cjs solo
+NEST_TEST_URL=http://127.0.0.1:5193/ node tools/range.cjs tour
+NEST_TEST_URL=http://127.0.0.1:5193/ node tools/range.cjs ice
+NEST_TEST_URL=http://127.0.0.1:5193/ node tools/range.cjs pair
+```
 
 ## Play
 
@@ -140,6 +194,8 @@ Use a WebGL 2 browser. For a fresh checkout, install dependencies with `npm ci` 
 | Wave | E | X |
 | Warm hands or cheer | R | Left bumper |
 | Release a lantern | L | Right bumper |
+| Build snow cover (Snow Fort) | Y | |
+| Postcard and Memories | C | |
 | Look around | Drag to orbit, scroll to zoom | Right stick |
 | Visit or leave the lodge | I | Y |
 | Open village map | Tab | |

@@ -113,11 +113,11 @@ try {
     }
     const build = (x, z, replaceId) =>
       post('builds', { uid, deviceToken, kind: 'house_cabin', x, z, replaceId });
-    assert.match((await build(0, 5)).message, /Pine Meadow/);
+    assert.match((await build(0, 5)).message, /Homes/);
     if (i > 0) assert.equal((await build(lots[0].x, lots[0].z)).ok, false);
     const record = await build(lot.x, lot.z);
     assert.ok(record.ok, record.message);
-    assert.match((await build(0, 5, record.build.id)).message, /Pine Meadow/);
+    assert.match((await build(0, 5, record.build.id)).message, /Homes/);
     assert.ok((await build(lot.x, lot.z, record.build.id)).ok);
     assert.equal((await build(lot.x, lot.z)).ok, false);
   }

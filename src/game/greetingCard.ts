@@ -209,7 +209,7 @@ export function createGreetingCard(
   group.position.set(x, y, z);
   group.rotation.y = -0.36;
 
-  const leftPageUrl = './assets/card_watercolor_art.jpg';
+  const leftPageUrl = './assets/card_watercolor_art.webp';
   const leftTex = new T.TextureLoader().load(leftPageUrl);
   leftTex.colorSpace = T.SRGBColorSpace;
   leftTex.anisotropy = 4;

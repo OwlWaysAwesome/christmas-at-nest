@@ -2,7 +2,7 @@ import { itemRadius } from './plan.mjs';
 
 // Metres, +X east and -Z north. The client, offline saves and live village share
 // one plot layout. Even a rotated seven-square house clears the lanes.
-export const bounds = { west: -120, east: 106, north: -80, south: 75 };
+export const bounds = { west: -120, east: 346, north: -125, south: 110 };
 export const meadow = { west: -115, east: -45, north: -62, south: 64 };
 export const streets = Array.from({ length: 8 }, (_, i) => meadow.north + 18 * i);
 export const lanes = [meadow.west, -80, -62.5, meadow.east];
@@ -41,7 +41,7 @@ export function siteError(kind, x, z, previous) {
   if (previous && previous.kind === kind && previous.x === x && previous.z === z) return '';
   if (kind.startsWith('house_')) {
     const lot = lotAt(x, z);
-    return lot && lot.x === x && lot.z === z ? '' : 'Choose a marked plot in Pine Meadow.';
+    return lot && lot.x === x && lot.z === z ? '' : 'Pick a plot in Homes.';
   }
   if (inMeadow(x, z)) {
     const lot = lotAt(x, z);
@@ -54,7 +54,11 @@ export function siteError(kind, x, z, previous) {
     )
       return 'Leave the plot and lanes clear.';
   } else if (x < -55 || x > 47 || z < -38 || z > 43) {
-    return 'Decorate the village or your garden in Pine Meadow.';
+    return 'Build in Village or Homes.';
+  } else {
+    const r = gardenRadius[kind] ?? 1.65;
+    if (x > 16 - r && x < 35.5 + r && z > 34.5 - r && z < 43.5 + r)
+      return 'Leave the playground clear.';
   }
   return '';
 }

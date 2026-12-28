@@ -196,3 +196,26 @@ export function haze(
   halo.scale.set(w, h, 1);
   return halo;
 }
+
+export function festoon(g: T.Group, m: Palette, a: T.Vector3, b: T.Vector3, count: number) {
+  const mid = a.clone().lerp(b, 0.5);
+  mid.y -= 0.62;
+  const line = new T.CatmullRomCurve3([a, mid, b]);
+  mesh(g, new T.TubeGeometry(line, 16, 0.023, 4), m.trim, 0, 0, 0);
+  for (let j = 0; j < count; j++) {
+    const p = line.getPointAt((j + 0.5) / count);
+    puff(g, m.light, p.x, p.y - 0.07, p.z, 0.079, 0.109, 0.079);
+  }
+}
+
+export function starShape(tips: number, outer: number, inner: number) {
+  const s = new T.Shape();
+  for (let i = 0; i < tips * 2; i++) {
+    const a = (i * Math.PI) / tips;
+    const r = i % 2 ? inner : outer;
+    if (i === 0) s.moveTo(Math.sin(a) * r, Math.cos(a) * r);
+    else s.lineTo(Math.sin(a) * r, Math.cos(a) * r);
+  }
+  s.closePath();
+  return s;
+}

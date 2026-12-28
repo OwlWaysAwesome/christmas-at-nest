@@ -18,6 +18,7 @@ const server = spawn(process.execPath, ['server/index.mjs'], {
 });
 let browser;
 const pages = [];
+const four = process.argv.includes('--four');
 
 url.searchParams.set('activity', sport);
 const shot = (page, name) => page.screenshot({ path: out + '/' + name + '.jpg', quality: 85 });
@@ -46,7 +47,8 @@ const both = (fn) => Promise.all(pages.map(fn));
         '--disable-backgrounding-occluded-windows',
       ],
     });
-    for (const mobile of [false, true]) {
+    for (const name of four ? ['Mira', 'Jules', 'Leo', 'Wren'] : ['Mira', 'Jules']) {
+      const mobile = name === 'Jules' || name === 'Wren';
       const page = await browser.newPage({
         viewport: mobile ? { width: 390, height: 844 } : { width: 960, height: 660 },
         isMobile: mobile,
@@ -66,24 +68,62 @@ const both = (fn) => Promise.all(pages.map(fn));
           if (!String(payload).includes('"sport"')) return;
           const msg = JSON.parse(payload);
           if (!mobile && msg.entries)
-            console.log(msg.phase, msg.turn, ...msg.entries.map((e) => [e.count, e.score, e.done]));
+            console.log(msg.phase, ...msg.entries.map((e) => [e.count, e.score, e.done]));
         }),
       );
       await page.routeWebSocket(
         (ws) => ws.host === url.host,
         () => {},
       );
-      await page.goto(url.href, { timeout: 40000 });
-      await page.fill('#playerName', mobile ? 'Jules' : 'Mira', { timeout: 45000 });
+      const entry = new URL(url);
+      if (four && pages.length === 4)
+        entry.searchParams.set('activity', sport === 'Skiing' ? 'Archery' : 'Skiing');
+      await page.goto(entry.href, { timeout: 40000 });
+      await page.fill('#playerName', name, { timeout: 45000 });
       await page.click('#saveName');
       await page.waitForSelector('#vTogether:visible', { timeout: 45000 });
     }
     const [a, b] = pages;
+    if (four) {
+      await wait(a, () => window.__nest.games.park.peers.length === 3);
+      assert((await state(a)).park.peers.some((p) => p.sport !== sport));
+    } else if (!process.argv.includes('--preview')) {
+      await both((p) => wait(p, () => window.__nest.games.park.nearby));
+      await a.keyboard.press('e');
+      await wait(b, () => window.__nest.games.park.peers.some((peer) => peer.action === 'Wave'));
+      await a.keyboard.down('w');
+      await wait(b, () => window.__nest.games.park.peers.some((peer) => peer.z < 13.6));
+      await a.keyboard.up('w');
+      await a.keyboard.press('Enter');
+      await a.fill('#vMessage', 'Race you to the lift!');
+      await a.keyboard.press('Enter');
+      await a.waitForSelector('#vMessage', { state: 'hidden' });
+      await shot(b, sport + '-park');
+      await a.click('#vfive');
+      await b.tap('#vAccept');
+      await both((p) => wait(p, () => window.__nest.games.park.meeting === 'five'));
+      await a.waitForTimeout(1100);
+      await shot(a, sport + '-five');
+      await a.keyboard.press('Escape');
+      await both((p) => wait(p, () => !window.__nest.games.park.meeting));
+    }
     await a.click('#vTogether');
+    if (four) {
+      await pages[3].waitForSelector('[data-sport="' + sport + '"][data-waiting="1/4"]');
+      await pages[3].tap('[data-sport="' + sport + '"]');
+      await wait(a, () =>
+        window.__nest.games.park.peers.every((p) => p.sport === window.__nest.games.sport),
+      );
+    }
     await b.waitForFunction(() =>
       document.querySelector('#vTogetherLabel').textContent.includes('Join'),
     );
     await b.tap('#vTogether');
+    if (four) {
+      await pages[2].click('#vTogether');
+      await pages[3].tap('#vTogether');
+      await wait(a, () => window.__nest.games.match.entries.length === 4);
+    }
     await a.waitForSelector('#vStartMatch:enabled');
     await shot(b, sport + '-table');
     await a.click('#vStartMatch');
@@ -104,6 +144,20 @@ const both = (fn) => Promise.all(pages.map(fn));
       return;
     }
     await both((p) => wait(p, () => window.__nest.games?.mode !== 'roam', 22000));
+    if (four) {
+      await both((p) => wait(p, () => window.__nest.games.guests === 3));
+      await both((p, i) => shot(p, sport + '-four' + i));
+      await both((p) => wait(p, () => window.__nest.games.received === 3));
+      assert.deepEqual((await both(state)).map((g) => g.slot).sort(), [0, 1, 2, 3]);
+      await pages[2].close();
+      await wait(a, () => window.__nest.games.match.entries.some((e) => e.left));
+      assert.deepEqual(errors, []);
+      console.log('PASS four live competitors, cross-park travel and disconnect', sport);
+      return;
+    }
+    await both((p) => wait(p, () => window.__nest.games.guests === 1));
+    await both((p, i) => shot(p, sport + '-lineup' + i));
+    await both((p) => wait(p, () => window.__nest.games.ready && window.__nest.games.received > 0));
     if (sport === 'Archery') {
       for (let i = 0; i < 9; i++) {
         await both((p) => wait(p, () => window.__nest.games.canShoot && window.__nest.games.ready));
@@ -121,41 +175,37 @@ const both = (fn) => Promise.all(pages.map(fn));
         }
       }
     } else if (sport === 'Bowling') {
-      for (let i = 0; i < 22; i++) {
-        const [x, y] = await both(state);
-        if (x.match.phase === 'result') break;
-        assert.notEqual(x.ready, y.ready);
-        const [turn, other] = x.ready ? [a, b] : [b, a];
-        const sum = x.match.entries.reduce((acc, e) => acc + e.count, 0);
-        if (i === 0) {
-          await other.keyboard.press('Space');
-          assert.equal(await turn.evaluate(() => window.__nest.games.rollTime), -1);
-        }
-        await turn.keyboard.press('Space');
-        await turn.keyboard.press('Space');
-        await turn.keyboard.down('Space');
-        await turn.waitForTimeout(970);
-        await turn.keyboard.up('Space');
-        if (i === 0) {
-          await wait(
-            other,
-            () => window.__nest.games.rollTime > 0.18 && window.__nest.games.guests > 0,
+      await both(async (p, idx) => {
+        for (let i = 0; i < (process.argv.includes('--short') ? 2 : 11); i++) {
+          await p.waitForFunction(
+            (k) => window.__nest.games.ready || window.__nest.games.match.entries[k].done,
+            idx,
           );
-          await shot(other, 'watch-lane');
-        }
-        await both((p) =>
-          p.waitForFunction(
-            (n) => window.__nest.games.match.entries.reduce((acc, e) => acc + e.count, 0) > n,
-            sum,
+          if ((await state(p)).match.entries[idx].done) break;
+          await p.keyboard.press('Space');
+          await p.keyboard.down('Space');
+          await p.waitForTimeout(970);
+          await p.keyboard.up('Space');
+          if (i === 0) {
+            await wait(
+              p,
+              () => window.__nest.games.rollTime > 0.18 && window.__nest.games.guests === 1,
+            );
+            await shot(p, 'watch-lane' + idx);
+          }
+          await p.waitForFunction(
+            ([k, n]) => window.__nest.games.match.entries[k].count > n,
+            [idx, i],
             { timeout: 35000 },
-          ),
-        );
-        if (i === 3 && process.argv.includes('--short')) {
-          await a.keyboard.press('Escape');
-          await both((p) => p.waitForSelector('#vTogether:visible'));
-          console.log('PASS turns and cancel');
-          return;
+          );
         }
+      });
+      if (process.argv.includes('--short')) {
+        await a.keyboard.press('Escape');
+        await both((p) => p.waitForSelector('#vTogether:visible'));
+        assert.deepEqual(errors, []);
+        console.log('PASS simultaneous bowling and cancel');
+        return;
       }
     } else {
       await wait(a, () => window.__nest.games.guests > 0);
@@ -167,6 +217,8 @@ const both = (fn) => Promise.all(pages.map(fn));
       await wait(a, () => window.__nest.games.distance > 395, 75000);
       await shot(a, 'finish-line');
       await a.keyboard.up('w');
+      await wait(a, () => window.__nest.games.match.entries.some((e) => e.done));
+      await shot(a, 'finish-watch');
     }
     await both((p) => wait(p, () => window.__nest.games.match?.phase === 'result', 40000));
     const [x, y] = await both(state);
