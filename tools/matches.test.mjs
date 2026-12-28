@@ -11,6 +11,7 @@ function setup(t, sport, count = 2) {
     const p = {
       id,
       state: {},
+      displayName: 'Player ' + id,
       inbox,
       ws: { readyState: 1, send: (data) => inbox.push(JSON.parse(data)) },
     };
@@ -57,7 +58,7 @@ test('Players share the same wind, but only the host can launch. Tables and scor
   );
   assert.deepEqual(latest(a), latest(b));
 });
-test('Shared lane rotates on frame boundaries, rejects bad counts and awards final bonuses', (t) => {
+test('Independent lanes accept simultaneous rolls, reject bad totals and award frame bonuses', (t) => {
   const {
     players: [a, b],
     start,
@@ -65,29 +66,26 @@ test('Shared lane rotates on frame boundaries, rejects bad counts and awards fin
   start();
   const roll = (p, pins) =>
     p.send('score', { pins, index: latest(p).entries.find((e) => e.id === p.id).count });
-  roll(b, 10);
-  assert.equal(latest(b).entries[1].count, 0);
   for (let i = 0; i < 5; i++) {
-    assert.equal(latest(a).turn, a.id);
-    roll(a, 10);
-    if (i === 4) {
-      roll(a, 10);
-      roll(a, 10);
-    }
-    assert.equal(latest(a).turn, b.id);
     roll(b, 7);
     roll(b, 5);
-    assert.equal(latest(b).turn, b.id);
+    assert.equal(latest(a).entries[1].count, 2 * i + 1);
+    roll(a, 10);
     roll(b, 3);
   }
+  roll(a, 10);
+  roll(a, 10);
+  assert.equal(latest(b).entries[0].done, true);
+  assert.equal(latest(b).phase, 'state');
   roll(b, 7);
   assert.equal(latest(a).phase, 'result');
   assert.deepEqual(
     latest(a).entries.map((e) => e.score),
     [180, 85],
   );
+  assert.deepEqual(latest(a), latest(b));
 });
-test('Four-player lane handles host handoff, wrong-turn packets and a dropped bowler', (t) => {
+test('Four lanes handle host handoff, independent poses and a dropped bowler', (t) => {
   const {
     players: [a, b, c, d],
     join,
@@ -100,15 +98,77 @@ test('Four-player lane handles host handoff, wrong-turn packets and a dropped bo
   assert.equal(latest(b).entries[0].id, b.id);
   b.send('start');
   tick(3500);
-  const data = Array(89).fill(0);
+  const data = Array(94).fill(0);
   c.send('sample', { data });
-  assert.equal(d.inbox.at(-1).phase, 'state');
+  assert.equal(d.inbox.at(-1).from, c.id);
   b.send('sample', { data });
   assert.equal(d.inbox.at(-1).from, b.id);
   hub.exit(b);
-  assert.equal(latest(c).turn, c.id);
-  tick(91000);
+  assert.equal(latest(c).entries[0].left, true);
+  tick(300000);
   assert(!c.match && !d.match);
+  assert.equal(latest(d).entries[2].timedOut, true);
+});
+test('Archery shares bounded positions and draw power with competitors only', (t) => {
+  const {
+    players: [a, b],
+    start,
+    join,
+  } = setup(t, 'Archery');
+  start();
+  const spectator = join('c', 'Skiing');
+  const data = [1, 1, 2, 0.6, 1, -2, 3, -5];
+  a.send('sample', { data: [3, ...data.slice(1)] });
+  assert(!b.inbox.some((m) => m.phase === 'sample'));
+  a.send('sample', { data });
+  assert.deepEqual(b.inbox.at(-1).data, data);
+  assert(!spectator.inbox.some((m) => m.phase === 'sample'));
+});
+test('Park visitors can meet across stations, chat and opt into nearby interactions', (t) => {
+  const {
+    players: [a, b, c],
+    hub,
+    tick,
+  } = setup(t, 'Skiing', 3);
+  for (const p of [a, b, c]) p.send('leave');
+  hub.exit(c);
+  a.displayName = 'Mira';
+  b.send('watch', { sport: 'Archery' });
+  b.send('join', { sport: 'Archery', name: 'Fake Name' });
+  assert.equal(a.inbox.at(-1).sport, 'Archery');
+  assert.equal(a.inbox.at(-1).count, 1);
+  assert.equal(latest(b).entries[0].name, b.displayName);
+  b.send('leave');
+  const move = { x: 1, z: 12, lift: 0, yaw: 0, action: 'Wave', name: 'Imposter', from: c.id };
+  a.send('walk', { ...move, x: 99 });
+  assert(!b.inbox.some((m) => m.phase === 'walk'));
+  a.send('walk', move);
+  const packet = b.inbox.at(-1);
+  assert.equal(packet.from, a.id);
+  assert.equal(packet.name, 'Mira');
+  assert.equal(packet.action, 'Wave');
+  a.send('say', { text: ' <Hi!> ' });
+  assert.equal(b.inbox.at(-1).text, 'Hi!');
+  assert(!c.inbox.some((m) => m.phase === 'walk' || m.phase === 'say'));
+  b.send('walk', { ...move, x: 28 });
+  const offer = () => a.send('social', { action: 'offer', kind: 'five', to: b.id });
+  offer();
+  assert(!b.parkPair);
+  tick(70);
+  b.send('walk', { ...move, x: 2.5 });
+  offer();
+  const { token } = b.inbox.at(-1);
+  assert.equal(b.inbox.at(-1).action, 'offer');
+  a.send('social', { action: 'accept', token });
+  assert.equal(b.inbox.at(-1).action, 'offer');
+  b.send('social', { action: 'accept', token });
+  assert.equal(a.inbox.at(-1).action, 'start');
+  b.send('social', { action: 'cancel', token });
+  assert.equal(a.inbox.at(-1).action, 'end');
+  offer();
+  hub.exit(a);
+  assert(!b.parkPair);
+  assert.equal(b.inbox.at(-1).phase, 'gone');
 });
 test('Racing uses server elapsed time, a real finish and a cutoff for stalled racers', (t) => {
   const {

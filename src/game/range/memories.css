@@ -1,0 +1,159 @@
+#villageMemories {
+  width: min(92vw, 810px);
+  max-height: 90dvh;
+  overflow: auto;
+  background: #fff6e2;
+  border: 2px solid #dcb483;
+  color: #173c42;
+  font:
+    700 15px Nunito,
+    sans-serif;
+  border-radius: 23px;
+  box-shadow: 0 22px 80px #10233d88;
+  padding: clamp(15px, 3vw, 27px);
+}
+#villageMemories::backdrop {
+  background: #1227379c;
+  backdrop-filter: blur(8px);
+}
+#villageMemories :is(header, footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#villageMemories footer {
+  margin-top: 19px;
+  border-top: 1px solid #decdb2;
+  padding-top: 15px;
+}
+#villageMemories h2 {
+  font:
+    600 clamp(23px, 4vw, 34px) Fredoka,
+    sans-serif;
+  color: #8d3841;
+  margin: 0;
+}
+#villageMemories p {
+  margin: 5px 0;
+  line-height: 1.4;
+}
+#villageMemories :is(button, a) {
+  display: inline-flex;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  min-height: 39px;
+  font:
+    600 15px Fredoka,
+    sans-serif;
+  background: #174f4d;
+  color: #fff3d6;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 25px;
+}
+#villageMemories #closeAlbum {
+  font-size: 23px;
+  height: 40px;
+  width: 40px;
+}
+#villageMemories :is(button, a):hover {
+  background: #984039;
+}
+#albumRecords:not(:empty) {
+  margin-top: 16px;
+  padding: 10px 14px;
+  background: #f4e2bf;
+  border-radius: 12px;
+}
+#albumPages {
+  margin-top: 20px;
+}
+#albumPages.memory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(196px, 100%), 1fr));
+  gap: 16px;
+}
+#albumPages.memory-grid > p {
+  grid-column: 1/-1;
+  padding: 45px 15%;
+  text-align: center;
+  background: #f7e6c5;
+  border-radius: 12px;
+}
+#albumPages.memory-grid button {
+  display: grid;
+  padding: 6px 6px 13px;
+  gap: 5px;
+  grid-template-columns: minmax(0, 1fr);
+  background: #fffcf4;
+  color: #183d44;
+  box-shadow: 0 2px 12px #7e583728;
+  border-radius: 7px;
+  transition: transform 0.22s ease;
+}
+#albumPages.memory-grid button:hover {
+  transform: translateY(-3px);
+}
+#albumPages.memory-grid img {
+  width: 100%;
+  height: 143px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+#albumPages.memory-grid strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#albumPages.memory-grid small {
+  font:
+    700 12px Nunito,
+    sans-serif;
+}
+.memory-detail img {
+  display: block;
+  max-height: 32dvh;
+  max-width: 100%;
+  margin: auto;
+  box-shadow: 0 2px 9px #65380438;
+}
+.memory-detail div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.memory-detail input {
+  width: 100%;
+  box-sizing: border-box;
+  background: #fffdf8;
+  border: 1px solid #dbc68f;
+  border-radius: 10px;
+  color: #19343a;
+  padding: 10px;
+  margin: 6px 0 12px;
+  font:
+    600 16px Nunito,
+    sans-serif;
+}
+#villageMemories .memory-detail button:last-child {
+  background: #8e3434;
+}
+@media (max-width: 520px) {
+  #viewfinder button {
+    padding: 0 11px;
+    font-size: 13px;
+  }
+  #viewfinder {
+    gap: 4px;
+  }
+  #albumPages.memory-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  #albumPages.memory-grid img {
+    height: 114px;
+  }
+}

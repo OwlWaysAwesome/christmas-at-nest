@@ -29,7 +29,7 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
   const loader = new T.TextureLoader();
   const [pack, pictures] = await Promise.all([
     ctx.gltfLoader.loadAsync('./assets/christmas_cottage.glb'),
-    Promise.all(signs.map(([id]) => loader.loadAsync('./assets/photo_' + id + '.jpg'))),
+    Promise.all(signs.map(([id]) => loader.loadAsync('./assets/photo_' + id + '.webp'))),
   ]);
   function prop(
     parent: T.Group,
@@ -464,7 +464,7 @@ export async function buildLodge(ctx: WorldBuildContext, shadow: T.Texture) {
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
     mesh(frame, new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map }), 0, 0, 0.31);
-    frames.push({ id, title, caption, imageUrl: './assets/photo_' + id + '.jpg', mesh: frame });
+    frames.push({ id, title, caption, imageUrl: './assets/photo_' + id + '.webp', mesh: frame });
   }
   bake(room);
   bake(sideLights);

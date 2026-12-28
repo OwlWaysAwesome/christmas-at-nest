@@ -1,3 +1,4 @@
+import {keepOpen,routes} from '../../server/range.mjs';
 import { streets, lots, meadow, lanes } from '../../server/valley.mjs';
 import { MathUtils } from 'three';
 
@@ -287,6 +288,7 @@ export const outerTrails = [
     [-53, -29],
   ],
   ...meadowRoads,
+  ...routes,
 ];
 export const trails = [
   ...outerTrails,
@@ -479,9 +481,10 @@ export function nearbyForest(
 function seedWoods() {
   let seed = 202612;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 2700; i++) {
-    const x = random() * 298 - 149,
-      z = random() * 210 - 105;
+  for (let i = 0; i < 7800; i++) {
+    const x = i<2700?random()*298-149:random()*530-148,
+      z = i<2700?random()*210-105:random()*294-147;
+    if((i>=2700&&x<149&&Math.abs(z)<105)||keepOpen(x,z))continue;
     if (
       Math.hypot(x, z - 3) < 44 ||
       hilltop(x, z) ||

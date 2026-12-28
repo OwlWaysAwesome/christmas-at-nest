@@ -28,8 +28,8 @@ test('New homes and moves cannot leave their plots, across every house type', ()
       [-51.01, 3.5],
       [-110, 15],
     ]) {
-      assert.match(siteError(kind, x, z), /Pine Meadow/);
-      assert.match(siteError(kind, x, z, { kind, x: -51, z: 3.5 }), /Pine Meadow/);
+      assert.match(siteError(kind, x, z), /Homes/);
+      assert.match(siteError(kind, x, z, { kind, x: -51, z: 3.5 }), /Homes/);
     }
     assert.equal(siteError(kind, -53.75, 1, old), '');
   }

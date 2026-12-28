@@ -1,3 +1,6 @@
+import { railDistance, runX } from '../../server/range.mjs';
+import { weatherAt, rangeTime } from '../game/range/climate';
+import { fishingLakeWobble } from '../game/range/scenery';
 import { forestSites, oldFoundations, outerTrails, promenade } from '../game/layout';
 import { bounds, meadow as subdivision } from '../../server/valley.mjs';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -135,6 +138,19 @@ export function terrainHeightAt(x: number, z: number) {
       smoothstep(0, 11, Math.max(Math.abs(x - 81) - 6, Math.abs(z + 29) - 11)),
     );
   if (z > 30) y = THREE.MathUtils.lerp(2.2, y, smoothstep(8, 17, Math.hypot(x - 70, z - 48)));
+  if(x>88) {
+    const mix=THREE.MathUtils.lerp;
+    const blend=smoothstep(88,99,x);
+    let east=y+2*fbm(.04*x,.04*z,2);
+    const plain=(distance:number,level:number,feather:number)=>{east=mix(level,east,smoothstep(0,feather,distance));};
+    plain(railDistance(x, z) - 7, 2.4, 8);
+    plain(Math.max(Math.abs(x - 229) - 23, Math.abs(z - 27) - 19), 2.4, 7);
+    plain(Math.hypot((x - 145) * 0.85, z + 46) - 23, 2, 6);
+    const progress=Math.max(0,Math.min(1,(z+69)/118));
+    const hill=2.4+21*(1-smoothstep(-.09,1.07,progress))+.24*Math.sin(progress*9*Math.PI);
+    plain(Math.max(Math.abs(x-runX(z))-10, -78-z,z-56),hill,14);
+    y=mix(y,east,blend);
+  }
   return y;
 }
 
@@ -148,6 +164,8 @@ const winterSky = /* glsl */ `
       uniform vec3 uSunDir;
       uniform float uTime;
       uniform float uAuroraBoost;
+      uniform float uNight;
+      uniform float uCloud;
 
 
       float hash(vec2 p) {
@@ -199,27 +217,33 @@ const winterSky = /* glsl */ `
           float c = cloudFbm(cloudUv);
           float cloudMask = smoothstep(0.46, 0.82, c) * smoothstep(0.03, 0.22, h) * (1.-smoothstep(.35,.92,h));
           vec3 cloudCol = mix(uHorizon * 0.96, uMoonColor * 0.9, 0.28 + pow(sunDot, 3.0) * 0.5);
-          col = mix(col, cloudCol, cloudMask * 0.26);
+          col = mix(col, cloudCol, cloudMask * (0.12+uCloud*.64));
         }
 
         // Silky Aurora Borealis curtains across the open-world twilight vault
         if (h > 0.06) {
           vec2 skyP = dir.xz / (h + 0.32);
-          float ribbon1 = sin(skyP.x * 1.45 + uTime * 0.14 + cloudFbm(skyP * 0.85 + uTime * 0.03) * 3.4);
-          float ribbon2 = sin(skyP.x * 2.1 - skyP.y * 0.7 - uTime * 0.1 + cloudFbm(skyP * 1.25 - uTime * 0.025) * 2.8);
+          float fbm1 = cloudFbm(skyP * 0.85 + uTime * 0.03);
+          float fbm2 = cloudFbm(skyP * 1.25 - uTime * 0.025);
+          float ribbon1 = sin(skyP.x * 1.45 + uTime * 0.14 + fbm1 * 3.4);
+          float ribbon2 = sin(skyP.x * 2.1 - skyP.y * 0.7 - uTime * 0.1 + fbm2 * 2.8);
           float curtain1 = pow(max(1.0 - abs(ribbon1), 0.0001), 3.4);
           float curtain2 = pow(max(1.0 - abs(ribbon2), 0.0001), 4.0);
-          float vertBand = smoothstep(0.08, 0.24, h) * (1.-smoothstep(.30,.78,h));
-          float shimmer = 0.72 + 0.28 * sin(skyP.x * 7.5 + uTime * 0.65);
+          float vertBand = smoothstep(0.06, 0.17, h) * (1.0 - smoothstep(0.32, 0.82, h));
+          float rays = 0.65 + 0.35 * sin(skyP.x * 16.0 + fbm1 * 6.0 + uTime * 0.45);
+          float shimmer = (0.72 + 0.28 * sin(skyP.x * 7.5 + uTime * 0.65)) * rays;
 
-          vec3 auroraEmerald = vec3(0.18, 0.9, 0.7);
-          vec3 auroraViolet  = vec3(0.56, 0.4, 0.98);
+          vec3 auroraEmerald = vec3(0.16, 0.94, 0.72);
+          vec3 auroraAqua    = vec3(0.24, 0.76, 0.96);
+          vec3 auroraViolet  = vec3(0.58, 0.38, 0.98);
           vec3 auroraGold    = vec3(1.0, 0.84, 0.48);
 
-          vec3 aCol = mix(auroraEmerald, auroraViolet, smoothstep(0.24, 0.56, h));
-          aCol = mix(aCol, auroraGold, clamp(uAuroraBoost * 0.52, 0.0, 0.65) * smoothstep(0.14, 0.38, h));
-          float auroraPower = (0.3 + uAuroraBoost * 0.8) * vertBand * shimmer;
-          col += aCol * (curtain1 * 0.82 + curtain2 * 0.54) * auroraPower;
+          vec3 aCol = mix(auroraEmerald, auroraAqua, smoothstep(0.16, 0.36, h));
+          aCol = mix(aCol, auroraViolet, smoothstep(0.32, 0.62, h));
+          aCol = mix(aCol, auroraGold, clamp(uAuroraBoost * 0.44, 0.0, 0.55) * smoothstep(0.12, 0.34, h));
+          float auroraPower = (0.12 * uNight + uAuroraBoost * 1.18) * vertBand * shimmer;
+          float veil = 0.5 + 0.5 * sin(11.0 * skyP.x + 12.0 * h + uTime * 0.24);
+          col += aCol * (curtain1 * 0.94 + curtain2 * 0.74 + veil * 0.14) * auroraPower;
         }
 
         if (h > 0.14) {
@@ -229,7 +253,7 @@ const winterSky = /* glsl */ `
             float twinkle = 0.62 + 0.38 * sin(uTime * (1.4 + starSeed * 2.0) + starSeed * 90.0);
             float starAlpha = smoothstep(0.14, 0.5, h) * twinkle * (0.52 + uAuroraBoost * 0.35);
             vec3 starTint = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.92, 0.75), fract(starSeed * 19.3));
-            col += starTint * starAlpha;
+            col += starTint * starAlpha * uNight;
           }
         }
 
@@ -256,6 +280,7 @@ function createSkyDome(sunDirection: THREE.Vector3): {
       uSunDir: { value: sunDirection.clone().normalize() },
       uTime: { value: 0 },
       uAuroraBoost: { value: 0 },
+      uNight:{value:1},uCloud:{value:.4},
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
@@ -298,9 +323,11 @@ function createFrozenIceSheet(
   snowNormalMap: THREE.Texture,
   stoneCount: number,
   disposables: { geometries: THREE.BufferGeometry[]; materials: THREE.Material[] },
+  opts?: { levelY?: number; lampPos?: [number, number, number]; deepIce?: string; midIce?: string },
 ): { group: THREE.Group; update: (t: number) => void } {
   const group = new THREE.Group();
   group.name = name;
+  const levelY = opts?.levelY ?? POND_WATER_Y;
 
   const radialSegs = 144;
   const ringSegs = 12;
@@ -309,7 +336,7 @@ function createFrozenIceSheet(
   const edgeAttr: number[] = [];
   const indices: number[] = [];
 
-  positions.push(cx, POND_WATER_Y, cz);
+  positions.push(cx, levelY, cz);
   uvs.push(0.5, 0.5);
   edgeAttr.push(0.0);
 
@@ -320,7 +347,7 @@ function createFrozenIceSheet(
       const w = wobbleFn(a);
       const px = cx + Math.cos(a) * rx * w * frac * 1.04;
       const pz = cz + Math.sin(a) * rz * w * frac * 1.04;
-      positions.push(px, POND_WATER_Y, pz);
+      positions.push(px, levelY, pz);
       uvs.push(0.5 + Math.cos(a) * frac * 0.5, 0.5 + Math.sin(a) * frac * 0.5);
       edgeAttr.push(frac);
     }
@@ -350,14 +377,16 @@ function createFrozenIceSheet(
     transparent: true,
     side: THREE.DoubleSide,
     fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
         uTime: { value: 0 },
-        uDeepIce: { value: new THREE.Color('#2c547e') },
-        uMidIce: { value: new THREE.Color('#7cbcd3') },
+        uDeepIce: { value: new THREE.Color(opts?.deepIce ?? '#2c547e') },
+        uMidIce: { value: new THREE.Color(opts?.midIce ?? '#7cbcd3') },
         uFrostRim: { value: new THREE.Color('#a4bdd8') },
-        uLampPos: { value: new THREE.Vector3(18.4, 0.85, 3.4) },
+        uLampPos: { value: new THREE.Vector3(...(opts?.lampPos ?? [18.4, 0.85, 3.4])) },
         uCottageGlowPos: { value: new THREE.Vector3(0, 2, -12.5) },
         uWarmColor: { value: new THREE.Color('#ffbe6e') },
       },
@@ -540,12 +569,15 @@ function createOpenWorldPineForest(
     const rows = new THREE.InstancedMesh(canopy, blanket, cluster.length);
     cluster.forEach((pose, i) => rows.setMatrixAt(i, pose));
     rows.castShadow = rows.receiveShadow = true;
+    rows.computeBoundingSphere();
     group.add(rows);
   }
+  feet.computeBoundingSphere();
   const stems = new THREE.InstancedMesh(trunkGeo, trunkMat, near.length);
   near.forEach(({ x, y, z }, i) =>
     stems.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y, z)),
   );
+  stems.computeBoundingSphere();
   group.add(stems);
   disposables.materials.push(blanket, baseShadow);
   disposables.geometries.push(feet.geometry);
@@ -619,7 +651,7 @@ function createSnowfall(
 ): {
   points: THREE.Points;
   setInteriorMode: (inside: boolean) => void;
-  update: (elapsed: number) => void;
+  update: (elapsed: number, visibility:number,gust:number) => void;
 } {
   const COUNT = matchMedia('(pointer: coarse)').matches ? 1100 : 2200;
   const positions = new Float32Array(COUNT * 3);
@@ -649,6 +681,7 @@ function createSnowfall(
       uTime: { value: 0 },
       uPixelRatio: { value: Math.min(renderer.getPixelRatio(), 2) },
       uOpacity: { value: 0.88 },
+      uGust:{value:0},
       uCamCenter: { value: new THREE.Vector3() },
       uClipMin: { value: new THREE.Vector3(clip.minX, clip.minY, clip.minZ) },
       uClipMax: { value: new THREE.Vector3(clip.maxX, clip.maxY, clip.maxZ) },
@@ -657,6 +690,7 @@ function createSnowfall(
     },
     vertexShader: /* glsl */ `
       attribute vec4 aSeed;
+      uniform float uGust;
       uniform float uTime;
       uniform float uPixelRatio;
       uniform vec3 uCamCenter;
@@ -675,6 +709,7 @@ function createSnowfall(
 
         // Infinite snow wrap centered around camera so snow falls lushly everywhere in the open world!
         vec3 p = position;
+        p.x += uGust;
         p.x += sin(uTime * 0.62 + phase + p.y * 0.34) * sway;
         p.z += cos(uTime * 0.50 + phase * 1.3 + p.y * 0.28) * sway * 0.85;
         p.x = mod(p.x - uCamCenter.x + 22.0, 44.0) - 22.0 + uCamCenter.x;
@@ -741,8 +776,10 @@ function createSnowfall(
     setInteriorMode: (inside: boolean) => {
       mat.uniforms.uOpacity.value = inside ? 0 : 0.8;
     },
-    update: (elapsed: number) => {
+    update: (elapsed: number,visibility:number,gust:number) => {
       mat.uniforms.uTime.value = elapsed;
+      mat.uniforms.uGust.value=gust;
+      mat.uniforms.uOpacity.value=visibility;
       mat.uniforms.uCamCenter.value.copy(camera.position);
     },
   };
@@ -831,9 +868,9 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
 
   const stageblockTerrain = createTerrain({
     name: 'StageblockOpenWorldSnowTerrain',
-    size: [316, 226],
-    segments: [356, 256],
-    heightFn: terrainHeightAt,
+    size: [544, 308],
+    segments: [544, 308],
+    heightFn: (x,z)=>terrainHeightAt(x+112,z),
     splatResolution: 640,
     cliffSlopeThreshold: 0.78,
     highAltitudeHeight: 5.5,
@@ -842,7 +879,7 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
     receiveShadow: true,
     // Paint smooth open-world packed snow footpaths linking all landmarks!
     carves: trails.map((path, i) => ({
-      points: path.map(([x, z]) => [x, 0, z] as [number, number, number]),
+      points: path.map(([x, z]) => [x-112, 0, z] as [number, number, number]),
       width: path === promenade || i === outerTrails.length ? 2.55 : 1.8,
       shoulderWidth: 1.16,
       depth: 0,
@@ -891,6 +928,7 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   // Bake the small practical lights into one low-frequency irradiance field.
   // The snow shader only interpolates one scalar, independent of lamp count.
   const terrain = stageblockTerrain.mesh;
+  terrain.position.x=112;
   const pools = [
     [0, -58, 4, 0.55],
     [-5, -57, 3, 0.6],
@@ -910,11 +948,29 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
     [-24, 24, 6, 0.14],
     [16, 17, 4, 0.13],
     [18, 3.5, 1.6, 0.35],
+    // Warm candlelight spill pools across Aurora Range gateways, stations, and landmarks.
+    [92, 67, 5.5, 0.5],
+    [94, 0, 5, 0.45],
+    [136, 71, 6.5, 0.48],
+    [242, 71, 6.5, 0.48],
+    [282, -94, 6.5, 0.48],
+    [145, -94, 6.5, 0.48],
+    [145, -58, 5.5, 0.52],
+    [145.5, -53.7, 4.2, 0.44],
+    [143.2, -42.6, 3.2, 0.36],
+    [132.3, -51.1, 3.2, 0.36],
+    [158.7, -53.4, 3.2, 0.36],
+    [282, -74, 6, 0.48],
+    [282, 49, 6, 0.52],
+    [211, 13, 5, 0.36],
+    [247, 13, 5, 0.36],
+    [211, 41, 5, 0.36],
+    [247, 41, 5, 0.36],
   ];
   const xyz = terrain.geometry.attributes.position;
   const light = new Float32Array(xyz.count);
   for (let i = 0; i < xyz.count; i++) {
-    const x = xyz.getX(i),
+    const x = xyz.getX(i)+112,
       z = xyz.getZ(i);
     for (const [cx, cz, size, value] of pools) {
       const sq = ((x - cx) ** 2 + (z - cz) ** 2) / (size * size);
@@ -945,7 +1001,91 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
         '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vLight*vec3(1.,.46,.105);',
       );
   };
-  root.add(terrain);
+  // Split the 544x308 terrain into 8x4 frustum-culled tiles sharing the exact same vertex
+  // buffers, normals, UVs, spill attribute, and material (zero seams, zero visual change).
+  const terrainGroup = new THREE.Group();
+  terrainGroup.name = 'StageblockOpenWorldSnowTerrain';
+  terrainGroup.position.x = 112;
+  const terrainChunks: THREE.Mesh[] = [];
+  const segX = 544;
+  const segZ = 308;
+  const cols = 8;
+  const rows = 4;
+  const chunkSegX = segX / cols;
+  const chunkSegZ = segZ / rows;
+  const stride = segX + 1;
+  const posAttr = terrain.geometry.attributes.position;
+  const normAttr = terrain.geometry.attributes.normal;
+  const uvAttr = terrain.geometry.attributes.uv;
+  const spillAttr = terrain.geometry.attributes.spill;
+
+  for (let cz = 0; cz < rows; cz++) {
+    const z0 = cz * chunkSegZ;
+    const z1 = z0 + chunkSegZ;
+    for (let cx = 0; cx < cols; cx++) {
+      const x0 = cx * chunkSegX;
+      const x1 = x0 + chunkSegX;
+      const chunkIndices = new Uint32Array(chunkSegX * chunkSegZ * 6);
+      let ptr = 0;
+      for (let iz = z0; iz < z1; iz++) {
+        for (let ix = x0; ix < x1; ix++) {
+          const a = iz * stride + ix;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          chunkIndices[ptr++] = a;
+          chunkIndices[ptr++] = c;
+          chunkIndices[ptr++] = b;
+          chunkIndices[ptr++] = b;
+          chunkIndices[ptr++] = c;
+          chunkIndices[ptr++] = d;
+        }
+      }
+      // Compute tight per-tile bounds from ONLY this tile's vertices (Three.js's built-in
+      // computeBoundingBox scans the full shared position buffer and would defeat culling).
+      let minX = Infinity;
+      let minY = Infinity;
+      let minZ = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      let maxZ = -Infinity;
+      for (let iz = z0; iz <= z1; iz++) {
+        const rowOff = iz * stride;
+        for (let ix = x0; ix <= x1; ix++) {
+          const vi = rowOff + ix;
+          const vx = posAttr.getX(vi);
+          const vy = posAttr.getY(vi);
+          const vz = posAttr.getZ(vi);
+          if (vx < minX) minX = vx;
+          if (vy < minY) minY = vy;
+          if (vz < minZ) minZ = vz;
+          if (vx > maxX) maxX = vx;
+          if (vy > maxY) maxY = vy;
+          if (vz > maxZ) maxZ = vz;
+        }
+      }
+      const chunkGeo = new THREE.BufferGeometry();
+      chunkGeo.setAttribute('position', posAttr);
+      chunkGeo.setAttribute('normal', normAttr);
+      chunkGeo.setAttribute('uv', uvAttr);
+      chunkGeo.setAttribute('spill', spillAttr);
+      chunkGeo.setIndex(new THREE.BufferAttribute(chunkIndices, 1));
+      chunkGeo.boundingBox = new THREE.Box3(
+        new THREE.Vector3(minX, minY, minZ),
+        new THREE.Vector3(maxX, maxY, maxZ),
+      );
+      chunkGeo.boundingSphere = chunkGeo.boundingBox.getBoundingSphere(new THREE.Sphere());
+      disposables.geometries.push(chunkGeo);
+
+      const chunkMesh = new THREE.Mesh(chunkGeo, mat);
+      chunkMesh.castShadow = false;
+      chunkMesh.receiveShadow = true;
+      terrainGroup.add(chunkMesh);
+      terrainChunks.push(chunkMesh);
+    }
+  }
+  terrain.geometry.setIndex(null);
+  root.add(terrainGroup);
 
   const mirrorLake = createFrozenIceSheet(
     'FrozenMirrorLake',
@@ -961,6 +1101,26 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   );
   root.add(mirrorLake.group);
 
+  const frostwaterLake = createFrozenIceSheet(
+    'FrozenFishingLake',
+    145,
+    -46,
+    22.8,
+    19.6,
+    fishingLakeWobble,
+    sky.material,
+    pbr.snow.normalMap,
+    0,
+    disposables,
+    {
+      levelY: 2.012,
+      lampPos: [145.6, 4.05, -53.7],
+      deepIce: '#1b4768',
+      midIce: '#6fb3cf',
+    },
+  );
+  root.add(frostwaterLake.group);
+
   // 6. Open-world pine forest framing every valley clearing & alpine mountain ridge
   const distantPines = createOpenWorldPineForest(ctx, disposables);
   root.add(distantPines);
@@ -975,6 +1135,32 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   let auroraTarget = 0;
   let auroraCurrent = 0;
 
+  const colors = (...hex: string[]) => hex.map((v) => new THREE.Color(v));
+  const skyTints: Record<string, THREE.Color[]> = {
+    uZenith: colors('#0a1834', '#2e7fc4', '#3f387c', '#4c5f7b'),
+    uMidSky: colors('#18335b', '#79c2fa', '#c26c89', '#8299b6'),
+    uHorizon: colors('#4e6e9c', '#e4f2ff', '#ffb875', '#bccada'),
+    uMist: colors('#5d7ba8', '#eaf6ff', '#f7b286', '#cfdce9'),
+    uMoonColor: colors('#b0d0ff', '#fff4d2', '#ff9d5c', '#c0d2e2'),
+  };
+  const [moon, daylight, amber, cloudy] = colors('#b9d8ff', '#fff2d0', '#ffbe82', '#b3cde6');
+  const [hemiSkyNight, hemiSkyDay, hemiSkyDusk, hemiSkyStorm, hemiSkyAurora] = colors(
+    '#9cc0f7',
+    '#dceeff',
+    '#ffd1a8',
+    '#aebfcf',
+    '#7ce8cf',
+  );
+  const [hemiGroundNight, hemiGroundDay, hemiGroundDusk, hemiGroundStorm] = colors(
+    '#6c789e',
+    '#d8e5f5',
+    '#c69ab0',
+    '#9aa9bc',
+  );
+  let interior = false,
+    gust = 0,
+    lastPushedNear = false;
+  const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   return {
     root,
     sunLight,
@@ -982,6 +1168,7 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
     sunDirection,
     heightAt: terrainHeightAt,
     setInteriorMode(inside: boolean) {
+      interior = inside;
       snowfall.setInteriorMode(inside);
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.density = inside ? 0.0045 : exteriorFogDensity;
@@ -992,8 +1179,49 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
     },
     update(dt: number, elapsed: number) {
       auroraCurrent += (auroraTarget - auroraCurrent) * Math.min(1, dt * 2.4);
-      sky.material.uniforms.uTime.value = elapsed;
-      sky.material.uniforms.uAuroraBoost.value = auroraCurrent;
+
+      const clock = rangeTime();
+      const weather = weatherAt(clock);
+      const { day, dusk, storm, phase, height, snow, cloud, aurora } = weather;
+      const u = sky.material.uniforms;
+      const activeAurora = Math.max(auroraCurrent, aurora);
+      u.uAuroraBoost.value = activeAurora;
+      u.uNight.value = (1 - day) * (1 - storm);
+      u.uTime.value = (clock % 86400000) / 1000;
+      u.uCloud.value = cloud;
+      const angle = phase * Math.PI * 2;
+      const dir = (u.uSunDir.value as THREE.Vector3)
+        .set(Math.sin(angle), 0.16 + Math.abs(height) * 0.84, -0.75)
+        .normalize();
+      for (const [key, [night, noon, sunset, overcast]] of Object.entries(skyTints))
+        u[key].value
+          .copy(night)
+          .lerp(noon, day)
+          .lerp(sunset, dusk * 0.92)
+          .lerp(overcast, storm * (0.28 + 0.62 * day));
+      sunLight.color.copy(moon).lerp(daylight, day).lerp(amber, dusk).lerp(cloudy, storm);
+      sunLight.intensity = (1.08 + day * 1.24) * (1 - 0.56 * storm);
+      hemiLight.color
+        .copy(hemiSkyNight)
+        .lerp(hemiSkyDay, day)
+        .lerp(hemiSkyDusk, dusk * 0.85)
+        .lerp(hemiSkyStorm, storm * 0.72)
+        .lerp(hemiSkyAurora, Math.min(0.32, activeAurora * 0.22 * (1 - day)));
+      hemiLight.groundColor
+        .copy(hemiGroundNight)
+        .lerp(hemiGroundDay, day)
+        .lerp(hemiGroundDusk, dusk * 0.75)
+        .lerp(hemiGroundStorm, storm * 0.65);
+      hemiLight.intensity = 1.12 + day * 0.42 + activeAurora * 0.12 * (1 - day);
+      keyOffset.copy(dir).multiplyScalar(55);
+      keyOffset.y += 24;
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.copy(u.uMist.value);
+        // Crisp open views on clear sunny days, cozy atmospheric depth at night, dramatic blizzards without whiteout.
+        const clearBase = THREE.MathUtils.lerp(0.0092, 0.0062, day);
+        scene.fog.density = interior ? 0.0045 : clearBase + storm * 0.0125;
+      }
+      gust += dt * (0.35 + storm * 6.8) * (reduced.matches ? 0.24 : 1);
       // Follow the visible patch of snow with a fixed-resolution shadow map.
       const focus = sunLight.target.position;
       camera.getWorldDirection(focus).multiplyScalar(15).add(camera.position);
@@ -1004,8 +1232,16 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
       );
       sunLight.position.copy(keyOffset).add(focus);
       sky.mesh.position.copy(camera.position);
-      mirrorLake.update(elapsed);
-      snowfall.update(elapsed);
+      const pushedNear = camera instanceof THREE.PerspectiveCamera && camera.near > 1.0;
+      if (pushedNear !== lastPushedNear) {
+        lastPushedNear = pushedNear;
+        for (const chunk of terrainChunks) chunk.frustumCulled = !pushedNear;
+      }
+      mirrorLake.group.visible = camera.position.x < 165;
+      if (mirrorLake.group.visible) mirrorLake.update(u.uTime.value);
+      frostwaterLake.group.visible = camera.position.x > 40;
+      if (frostwaterLake.group.visible) frostwaterLake.update(u.uTime.value);
+      snowfall.update(elapsed, interior ? 0 : snow * (reduced.matches ? 0.42 : 0.94), gust);
     },
     dispose() {
       scene.remove(root);

@@ -1,7 +1,7 @@
 import { createBonfireFlameMesh } from '../world/flame';
 import { firLayer } from '../world/fir';
 import { postSites, streamX } from './layout';
-import { part, palette, box, bake, lamp, puff, mesh, haze } from '../world/timber';
+import { part, palette, box, bake, lamp, puff, mesh, haze, starShape } from '../world/timber';
 import { createBeveledBoxGeometry, createSculptedRockGeometry } from '../stageblock/geo';
 import * as T from 'three';
 import { VALLEY_LANDMARKS, terrainHeightAt } from '../world/env';
@@ -51,18 +51,6 @@ export interface ValleyHandle {
 }
 
 const TAU = Math.PI * 2;
-
-function starShape(tips: number, outer: number, inner: number) {
-  const s = new T.Shape();
-  for (let i = 0; i < tips * 2; i++) {
-    const a = (i * Math.PI) / tips;
-    const r = i % 2 ? inner : outer;
-    if (i === 0) s.moveTo(Math.sin(a) * r, Math.cos(a) * r);
-    else s.lineTo(Math.sin(a) * r, Math.cos(a) * r);
-  }
-  s.closePath();
-  return s;
-}
 
 function wishOrnamentPosition(
   treeX: number,

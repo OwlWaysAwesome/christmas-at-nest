@@ -16,7 +16,7 @@
     <div id="loading" role="status">
       <img src="./gift.svg" width="82" alt="" />
       <h1>Nest</h1>
-      <p id="status">Lighting the winter valley…</p>
+      <p id="status">Loading…</p>
       <progress max="10" value="0"></progress>
       <button id="reload" hidden>Try again</button>
     </div>
@@ -147,17 +147,17 @@
             <circle fill="#fff5da" cx="11" cy="11" r="6"/>
             <path fill="#ffcf6e" stroke="none" d="m26 0 1.4 3.6L31 5l-3.6 1.4L26 10l-1.4-3.6L21 5l3.6-1.4z"/>
           </svg>
-          <span class="caption">Friends <b id="questCountText">0/25</b> · Q</span>
+          <span class="caption">Friends <b id="questCountText">0/25</b></span>
         </button>
         <nav class="actions" aria-label="Village">
-          <button id="mapBtn" aria-label="Village map" aria-keyshortcuts="Tab">
+          <button id="mapBtn" aria-label="Map" aria-keyshortcuts="Tab">
             <svg viewBox="0 0 32 32" aria-hidden="true">
               <path fill="#fff5da" d="m2 8 9-4 10 4 9-4v21l-9 4-10-4-9 4z"/>
               <path fill="#ffce76" d="M11 4v21l10 4V8z"/>
               <path stroke-dasharray="1 3" stroke-width="1.8" d="M5 23Q8 13 14 18t10-1"/>
               <circle fill="#e85850" cx="23" cy="9" r="4.2"/><path d="M23 13v3"/>
             </svg>
-            <span class="caption">Map · Tab</span>
+            <span class="caption">Map</span>
           </button>
           <button id="buildBtn" aria-label="Build" aria-keyshortcuts="B">
             <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -167,16 +167,16 @@
               <path fill="#984341" d="M12.6 28v-7.5a3.4 3.4 0 0 1 6.8 0V28Z"/>
               <path d="M3 28h26" stroke="#fffbeb" stroke-width="2.5"/>
             </svg>
-            <span class="caption">Build · B</span>
+            <span class="caption">Build</span>
           </button>
-          <button id="pause" aria-label="Village guide" aria-keyshortcuts="Escape">
+          <button id="pause" aria-label="Menu" aria-keyshortcuts="Escape">
             <svg viewBox="0 0 32 32" aria-hidden="true">
               <path fill="#ffca72" d="M1.5 7q7-2 14.5 1 7-3 14.5-1v20Q22 25 16 29q-6-4-14.5-2z"/>
               <path fill="#fff5da" d="M3 4q8-1 13 3 5-4 13-3v19q-7-1-13 3-5-4-13-3z"/>
               <path d="M16 7v19M6.5 10l6 1.2m-6 3 6 1.2m-6 3 4 .6"/>
               <path fill="#e85850" d="M21 5v11l2.5-2 2.5 1V4"/>
             </svg>
-            <span class="caption">Guide · Esc</span>
+            <span class="caption">Menu</span>
           </button>
         </nav>
       </div>
@@ -385,53 +385,48 @@
         </div>
       </section>
     </dialog>
-    <input id="chatLine" maxlength="90" autocomplete="off" enterkeyhint="send" placeholder="Say something cozy…" aria-label="Quick chat" hidden/>
+    <input id="chatLine" maxlength="90" autocomplete="off" enterkeyhint="send" placeholder="Say hello…" aria-label="Chat" hidden/>
     <dialog id="porchBook" class="glass-modal">
       <form method="dialog">
-        <h2>Porch guestbook</h2>
+        <h2>Guestbook</h2>
         <div></div>
-        <input placeholder="Leave a little note…" maxlength="80" aria-label="Guestbook note" />
-        <button value="sign">Sign guestbook</button>
+        <input placeholder="Leave a note…" maxlength="80" aria-label="Guestbook note" />
+        <button value="sign">Sign</button>
         <button value="close">Close</button>
       </form>
     </dialog>
     <div hidden id="viewfinder">
-      <button class="nest-pill" id="snapCard">Snap postcard</button>
-      <button class="nest-pill" id="endCard">Close</button>
+      <button class="nest-pill" id="snapCard">Snap</button>
+      <button class="nest-pill" id="openAlbum">Memories</button>
+      <button class="nest-pill" id="endCard" aria-label="Close">×</button>
     </div>
-    <dialog id="mapModal" aria-label="Travel around Nest">
+    <dialog id="mapModal" aria-label="Map">
       <header class="map-head">
         <div class="map-title">
-          <h2>Nest Valley Map</h2>
-          <p class="map-sub">Select a place to travel, or pick a friend to meet up.</p>
+          <h2>Village</h2>
         </div>
-        <div class="map-legend" aria-hidden="true">
-          <span class="leg-homes"><i></i>Homes</span>
-          <span class="leg-games"><i></i>Games</span>
-          <span class="leg-places"><i></i>Hangouts</span>
-          <span class="leg-self"><i></i>You</span>
-        </div>
+        <button id="rangeSheet">East Valley →</button>
         <button id="closeMap" class="modal-close" aria-label="Close map">
           <svg><use href="#close" /></svg>
         </button>
       </header>
       <div class="atlas">
         <img src="./assets/nest-valley.webp" width="1536" height="1024" loading="lazy"
-          alt="Nest in winter. Pine Meadow is west, the market north, the rink east and the bells southeast." />
+          alt="Village map: Homes west, Market north, Curling east, Bells southeast." />
       </div>
       <footer>
         <span id="mapLocation"></span>
         <span id="mapTip"></span>
-        <button id="showTrail">Northstar trail ↗</button>
+        <button id="showTrail">Games trail ↗</button>
       </footer>
-      <div id="mapFriends" hidden><strong>Friends in Nest</strong><div></div></div>
+      <div id="mapFriends" hidden><strong>Friends</strong><div></div></div>
       <div id="findFriend" hidden>
         <strong></strong>
-        <button>Travel nearby</button>
-        <button>Follow compass</button>
+        <button>Travel</button>
+        <button>Follow</button>
         <button aria-label="Cancel">×</button>
       </div>
-      <nav aria-label="Travel destinations"></nav>
+      <nav aria-label="Places"></nav>
     </dialog>
     <dialog id="wishModal" class="glass-modal wish-modal" aria-labelledby="wishTitle">
       <button id="closeWish" class="modal-close" aria-label="Close">
@@ -440,9 +435,7 @@
       <h2 id="wishTitle">Wishing Tree</h2>
       <div id="wishFormWrap">
         <p class="modal-sub">
-          Pick someone and leave an anonymous wish.<br /><span id="wishAudience"
-            >Everyone in Nest can read it.</span
-          >
+          <span id="wishAudience">Anonymous wish</span>
         </p>
         <form id="wishForm" class="nest-form">
           <select id="wishRecipient" aria-label="Who is this wish for?" required>
@@ -563,10 +556,8 @@
       <button id="closeQuests" class="modal-close" aria-label="Close quests">
         <svg><use href="#close" /></svg>
       </button>
-      <h2 id="questModalTitle">Friend journal</h2>
-      <p id="questModalSub" class="modal-sub">
-        Walk up to a friend and wave.
-      </p>
+      <h2 id="questModalTitle">Friends</h2>
+      <p id="questModalSub" class="modal-sub">Wave to meet</p>
       <div id="questJournalBody" class="quest-journal-body"></div>
     </dialog>
 
@@ -578,25 +569,21 @@
       <button id="closeHouseModal" class="modal-close" aria-label="Cancel">
         <svg><use href="#close" /></svg>
       </button>
-      <div class="modal-badge">✦ NEST HOMES ✦</div>
-      <h2 id="houseModalTitle">Name Your House</h2>
-      <p class="modal-sub">
-        Choose a name and a paint color for your front door and trim.
-      </p>
+      <h2 id="houseModalTitle">Name Home</h2>
       <form id="houseForm" class="nest-form">
         <label>
-          House name
+          Home name
           <input
             id="houseNameInput"
             type="text"
             maxlength="34"
             required
             autocomplete="off"
-            placeholder="e.g. Frosty Haven, Starlight Cabin"
+            placeholder="e.g. Starlight Cabin"
           />
         </label>
         <label>
-          Built by (your name)
+          Owner
           <input
             id="houseBuilderInput"
             type="text"
@@ -608,7 +595,7 @@
         </label>
         <div class="wish-controls">
           <div class="gem-row" id="houseAccentRow" role="group" aria-label="Door color"></div>
-          <button id="houseSubmitBtn" type="submit" class="primary">Build House</button>
+          <button id="houseSubmitBtn" type="submit" class="primary">Build</button>
         </div>
         <p id="houseError" class="form-error" role="alert"></p>
       </form>
@@ -616,15 +603,14 @@
 
     <dialog id="nameDialog" class="glass-modal" aria-labelledby="nameTitle">
       <img src="./gift.svg" width="58" height="58" alt="" />
-      <h2 id="nameTitle">Choose a name</h2>
-      <p id="nameHint">Visible to other players</p>
+      <h2 id="nameTitle">Welcome</h2>
       <form id="nameForm" class="nest-form">
-        <input id="playerName" aria-label="Nickname" aria-describedby="nameHint nameError"
-          placeholder="Nickname" maxlength="22" autocomplete="nickname" enterkeyhint="go"
+        <input id="playerName" aria-label="Name" aria-describedby="nameError"
+          placeholder="Your name" maxlength="22" autocomplete="nickname" enterkeyhint="go"
           spellcheck="false" autofocus />
         <p id="nameError" class="form-error" role="alert"></p>
-        <button class="primary wide" id="saveName">Enter village</button>
-        <button type="button" id="skipName">Play as guest</button>
+        <button class="primary wide" id="saveName">Enter</button>
+        <button type="button" id="skipName">Guest</button>
       </form>
     </dialog>
 
@@ -633,7 +619,7 @@
       <button id="x" aria-label="Close">
         <svg><use href="#close" /></svg>
       </button>
-      <h2 id="title">Village guide</h2>
+      <h2 id="title">Menu</h2>
       <button id="editName" title="Change name">
         <span id="guideName"></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
@@ -645,46 +631,38 @@
         </button>
         <button id="guideFir">
           <svg><use href="#buildIcon"/></svg>
-          <span>Find timber</span>
+          <span>Timber</span>
         </button>
         <button id="guidePark">
           <svg><use href="#mapIcon"/></svg>
-          <span>Northstar trail</span>
+          <span>Games</span>
         </button>
         <button id="wishBtn">
           <svg><use href="#sparkleIcon"/></svg>
-          <span>Wishing Tree</span>
-          <span class="wish-total"><b id="wishCount">0</b> <span id="wishNoun">Wishes</span></span>
+          <span>Wishes</span>
+          <span class="wish-total"><b id="wishCount">0</b> <span id="wishNoun"></span></span>
         </button>
       </div>
-      <button id="photoMode">Take a postcard · C</button>
+      <button id="photoMode">Postcard · C</button>
+      <button id="memoriesBtn">Memories</button>
       <details id="tips">
-        <summary>Controls and settings</summary>
+        <summary>Controls</summary>
         <p id="goal"></p>
         <dl>
-          <div><dt>Move</dt><dd>WASD or arrows</dd></div>
-          <div><dt>Say something</dt><dd>Enter or /</dd></div>
-          <div><dt>Bonk</dt><dd>X · Wave to make up</dd></div>
-          <div><dt>Indoor view</dt><dd>V or zoom all the way in</dd></div>
-          <div><dt>Snow angel</dt><dd>Hold R on fresh snow</dd></div>
-          <div><dt>Sprint</dt><dd>Hold Shift</dd></div>
-          <div><dt>Look and zoom</dt><dd>Drag and scroll</dd></div>
-          <div><dt>Interact</dt><dd>F or tap the prompt</dd></div>
-          <div><dt>With friends</dt><dd>F wave · G hug · H special</dd></div>
-          <div><dt>Snowball fight</dt><dd>T or tap a villager. Sidestep their reply!</dd></div>
-          <div><dt>Jump or stand</dt><dd>Space</dd></div>
-          <div><dt>Wave or cheer</dt><dd>E wave · R cheer</dd></div>
-          <div><dt>Release a lantern</dt><dd>L</dd></div>
-          <div><dt>Map and journal</dt><dd>Tab map · Q journal</dd></div>
-          <div><dt>Build a home</dt><dd>B build in Pine Meadow · Q and E rotate</dd></div>
+          <div><dt>Move</dt><dd>WASD · Shift run</dd></div>
+          <div><dt>Look</dt><dd>Drag · Scroll zoom</dd></div>
+          <div><dt>Use</dt><dd>F · Space jump</dd></div>
+          <div><dt>Social</dt><dd>Enter chat · E wave · G hug · T snowball</dd></div>
+          <div><dt>Fun</dt><dd>L lantern · R cheer · X bonk · V view</dd></div>
+          <div><dt>Build &amp; Map</dt><dd>B build · Y snow wall · Tab map · C photo</dd></div>
         </dl>
-        <p id="padInfo" hidden>Left stick moves, right stick looks. A jumps, B interacts, X waves and Y visits the lodge. Use LT for a hug, RT for a special action or D-pad up to throw snow.</p>
-        <button id="center">Reset camera</button><button id="swapCharBtn">Switch character</button>
+        <p id="padInfo" hidden>Stick move &amp; look · A jump · B use · X wave</p>
+        <button id="center">Reset view</button><button id="swapCharBtn">Switch look</button>
       </details>
       <div class="guide-foot">
-        <span><i id="onlineDot" class="dot"></i><span id="onlineText">1 in Nest</span></span>
+        <span><i id="onlineDot" class="dot"></i><span id="onlineText">1 online</span></span>
         <button id="sound" title="Sound (M)" aria-label="Sound" aria-pressed="false">
-          <svg><use href="#mute"/></svg><span id="soundLabel">Sound off</span>
+          <svg><use href="#mute"/></svg><span id="soundLabel">Muted</span>
         </button>
       </div>
       <button id="resume" class="primary">Resume</button>

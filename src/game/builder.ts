@@ -1393,6 +1393,14 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     floor,
     findClearing,
     porch,
+    portraitSpot() {
+      const record = owned();
+      if (!record) return;
+      return {
+        ...porch(record),
+        yaw: record.yaw + (record.layout ? entrance(record.layout).yaw : 0),
+      };
+    },
     setDraft,
     price,
     get draft() {

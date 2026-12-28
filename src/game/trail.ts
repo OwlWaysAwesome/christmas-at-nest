@@ -90,10 +90,10 @@ export function trail(root: T.Group, m: Palette, halo: T.Texture) {
     }
   }
   for (const [x, z, a, label] of [
-    [-8, -4.4, 1.02, 'Northstar  ↗'],
-    [-15.6, -14.7, 0.32, '←  Northstar'],
-    [-26, -18, 1.05, 'Northstar  ↗'],
-    [-39, -22, -2.2, 'Nest Village  →'],
+    [-8, -4.4, 1.02, 'Games  ↗'],
+    [-15.6, -14.7, 0.32, '←  Games'],
+    [-26, -18, 1.05, 'Games  ↗'],
+    [-39, -22, -2.2, 'Village  →'],
   ] as const) {
     const g = part(detail, x, ground(x, z), z, a);
     box(g, m.trim, 0, 0.95, 0, 0.18, 2.38, 0.17);
@@ -119,8 +119,8 @@ export function trail(root: T.Group, m: Palette, halo: T.Texture) {
   box(entrance, m.trim, 0, 4.76, 0, 7.94, 1.33, 0.49, 0.08);
   box(entrance, m.snow, 0, 5.48, 0, 8.15, 0.29, 0.73, 0.12);
   const sign = part(signs, -35, entrance.position.y, -24, 1.2);
-  plaque(sign, 'Northstar Games', 5.64, 0, 4.76, 0.26);
-  plaque(sign, 'Nest Village', 5.64, 0, 4.76, -0.26).rotation.y = Math.PI;
+  plaque(sign, 'Games Park', 5.2, 0, 4.76, 0.26);
+  plaque(sign, 'Village', 5.2, 0, 4.76, -0.26).rotation.y = Math.PI;
   cord(entrance, new T.Vector3(-3.3, 4.15, 0), new T.Vector3(3.3, 4.15, 0), 23, 0.5);
   for (const x of [-57, -48.5, -37.5, -29]) {
     const y = ground(x, -30);

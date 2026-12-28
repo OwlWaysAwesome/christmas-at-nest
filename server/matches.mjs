@@ -1,3 +1,4 @@
+import { parkHub } from './park.mjs';
 import { computeBowlingScore } from './bowling.mjs';
 
 const sports = ['Bowling', 'Archery', 'Skiing'];
@@ -10,14 +11,14 @@ const send = (p, msg) => {
 // One open table per venue. Starting frees the lobby for the next group.
 // Membership is tied to the authenticated socket, never a supplied player ID.
 export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
+  const park = parkHub(players, send);
   const waiting = new Map();
   let sequence = 0;
   const remaining = (m) => m.entries.filter((e) => !e.left && !e.done);
   function advertise(sport, only) {
     const m = waiting.get(sport);
     for (const p of only ? [only] : players.values())
-      if (p.venue === sport && !p.match)
-        send(p, { phase: 'open', sport, count: m?.entries.length || 0 });
+      if (p.venue) send(p, { phase: 'open', sport, count: m?.entries.length || 0 });
   }
   function publish(m, phase = 'state') {
     const entries = m.entries.map(
@@ -28,7 +29,6 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
       id: m.id,
       sport: m.sport,
       entries,
-      turn: m.turn,
       wind: m.wind,
       start: m.start,
       now: Date.now(),
@@ -52,26 +52,9 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
       }
     advertise(m.sport);
   }
-  function nextTurn(m) {
-    const start = m.entries.findIndex((e) => e.id === m.turn);
-    for (let i = 1; i <= m.entries.length; i++) {
-      const e = m.entries[(start + i) % m.entries.length];
-      if (!e.left && !e.done) {
-        m.turn = e.id;
-        return;
-      }
-    }
-  }
-  function update(m, advance = false) {
+  function update(m) {
     if (!remaining(m).length) return close(m);
-    if (advance) nextTurn(m);
     publish(m);
-    if (m.sport === 'Bowling') {
-      timer(m, 90000, () => {
-        const bowler = m.entries.find((e) => e.id === m.turn);
-        leave(bowler.player, 'Turn timed out');
-      });
-    }
   }
   function leave(p, reason = 'You left the match') {
     const m = p.match;
@@ -89,11 +72,12 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
     e.left = true;
     if (m.entries.filter((x) => !x.left).length < 2 && !m.entries.some((x) => x.done))
       return close(m, 'Your opponent left');
-    update(m, m.turn === p.id);
+    update(m);
   }
   function exit(p) {
     leave(p);
     if (!p.venue) return;
+    park.leave(p);
     p.venue = null;
     delete p.state.venue;
     p.state.room = undefined;
@@ -104,7 +88,7 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
     );
   }
   function bowl(m, e, pins, golden) {
-    if (m.turn !== e.id || !Number.isInteger(pins) || pins < 0) return;
+    if (!Number.isInteger(pins) || pins < 0) return;
     const f = e.frames.at(-1).rolls;
     const final = e.frames.length === 5;
     const fresh =
@@ -131,17 +115,18 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
       else e.frames.push({ rolls: [] });
     }
     e.frame = e.frames.length;
-    update(m, advance);
+    update(m);
   }
   function receive(p, msg) {
     const { phase, sport } = msg;
     const now = Date.now();
     if (phase === 'watch' && sports.includes(sport)) {
       if (p.venue !== sport) {
-        exit(p);
+        leave(p);
         p.venue = sport;
         p.state.venue = sport;
         delete p.state.swing;
+        delete p.state.ride;
         p.state.room = 'northstar:' + sport;
         p.state.busy = true;
         broadcast(
@@ -149,23 +134,26 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
           p.uid,
         );
       }
-      advertise(sport, p);
+      park.enter(p);
+      for (const event of sports) advertise(event, p);
       return;
     }
     if (phase === 'exit') return exit(p);
     if (!p.venue) return;
+    if (['walk', 'say', 'social'].includes(phase)) return park.receive(p, msg, now);
     if (phase === 'clock' && Number.isFinite(msg.sent))
       return send(p, { phase: 'clock', sent: msg.sent, now });
     if (phase === 'join' && !p.match && sport === p.venue) {
+      park.cancel(p);
       let m = waiting.get(sport);
       if (!m) {
-        m = { sport, id: ++sequence, entries: [], start: 0, turn: '', wind: [] };
+        m = { sport, id: ++sequence, entries: [], start: 0, wind: [] };
         waiting.set(sport, m);
         timer(m, 180000, () => close(m, 'Lobby expired'));
       }
       if (m.entries.length >= 4) return send(p, { phase: 'closed', reason: 'Table full' });
       p.match = m;
-      const name = String(typeof msg.name === 'string' ? msg.name : p.displayName || '')
+      const name = String(p.displayName || '')
         .replace(/[<>\r\n]/g, '')
         .trim()
         .slice(0, 22);
@@ -173,7 +161,7 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
         player: p,
         id: p.id,
         name: !name || name === 'Nest Friend' ? 'Friend ' + p.id.slice(0, 3).toUpperCase() : name,
-        avatar: msg.avatar === 'boy_striped' ? 'boy_striped' : 'girl_pigtails',
+        avatar: p.characterId === 'boy_striped' ? 'boy_striped' : 'girl_pigtails',
         score: 0,
         count: 0,
         frame: 1,
@@ -197,7 +185,6 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
       if (phase !== 'start' || m.entries[0].player !== p || m.entries.length < 2) return;
       waiting.delete(m.sport);
       m.start = now + 3200;
-      if (m.sport === 'Bowling') m.turn = p.id;
       const wind = (min, range) => (min + range * Math.random()) * (Math.random() < 0.5 ? -1 : 1);
       m.wind = [0, wind(1.4, 1.1), wind(2.2, 1.4)];
       timer(m, m.sport === 'Skiing' ? 105000 : 300000, () => {
@@ -236,7 +223,6 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
         // Stance, aim, windup, power, release time, ball xyz, visibility,
         // then a visibility bit, position and quaternion for each pin.
         if (
-          m.turn !== p.id ||
           (v.length !== 89 &&
             (v.length !== 94 ||
               !Number.isInteger(v[89]) ||
@@ -245,6 +231,21 @@ export function createMatchHub(players, broadcast, bonfireCount = () => 0) {
           !valid(v[0], -1, 1) ||
           !valid(v[1], -0.15, 0.15) ||
           !valid(v[4], -1, 5)
+        )
+          return;
+      } else if (m.sport === 'Archery') {
+        // Stage, aim, draw, arrow in flight and its world-space tip.
+        if (
+          v.length !== 8 ||
+          !Number.isInteger(v[0]) ||
+          !valid(v[0], 0, 2) ||
+          !valid(v[1], -3.5, 3.5) ||
+          !valid(v[2], 0, 5) ||
+          !valid(v[3], 0, 1) ||
+          !valid(v[4], 0, 1) ||
+          !valid(v[5], -8, 8) ||
+          !valid(v[6], 0, 8) ||
+          !valid(v[7], -31, 2)
         )
           return;
       } else if (m.sport === 'Skiing') {

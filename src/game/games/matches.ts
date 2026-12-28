@@ -1,9 +1,11 @@
+import { lane, slotFor } from '../../../server/park.mjs';
+import type { ParkMessage } from '../net';
 import type { Actor } from '../cast';
 import type { createNestNetwork, Contest, Contender, SportMessage } from '../net';
 import type { Sport, Venue } from './events';
 
 const rules = {
-  Bowling: 'Five frames each. Take turns on the maple lane.',
+  Bowling: 'Five frames on parallel lanes. Bowl at your own pace.',
   Archery: 'Nine arrows each. Same wind. Highest score wins.',
   Skiing: 'First across 450 m wins. Get back up after a fall.',
 };
@@ -11,14 +13,27 @@ export const colors = ['#ffd476', '#84e8d2', '#ffa4bd', '#a8caff'];
 type Sample = { data: number[]; at: number };
 type Handlers = {
   venue: () => Venue | null;
-  player: () => Actor;
   spawn: (id: Contender['avatar']) => Promise<Actor>;
   clear: () => void;
+  park: (msg: ParkMessage | { phase: 'connection'; online: boolean }) => void;
   note: (msg: string) => void;
   bell: () => void;
   reward: (sport: Sport, score: number) => string;
   switchSport: (sport: Sport) => void;
 };
+// Frame the full row at rest. Allow room for a bowler to step sideways,
+// including on portrait phones where the horizontal field of view is small.
+export function lineup(match: Matches, aspect: number, fov: number) {
+  const { sport, entries } = match.table!;
+  const first = lane(sport, slotFor(0, entries.length));
+  const last = lane(sport, slotFor(entries.length - 1, entries.length));
+  const bowling = sport === 'Bowling';
+  const half = (last - first) / 2 + (bowling ? 1.36 : 1.02);
+  const depth = half / (Math.tan((fov * Math.PI) / 360) * aspect);
+  const x = (first + last) / 2 - lane(sport, match.slot) - (bowling ? 0.3 : 0.34);
+  const z = Math.max(bowling ? 8.25 : 8.5, (bowling ? 1.52 : 0.35) + depth);
+  return { x, z, y: Math.max(3.15, 0.7 + z * 0.28) };
+}
 export type Matches = ReturnType<typeof createMatches>;
 
 export function createMatches(
@@ -34,7 +49,6 @@ export function createMatches(
   const start = el('vStartMatch') as HTMLButtonElement;
   let table: Contest | null = null;
   let watching: Sport | undefined,
-    open = 0,
     requested = false,
     staging = false,
     running = false,
@@ -46,6 +60,14 @@ export function createMatches(
     awaiting = false,
     clock = 0;
   let snow: { from: string; to: string } | undefined;
+  const waiting: Record<Sport, number> = { Bowling: 0, Archery: 0, Skiing: 0 };
+  function availability(sport: Sport, count: number) {
+    waiting[sport] = count;
+    const button = ui.querySelector<HTMLButtonElement>('#vStations [data-sport="' + sport + '"]')!;
+    if (count) button.dataset.waiting = count + '/4';
+    else delete button.dataset.waiting;
+    button.setAttribute('aria-label', count ? sport + ', ' + count + ' of 4 waiting' : sport);
+  }
   const samples = new Map<string, Sample>();
   const models = new Map<string, Actor>();
   const pool = new Map<string, Promise<Actor>>();
@@ -53,13 +75,7 @@ export function createMatches(
   const me = () => table?.entries.find((e) => e.id === net.selfId);
   const isResult = () => table?.phase === 'result';
   const canPlay = () =>
-    !requested &&
-    (!table ||
-      (running &&
-        !awaiting &&
-        !isResult() &&
-        !me()?.done &&
-        (!table.turn || table.turn === net.selfId)));
+    !requested && (!table || (running && !awaiting && !isResult() && !me()?.done));
   const ping = () => net.sendSport({ phase: 'clock', sent: performance.now() });
   function watch() {
     if (!watching) return;
@@ -105,8 +121,6 @@ export function createMatches(
     net.sendSport({
       phase: 'join',
       sport: watching,
-      avatar: h.player().id,
-      name: net.getSession().displayName,
     });
   }
   launch.onclick = join;
@@ -152,7 +166,6 @@ export function createMatches(
         row.style.setProperty('--ribbon', color);
       if (row.children[1].textContent !== name) row.children[1].textContent = name;
       if (row.children[2].textContent !== stats) row.children[2].textContent = stats;
-      row.classList.toggle('up', running && e.id === table?.turn && !isResult());
     });
   }
   function showPanel() {
@@ -182,11 +195,11 @@ export function createMatches(
     start.hidden = !result && !host;
     start.disabled = !result && m.entries.length < 2;
     start.textContent = result ? 'Play together again' : 'Start match';
-    el('vLeaveMatch').textContent = result ? 'Back to venue' : 'Leave';
+    el('vLeaveMatch').textContent = result ? 'Back to park' : 'Leave';
     el('vWaiting').hidden = result;
     el('vWaiting').textContent =
       m.entries.length === 1
-        ? 'Friends can join from this venue.'
+        ? 'Friends can join from the ' + m.sport + ' station.'
         : host
           ? 'Ready when you are.'
           : 'Waiting for the host to start…';
@@ -196,7 +209,7 @@ export function createMatches(
   }
   async function prepare(m: Contest) {
     const venue = h.venue()!;
-    if (m.sport === 'Archery') return;
+
     const guests = m.entries.filter((e) => e.id !== net.selfId);
     for (const [i, e] of guests.entries()) {
       const key = i + e.avatar;
@@ -204,26 +217,35 @@ export function createMatches(
       const actor = await pool.get(key)!;
       if (table?.id !== m.id || isResult()) return;
       actor.setVisible(false);
-      actor.setLabel(m.sport === 'Skiing' ? label(e) : null);
+      actor.setLabel(label(e));
       venue.root.add(actor.root, actor.shade, actor.penumbra);
       models.set(e.id, actor);
     }
-    // Warm up the full ski scene and line up riders before enabling input.
-    if (m.sport === 'Skiing' && !running) {
+    // Put the entire team in view during the countdown.
+    if (!running) {
       staging = true;
       venue.startActivity();
     }
   }
   function receive(msg: SportMessage) {
     if (!watching) return;
+    if (
+      msg.phase === 'walk' ||
+      msg.phase === 'gone' ||
+      msg.phase === 'arrival' ||
+      msg.phase === 'say' ||
+      msg.phase === 'social'
+    )
+      return h.park(msg);
     if (msg.phase === 'connection') {
+      h.park(msg);
       if (msg.online) watch();
       else {
         if (table || requested) {
           reset();
           h.note('Disconnected · Match ended');
         }
-        open = 0;
+        for (const sport of Object.keys(waiting) as Sport[]) availability(sport, 0);
       }
       return;
     }
@@ -237,7 +259,7 @@ export function createMatches(
       return;
     }
     if (msg.phase === 'open') {
-      if (msg.sport === watching) open = msg.count;
+      availability(msg.sport, msg.count);
       return;
     }
     if (msg.phase === 'closed') {
@@ -262,6 +284,7 @@ export function createMatches(
     if (msg.sport !== watching || (!requested && table?.id !== msg.id)) return;
     const previous = table;
     table = msg;
+    for (const entry of msg.entries) if (entry.left) models.get(entry.id)?.setVisible(false);
     requested = false;
     if (bestPing === Infinity) offset = msg.now - performance.now();
     ui.classList.add('matched');
@@ -308,23 +331,9 @@ export function createMatches(
       void prepare(msg);
       ping();
     }
-    if (msg.sport === 'Bowling' && previous?.turn && previous.turn !== net.selfId) {
-      const bowler = msg.entries.find((e) => e.id === previous.turn);
-      if (bowler && bowler.count > previous.entries.find((e) => e.id === bowler.id)!.count)
-        h.note(label(bowler) + ' · ' + bowler.last + ' ' + (bowler.last === 1 ? 'pin' : 'pins'));
-    }
-    if (previous?.turn !== msg.turn) {
-      h.clear();
-      samples.clear();
-      snow = undefined;
-      if (running && msg.turn === net.selfId) {
-        h.bell();
-        h.note('Your frame');
-      }
-    }
     const old = previous?.entries.find((e) => e.id === net.selfId);
     if (old && me()!.count > old.count) awaiting = false;
-    if (msg.sport === 'Archery' && running) {
+    if (msg.sport !== 'Skiing' && running) {
       const shot = msg.entries.find(
         (e) =>
           e.id !== net.selfId &&
@@ -338,7 +347,9 @@ export function createMatches(
   function tick() {
     const m = table;
     launch.hidden = !!m || requested || !net.connected || !!h.venue()?.isPlaying();
-    const text = open === 4 ? 'Table full' : open ? 'Join match · ' + open + '/4' : 'Play together';
+    const open = watching ? waiting[watching] : 0;
+    const text =
+      open === 4 ? 'Table full' : open ? 'Join ' + watching + ' · ' + open + '/4' : 'Play together';
     if (el('vTogetherLabel').textContent !== text) el('vTogetherLabel').textContent = text;
     (launch as HTMLButtonElement).disabled = open === 4;
     if (!m) return !requested;
@@ -360,21 +371,18 @@ export function createMatches(
       if (staging) {
         staging = false;
         h.bell();
-        h.note('Go! · 450 m');
+        h.note(m.sport === 'Skiing' ? 'Go! · 450 m' : 'Go!');
       } else h.venue()!.startActivity();
     }
     if (performance.now() - lastBoard > 100 || !lastBoard) {
       lastBoard = performance.now();
       board.hidden = false;
-      const bowler = m.entries.find((e) => e.id === m.turn);
-      const text = bowler
-        ? bowler === me()
-          ? 'Your frame'
-          : label(bowler) + ' bowls'
-        : me()?.done || awaiting
-          ? 'Waiting for the others'
-          : m.sport === 'Skiing'
-            ? '450 m · ' + (t / 1000).toFixed(1) + ' s'
+      const text = me()?.done
+        ? 'Waiting for the others'
+        : m.sport === 'Skiing'
+          ? '450 m · ' + (t / 1000).toFixed(1) + ' s'
+          : m.sport === 'Bowling'
+            ? 'Five frames'
             : 'Nine arrows';
       if (el('vTurn').textContent !== text) el('vTurn').textContent = text;
       rows(el('vLiveRows'), m.entries);
@@ -384,7 +392,12 @@ export function createMatches(
   return {
     enter(sport: Sport) {
       watching = sport;
-      open = 0;
+      for (const event of Object.keys(waiting) as Sport[]) availability(event, 0);
+      watch();
+    },
+    select(sport: Sport) {
+      if (watching === sport || table || requested) return;
+      watching = sport;
       watch();
     },
     exit() {
@@ -409,6 +422,17 @@ export function createMatches(
     },
     get time() {
       return table ? (now() - table.start) / 1000 : 0;
+    },
+    get slot() {
+      return table ? slotFor(table.entries.indexOf(me()!), table.entries.length) : 1;
+    },
+    rival(slot: number) {
+      const entry = table?.entries.find(
+        (e, i) => !e.left && e.id !== net.selfId && slotFor(i, table!.entries.length) === slot,
+      );
+      if (!entry) return;
+      const actor = models.get(entry.id);
+      return actor && { actor, entry, data: samples.get(entry.id)?.data };
     },
     get guests() {
       return models;

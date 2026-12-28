@@ -36,25 +36,14 @@ export interface VenueContext {
   note(label: string, accent?: 'gold' | 'mint' | 'rose'): void;
   burst(position: T.Vector3, color: number, count?: number): void;
   finish(score: number, headline: string, detail: string): void;
-  requestExit(): void;
   getLeaderboards(): LeaderboardsMap;
   getPlayerName(): string;
-}
-
-export interface ExitDoorHandle {
-  group: T.Group;
-  interactive: T.Object3D;
-  hinge: T.Group;
-  position: T.Vector3;
-  update(dt: number, playerPos: T.Vector3, instant?: boolean): { near: boolean; crossed: boolean };
 }
 
 export interface Venue {
   readonly sport: Sport;
   readonly title: string;
   readonly root: T.Group;
-  readonly indoors: boolean;
-  readonly exitDoor: ExitDoorHandle;
   enter(player: Actor): void;
   leave(): void;
   isPlaying(): boolean;

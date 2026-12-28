@@ -1,3 +1,6 @@
+import { centres, lane } from '../../../server/park.mjs';
+import { parkWalk } from './parkWalk';
+import type { Swing } from '../swing';
 import { createMatches } from './matches';
 import * as T from 'three';
 import type { Actor, loadCast } from '../cast';
@@ -16,6 +19,7 @@ export async function createActivityVenues(
   cast: Awaited<ReturnType<typeof loadCast>>,
   audio: AudioModule,
   net: ReturnType<typeof createNestNetwork>,
+  swing: Swing,
   onExit: (sport: Sport) => void,
   grant: (amount: number) => void,
 ) {
@@ -32,6 +36,7 @@ export async function createActivityVenues(
   const avatars = new Map<string, Actor>();
   for (const id of ['girl_pigtails', 'boy_striped'] as const) {
     const a = await cast.spawnExtraActor(id, '');
+    a.village = false;
     a.setVisible(false);
     avatars.set(id, a);
   }
@@ -46,8 +51,8 @@ export async function createActivityVenues(
   let savedChildren: T.Object3D[] = [];
   const savedCamera = camera.clone();
 
-  let leaderboards: LeaderboardsMap = await net.fetchLeaderboards();
-  let currentPromptAction: 'exit' | 'start' | null = null;
+  let leaderboards: LeaderboardsMap = { Bowling: [], Archery: [], Skiing: [] };
+  let canStart = false;
 
   const venues: Partial<Record<Sport, Venue>> = {};
   const bursts: Partial<Record<Sport, ReturnType<typeof createVenueBurst>>> = {};
@@ -75,8 +80,12 @@ export async function createActivityVenues(
   }
   const matches = createMatches(ui, net, {
     venue: () => activeVenue,
-    player: () => ctx.player,
-    spawn: (id) => cast.spawnExtraActor(id, ''),
+    spawn: async (id) => {
+      const a = await cast.spawnExtraActor(id, '');
+      a.village = false;
+      return a;
+    },
+    park: (msg) => walk.receive(msg),
     clear: clearInput,
     note: (label) => ctx.note(label),
     reward,
@@ -141,18 +150,9 @@ export async function createActivityVenues(
       }
 
       const promptBtn = el('#vPrompt');
-      if (opts.prompt) {
-        promptBtn.hidden = false;
-        setText('#vPrompt', opts.prompt);
-        currentPromptAction =
-          opts.prompt.toLowerCase().includes('exit') ||
-          opts.prompt.toLowerCase().includes('village')
-            ? 'exit'
-            : 'start';
-      } else {
-        promptBtn.hidden = true;
-        currentPromptAction = null;
-      }
+      canStart = !!opts.prompt;
+      promptBtn.hidden = !canStart;
+      if (opts.prompt) setText('#vPrompt', opts.prompt);
 
       const showHelp = Boolean(opts.hint) || opts.power !== undefined;
       el('#vHelp').hidden = !showHelp;
@@ -196,9 +196,6 @@ export async function createActivityVenues(
         );
       });
     },
-    requestExit() {
-      exitToVillage();
-    },
     getLeaderboards() {
       return leaderboards;
     },
@@ -206,6 +203,52 @@ export async function createActivityVenues(
       return net.getSession().displayName;
     },
   };
+
+  const walk = parkWalk(ctx, net, ui, cast, swing, clearInput, select);
+  const { park } = walk;
+  const shortcuts = ui.querySelectorAll<HTMLButtonElement>('#vStations button');
+  shortcuts.forEach(
+    (button) => (button.onclick = () => switchSport(button.dataset.sport as Sport)),
+  );
+  let playing = false;
+  function select(sport: Sport) {
+    activeVenue = getOrBuildVenue(sport);
+    setText('#vPlace', 'Northstar Park');
+    shortcuts.forEach((button) =>
+      button.setAttribute('aria-pressed', String(button.dataset.sport === sport)),
+    );
+    if (active) matches.select(sport);
+  }
+  function frameVenue() {
+    if (!activeVenue) return;
+    playing = activeVenue.isPlaying();
+    const sport = activeVenue.sport;
+    const skiing = playing && sport === 'Skiing';
+    park.root.visible = !skiing;
+    if (venues.Skiing) venues.Skiing.root.visible = skiing;
+    const x = playing && !skiing ? centres[sport] + lane(sport, matches.slot) : 0;
+    park.grounds.position.x = -x;
+    for (const s of ['Bowling', 'Archery'] as const) {
+      const v = venues[s]!;
+      const slot = playing && s === sport ? matches.slot : 1;
+      v.root.position.x = centres[s] + lane(s, slot) - x;
+      park.gates.get(s)!.visible = !playing || s !== sport;
+    }
+    ui.classList.toggle('roaming', !playing);
+    if (playing) {
+      const a = ctx.player;
+      activeVenue.root.add(a.root, a.shade, a.penumbra);
+      a.setVisible(true);
+      a.setSpeechBubble(null);
+      a.root.rotation.set(0, 0, 0);
+    } else {
+      activeVenue.enter(ctx.player);
+      clearInput();
+    }
+    scene.fog = new T.FogExp2('#8daac9', skiing ? 0.008 : 0.0067);
+    camera.updateMatrixWorld(true);
+    park.root.updateMatrixWorld(true);
+  }
 
   function getOrBuildVenue(sport: Sport): Venue {
     if (!venues[sport]) {
@@ -216,6 +259,11 @@ export async function createActivityVenues(
             ? createArcheryVenue(ctx)
             : createSkiingVenue(ctx);
       venues[sport] = v;
+      if (sport !== 'Skiing') park.root.add(v.root);
+      else {
+        v.root.visible = false;
+        if (active && savedChildren.length) scene.add(v.root);
+      }
       bursts[sport] = createVenueBurst(v.root);
     }
     return venues[sport]!;
@@ -246,7 +294,7 @@ export async function createActivityVenues(
 
     el('#vChoices').hidden = true;
     el('#vSwitch').hidden = el('#vPlayAgain').hidden = !fromFinish;
-    el('#vWalkDoor').textContent = fromFinish ? 'Back to Door' : 'Close';
+    el('#vWalkDoor').textContent = fromFinish ? 'Back to park' : 'Close';
     if (fromFinish) el('#vPlayAgain').focus({ preventScroll: true });
     else el('#vWalkDoor').focus({ preventScroll: true });
   }
@@ -260,41 +308,34 @@ export async function createActivityVenues(
 
   function enter(sport: Sport, avatarId: string) {
     if (active) return;
-    active = true;
     clearInput();
     closeModal();
 
-    const venue = getOrBuildVenue(sport);
-    activeVenue = venue;
-
-    // Move chosen player avatar into this venue's scene graph
-    for (const a of avatars.values()) a.setVisible(false);
     const player = avatars.get(avatarId) ?? avatars.get('girl_pigtails')!;
     ctx.player = player;
-    venue.root.add(player.root, player.shade, player.penumbra);
-    player.setVisible(true);
+    for (const a of avatars.values()) a.setVisible(false);
+    getOrBuildVenue('Bowling').enter(player);
+    getOrBuildVenue('Archery').enter(player);
+    select(sport);
 
-    // Preserve village scene state & swap cleanly into the cottage's venue
+    // Keep the village intact while the park owns the scene and camera.
     savedCamera.copy(camera);
     savedFog = scene.fog;
     savedChildren = scene.children.slice();
     scene.remove(...savedChildren);
-    scene.add(venue.root);
-
+    scene.add(park.root);
+    if (venues.Skiing) scene.add(venues.Skiing.root);
     camera.far = 480;
     camera.updateProjectionMatrix();
-    scene.fog = new T.FogExp2('#7386ad', venue.indoors ? 0.0045 : 0.0092);
-
     ui.hidden = false;
-    setText('#vPlace', venue.title);
     el('#vSound').innerHTML = icon(audio.isMuted() ? 'mute' : 'volume');
     el('#vNote').hidden = true;
-
-    audio.setInside(venue.indoors);
-    audio.setSpatialMix?.(venue.indoors ? 0.5 : 0.15, 0, 0);
-    audio.cue('woodStep');
-
-    venue.enter(player);
+    audio.setInside(false);
+    audio.setSpatialMix?.(0.15, 0, 0);
+    audio.cue('bell');
+    frameVenue();
+    walk.arrive(centres[sport], 14, true);
+    active = true;
     matches.enter(sport);
     void net.fetchLeaderboards().then((lb) => {
       leaderboards = lb;
@@ -311,7 +352,9 @@ export async function createActivityVenues(
 
     active = false;
     ui.hidden = true;
-    scene.remove(activeVenue.root);
+    walk.clearAll();
+    scene.remove(park.root);
+    venues.Skiing?.root.removeFromParent();
     scene.add(...savedChildren);
     savedChildren = [];
     scene.fog = savedFog;
@@ -331,6 +374,7 @@ export async function createActivityVenues(
   // -------------------------------------------------------------------------
   // UI Button Handlers
   // -------------------------------------------------------------------------
+  el('#vVillage').onclick = exitToVillage;
   el('#vStepBack').onclick = () => {
     if (!activeVenue) return;
     if (matches.locked) return matches.leave();
@@ -361,13 +405,15 @@ export async function createActivityVenues(
   el('#vPrompt').onclick = () => {
     if (!activeVenue) return;
     if (matches.locked) return;
-    if (currentPromptAction === 'exit') exitToVillage();
-    else activeVenue.startActivity();
+    if (canStart) activeVenue.startActivity();
   };
 
   el('#vJumpBtn').onpointerdown = (e) => {
     e.preventDefault();
-    if (matches.ready) activeVenue?.jump();
+    if (matches.ready) {
+      if (activeVenue?.isPlaying()) activeVenue.jump();
+      else walk.jump();
+    }
   };
 
   el('#vWalkDoor').onclick = () => {
@@ -383,25 +429,15 @@ export async function createActivityVenues(
   };
 
   function switchSport(sport: Sport) {
-    if (!activeVenue) return;
+    if (!activeVenue || matches.locked) return;
     clearInput();
     closeModal();
-    matches.exit();
     activeVenue.leave();
-    scene.remove(activeVenue.root);
     el('#vNote').hidden = true;
-    noticeTimer = 0;
-    activeVenue = getOrBuildVenue(sport);
-    scene.add(activeVenue.root);
-    activeVenue.root.add(ctx.player.root, ctx.player.shade, ctx.player.penumbra);
-    ctx.player.setVisible(true);
-    ctx.player.root.rotation.set(0, 0, 0);
-    scene.fog = new T.FogExp2('#7386ad', activeVenue.indoors ? 0.0045 : 0.0092);
-    audio.setInside(activeVenue.indoors);
-    setText('#vPlace', activeVenue.title);
-    activeVenue.enter(ctx.player);
-    matches.enter(sport);
-    activeVenue.startActivity();
+    select(sport);
+    frameVenue();
+    walk.travel(sport);
+    ctx.audio.cue('woodStep');
   }
   el('#vSwitch').onclick = () => {
     const choices = el('#vChoices');
@@ -443,6 +479,7 @@ export async function createActivityVenues(
   // -------------------------------------------------------------------------
   function onKey(e: KeyboardEvent) {
     if (!active || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!modalOpen && walk.key(e)) return;
     if (modalOpen) {
       if (document.activeElement === nameInput) return;
       if (e.code === 'Escape' && e.type === 'keydown' && !e.repeat) {
@@ -497,10 +534,9 @@ export async function createActivityVenues(
     if (!activeVenue) return;
 
     if (!activeVenue.isPlaying()) {
-      if (e.code === 'KeyF' || e.code === 'Enter' || e.code === 'KeyE') {
+      if (e.code === 'KeyF' || e.code === 'Enter') {
         e.preventDefault();
-        if (currentPromptAction === 'exit') exitToVillage();
-        else if (currentPromptAction === 'start') activeVenue.startActivity();
+        if (canStart) activeVenue.startActivity();
       }
       return;
     }
@@ -536,10 +572,13 @@ export async function createActivityVenues(
     );
   }
 
+  field.onwheel = (e) => {
+    if (!playing && !modalOpen) walk.zoom(e.deltaY);
+  };
   field.oncontextmenu = (e) => e.preventDefault();
   field.onpointerdown = (e) => {
     if (!matches.ready || !activeVenue || modalOpen || dragId !== undefined) return;
-    if (e.button === 2 && activeVenue.sport === 'Skiing') {
+    if (e.button === 2 && playing && activeVenue.sport === 'Skiing') {
       activeVenue.key?.('ShiftLeft');
       return;
     }
@@ -561,6 +600,7 @@ export async function createActivityVenues(
 
   field.onpointermove = (e) => {
     if (!matches.ready || !activeVenue || modalOpen) return;
+    if (!activeVenue.isPlaying() && e.pointerId === dragId) walk.rotate(e.movementX, e.movementY);
     if (activeVenue.isPlaying()) {
       if (e.pointerId === dragId || (activeVenue.sport !== 'Skiing' && e.pointerType === 'mouse')) {
         updatePointerNdc(e);
@@ -585,16 +625,21 @@ export async function createActivityVenues(
       return;
     }
 
-    // Click in 3D while roaming inside the venue (click the Exit Door or start station!)
+    // A short tap on a sign travels to that station or starts the selected sport.
     if (Math.hypot(e.clientX - downX, e.clientY - downY) <= 8) {
       clickNdc.set(
         (e.clientX / window.innerWidth) * 2 - 1,
         1 - (e.clientY / window.innerHeight) * 2,
       );
       clickRay.setFromCamera(clickNdc, camera);
-      const hit = activeVenue.onClickWorld(clickRay);
-      if (hit === 'exit') exitToVillage();
-      else if (hit === 'start') activeVenue.startActivity();
+      for (const [sport, gate] of park.gates) {
+        if (clickRay.intersectObject(gate, true).length) {
+          if (activeVenue.sport !== sport) switchSport(sport);
+          else activeVenue.startActivity();
+          return;
+        }
+      }
+      if (activeVenue.onClickWorld(clickRay) === 'start') activeVenue.startActivity();
     }
   };
 
@@ -622,7 +667,12 @@ export async function createActivityVenues(
 
   function update(dt: number) {
     if (!active || !activeVenue || modalOpen) return;
-    if (!matches.tick()) return;
+    const run = matches.tick();
+    if (playing !== activeVenue.isPlaying()) frameVenue();
+    if (!run) {
+      walk.publish(playing);
+      return;
+    }
     elapsed += dt;
 
     const axis = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
@@ -641,7 +691,8 @@ export async function createActivityVenues(
       pointer,
       pointerDown,
     };
-    if (matches.staging) activeVenue.update(0, elapsed, input);
+    if (!playing) walk.update(dt, input, activeVenue.sport);
+    else if (matches.staging) activeVenue.update(0, elapsed, input);
     else if (matches.playing && activeVenue.sport === 'Skiing') {
       // Keep collision steps small even when the render thread skips a frame.
       let remaining = matches.raceStep();
@@ -655,9 +706,8 @@ export async function createActivityVenues(
       el('#vHelp').hidden = el('#vTouchStick').hidden = el('#vJumpBtn').hidden = true;
     }
 
-    // activeVenue.update() may have triggered exitToVillage() via the Exit Door!
-    if (!active || !activeVenue) return;
-
+    if (park.root.visible) park.update(elapsed);
+    walk.publish(playing);
     bursts[activeVenue.sport]?.tick(dt);
 
     if (noticeTimer > 0) {
@@ -677,6 +727,9 @@ export async function createActivityVenues(
       return activeVenue
         ? {
             ...activeVenue.getStatus(),
+            park: walk.status,
+            slot: matches.slot,
+            received: matches.samples.size,
             match: matches.table,
             ready: matches.ready,
             guests: [...matches.guests.values()].filter((a) => a.root.visible).length,

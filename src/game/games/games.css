@@ -244,6 +244,7 @@
 }
 
 #vModal {
+  z-index: 4;
   background: rgba(8, 19, 34, 0.68);
   backdrop-filter: blur(7px);
   display: grid;
@@ -486,7 +487,6 @@
 }
 #vTurn { display:block; color:#ffe399; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:0 3px 6px; }
 #vLiveRows > div { font-size: 13px; padding: 5px 3px; }
-#vLiveRows .up { background: #ffdb7921; }
 #vCount {
   position:absolute;
   top:42%;
@@ -617,4 +617,210 @@
     font-size: 12px;
     max-width: 94vw;
   }
+}
+
+/* Only the promenade has travel and greeting controls. */
+#venueHud:not(.roaming) :is(#vStations, #vVillage, #vSocial, #vInvite, #vChat),
+#venueHud.matched :is(#vStations, #vVillage, #vSocial, #vChat) {
+  display: none;
+}
+#vStations,
+#vSocial,
+#vInvite,
+#vChat {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 32px;
+  padding: 5px;
+  background: var(--glass);
+  box-shadow:
+    0 5px 15px #071c3730,
+    inset 0 0 0 1px #c7e7ff40;
+  z-index: 1;
+}
+#vStations,
+#vChat,
+#vInvite {
+  left: 50%;
+  transform: translateX(-50%);
+}
+#vStations {
+  top: var(--top);
+}
+#venueHud #vStations button {
+  font-size: 14px;
+  height: 37px;
+  padding: 0 14px;
+}
+#vStations button[aria-pressed='true'] {
+  background: #ffdd98;
+  color: #213345;
+}
+#venueHud #vVillage {
+  padding: 0;
+  width: 42px;
+  background: #0c213890;
+}
+#vSocial {
+  right: var(--edge);
+  bottom: var(--bottom);
+}
+#vPairActions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+#vNear {
+  max-width: 8em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  margin-inline: 6px;
+}
+#venueHud #vSocial button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+#venueHud #vSocial svg {
+  width: 26px;
+  height: 26px;
+}
+#vChat,
+#vInvite {
+  bottom: calc(var(--bottom) + 58px);
+  padding-left: 16px;
+  max-width: 96vw;
+}
+#vMessage {
+  border: 0;
+  border-radius: 18px;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 16px;
+  background: #fff8e7;
+  color: #102334;
+  min-width: 0;
+  width: min(42vw, 360px);
+  touch-action: auto;
+  user-select: text;
+}
+#vInvitation {
+  overflow-wrap: anywhere;
+}
+#vChat button,
+#vInvite button {
+  flex-shrink: 0;
+}
+#venueHud.roaming #vHelp {
+  bottom: calc(var(--bottom) + 3px);
+  font-size: 14px;
+}
+#venueHud :focus-visible {
+  outline: 3px solid #ffe194;
+  outline-offset: 3px;
+}
+#venueHud.roaming #vTouchStick {
+  bottom: calc(var(--bottom) + 58px);
+}
+#venueHud.roaming #vJumpBtn {
+  bottom: calc(var(--bottom) + 65px);
+}
+#venueHud #vStepBack,
+#venueHud #vScorePill,
+#venueHud #vWind {
+  background: var(--glass);
+  padding-inline: 15px;
+}
+#venueHud.matched #vCount {
+  pointer-events: none;
+}
+@media (max-width: 1100px) {
+  #venueHud.roaming #vHelp {
+    bottom: calc(var(--bottom) + 59px);
+    max-width: 45vw;
+  }
+  #venueHud.roaming #vPrompt {
+    bottom: calc(var(--bottom) + 74px);
+  }
+}
+@media (max-width: 780px) {
+  #vStations {
+    top: calc(var(--top) + 53px);
+  }
+  #venueHud #vTogether {
+    top: calc(var(--top) + 110px);
+    left: 50%;
+    transform: translateX(-50%);
+    height: 36px;
+  }
+  #venueHud #vStations button {
+    padding-inline: 11px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  #vSocial {
+    right: 50%;
+    transform: translateX(50%);
+  }
+  #vNear {
+    display: none;
+  }
+  #venueHud #vSocial button {
+    width: 38px;
+  }
+  #venueHud.roaming #vPrompt {
+    padding: 0 12px !important;
+    max-width: 42vw;
+    white-space: normal;
+  }
+  #vChat,
+  #vInvite {
+    width: max-content;
+    bottom: var(--bottom);
+  }
+  #vInvite {
+    font-size: 13px;
+  }
+  #venueHud #vStepBack {
+    padding: 0;
+  }
+}
+@media (max-height: 520px) {
+  #venueHud.roaming #vHelp {
+    display: none;
+  }
+  #vStations {
+    top: var(--top);
+  }
+  #vStations button span {
+    display: none;
+  }
+  #venueHud #vTogether {
+    top: calc(var(--top) + 51px);
+  }
+  #vSocial {
+    bottom: 6px;
+  }
+}
+
+#vStations button[data-waiting] {
+  position: relative;
+}
+#vStations button[data-waiting]::after {
+  position: absolute;
+  content: attr(data-waiting);
+  right: -3px;
+  top: -9px;
+  padding: 2px 6px;
+  color: #132f39;
+  background: #9ef0d0;
+  border: 2px solid #19334a;
+  border-radius: 16px;
+  font-size: 11px;
+}
+#vStations button[data-waiting='4/4']::after {
+  background: #cbd9eb;
 }
