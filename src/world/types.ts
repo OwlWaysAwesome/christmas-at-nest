@@ -107,6 +107,8 @@ export interface CottageTextures {
 
 /** Exported by `src/world/env.ts` via `createWinterEnvironment(ctx)`. */
 export interface EnvModule {
+  bendFir(x:number,angle:number):void;
+  powder: ReturnType<typeof import('./powder').powderField>;
   root: THREE.Group;
   sunLight: THREE.DirectionalLight;
   hemiLight: THREE.HemisphereLight;
@@ -158,6 +160,8 @@ export interface AudioModule {
   setMuted(muted: boolean): void;
   isMuted(): boolean;
   setInside(inside: boolean): void;
+  listen?(p: THREE.Vector3, az: number, indoor: boolean, cafe: boolean, company?: THREE.Vector3): void;
+  crunch?(x: number, z: number): void;
   setMusicBox?(enabled: boolean): void;
   setSpatialMix?(bonfireProximity: number, wishProximity: number, bonfireFriends: number): void;
   cue(name: AudioCueName): void;

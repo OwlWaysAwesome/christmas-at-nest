@@ -39,7 +39,7 @@ const assert = require('node:assert/strict');
       await hit('#mapBtn');
       await p.locator('.atlas img').evaluate((img) => img.decode());
       if (id === 'market') {
-        assert.equal(await p.locator('.atlas .pin').count(), 11);
+        assert.equal(await p.locator('.atlas .pin:visible').count(), 12);
         await shot('map');
       }
       await hit((mobile ? 'nav ' : '.atlas ') + '[data-waypoint="' + id + '"]');

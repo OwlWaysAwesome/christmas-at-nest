@@ -1,0 +1,145 @@
+#hud[data-cafe]
+  :is(
+    #npcActions,
+    #interactGroup,
+    #snowballBtn,
+    #activity,
+    #routeHint,
+    #skipTip,
+    #jump,
+    #rangePanel,
+    .buttons
+  ) {
+  display: none;
+}
+#cafeTicket,
+#cafeActions {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  background: linear-gradient(155deg, #164841f7, #0e2d32fa);
+  border: 1px solid #f5d99872;
+  box-shadow:
+    0 7px 23px #130e193f,
+    inset 0 1px #fff2;
+  border-radius: 22px;
+  color: #fff4d9;
+  text-align: center;
+}
+#cafeTicket {
+  top: var(--edge);
+  padding: 10px 24px;
+  font:
+    800 15px Nunito,
+    sans-serif;
+}
+#cafeTicket strong {
+  display: block;
+  color: #ffe09e;
+  font:
+    600 21px Fredoka,
+    sans-serif;
+}
+#cafeGauge {
+  height: 6px;
+  margin-top: 6px;
+  background: #ffffff21;
+  border-radius: 6px;
+  overflow: hidden;
+}
+#cafeGauge i {
+  display: block;
+  height: 100%;
+  background: #ffd378;
+  transform-origin: left;
+}
+#cafeActions {
+  bottom: var(--foot);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  flex-wrap: wrap;
+}
+#hud #cafeActions button {
+  border-radius: 16px;
+  background: #ffffff16;
+  padding: 0 15px;
+  font:
+    600 17px Fredoka,
+    sans-serif;
+  touch-action: manipulation;
+}
+#hud #cafeActions button:first-child {
+  background: #ffda89;
+  color: #19383c;
+}
+#hud #cafeActions button:last-child {
+  background: transparent;
+  font-size: 15px;
+  color: #ffe9c2;
+}
+#hud #cafeActions button:is(:hover, :focus-visible) {
+  background: #fff2d0;
+  color: #152c32;
+}
+@media (pointer: fine) {
+  #cafeActions button:before {
+    content: attr(data-choice);
+    font:
+      800 12px Nunito,
+      sans-serif;
+    opacity: 0.73;
+    margin-right: 7px;
+  }
+}
+@media (max-width: 670px) {
+  #cafeTicket {
+    top: calc(var(--edge) + 51px);
+    padding: 7px 16px;
+    font-size: 14px;
+  }
+  #cafeTicket strong {
+    font-size: 18px;
+  }
+  #hud #cafeActions button {
+    font-size: 15px;
+    padding: 0 9px;
+  }
+  #cafeActions {
+    gap: 3px;
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  #cafeActions {
+    bottom: calc(var(--foot) + 111px);
+  }
+}
+@media (max-height: 510px) {
+  #cafeTicket {
+    top: 6px;
+    padding: 4px 15px;
+  }
+  #cafeActions {
+    bottom: 6px;
+  }
+  #hud[data-cafe] .top {
+    visibility: hidden;
+  }
+}
+#hud[data-cafe] #toast {
+  top: calc(var(--edge) + 78px);
+  max-width: 90vw;
+  pointer-events: none;
+}
+@media (max-width: 670px) {
+  #hud[data-cafe] #toast {
+    top: calc(var(--edge) + 115px);
+  }
+}
+#hud[data-cafe] #questTracker {
+  display: none;
+}

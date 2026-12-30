@@ -106,3 +106,33 @@ Five regulars play in the clearing. Chai and Ofey walk over from camp and return
 Extend the playable valley east on the same ground, under the same sky. The reference points are the lantern pools of Bell Grove, the open sightlines at Northstar and the lodge's oak and brass details. Use a station timetable and a second illustrated map sheet so a new visitor can board within one stop or travel directly. Keep the old village pins legible. Plan the view around the avatar, with short feedback above, the existing movement controls below and one nearby action. Photo mode clears the controls.
 
 Keep Nunito for actions and Fredoka for destination boards, pine #154e47, cranberry #ae3644, brass #ffcf78, frost #d9edff and twilight #11283e. Use the existing Three.js loop for the railway, timed weather, sled physics and shared encounters. Batch static geometry by area and pool moving scenery. Use a common clock for the trains and skies. Avoid camera shake, mute ornamental motion with reduced motion, and keep touchscreen controls available beside keyboard shortcuts. Check sightlines in daylight and darkness, movement between stops, two visitors solving the cave and playing a fort round, and saving a local photo through a reload.
+
+## Playing in the snow
+
+Keep the three outdoor invitations together in the existing friend controls. A piggyback ride follows the carrier around the village. For wrestling and tug, frame the players from the side and match the score colors to the players’ positions on screen. The rope has colored grips, snow markers and a center ribbon. The gold timing zone stays in the same place for both games.
+
+Use the village clock for poses, results and landing effects so spectators see the same action. Keep scoring and invitations on the server. Reduced motion softens the toss and skips the extra bobbing, wobble and powder. Keep the warning text visible so the carrier can still slow down.
+
+## nestcafe and winter atmosphere
+
+The striped awnings, timber siding and brass lamps mark a warm stop on the path. Keep the entrance visible from the map arrival point. Open the door and fade the shell to reveal the same floor underfoot. Let the camera follow the walk to the counter, then settle at table height so both friends fit in a portrait view. Keep the player's orbit controls available. Frame the shift from higher up so the pour, topping and handoff stay visible.
+
+Give each visitor one order ticket and a short row of actions. Keep the house barista available when nobody is on shift. Share the queue, cups, seats, sips and service clock so visitors see the same round play out. Let people leave between steps.
+
+Use bounded light volumes around lamps and batch the static furniture. Let the eyes lead a short head turn, then release the gaze. Leave time between gestures. With reduced motion, skip the idle routines and extra camera easing, soften gaze changes and keep the light still. Use the nearest trees on either side of the camera for wind. Low-pass the café recording outside the windows and soften the wind indoors.
+
+## Winter in the village
+
+Keep new actions in the existing amber prompts and Fredoka lettering. A second prompt handles cocoa at the stove and kicking a marked fir. Let the scene provide the clues, from steam turning into smoke to a red book protruding from the timber shelf. Use the village clock for the lamplighter and the white deer so everyone gets a chance to find them during a short visit.
+
+Reuse the terrain surface and lighting for footprints. Give only disturbed snow a denser mesh, recycle a fixed pool of patches and restore the original triangles after the snow fills in. Update the train, shooting stars and falling powder in the existing game loop. Rebuild the miniature houses when the village changes.
+
+Checked the lodge, stove and snowy routes in desktop and phone-sized Chrome views. Walked through the open shelf, followed the deer and checked the wish camera. Used two browser players to check a falling load of snow and a mug handed to a friend.
+
+## Village layout
+
+Keep the lodge steps clear for arrivals. West Lane links the cottages, café and Homes gate. A lit fork climbs to Games Park and the market sits behind the lodge. The east path passes the cocoa stand on its way to the skating pier. The bridge leads to the bonfire, playground, snowball toss and bells. Keep the wishing grove and lookout away from the games.
+
+Level the snow across each building and its entrance. Blend the banks into the hills, then use the same height function for walking, terrain and props. Check the routes from overhead and from the player's camera, especially where a sign, tree or roof can cover an interaction on a narrow screen.
+
+The layout tests sample the painted paths, six cottage porches, 24 home sites, rail bed and all map arrivals. Browser walks covered the lodge to Homes, Archery via the Games Park gate, the robin feeder, lakeside cocoa and the snowball toss. The market, curling and bell games were played through and checked for replay and exit.

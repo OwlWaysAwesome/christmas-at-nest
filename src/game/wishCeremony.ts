@@ -2,6 +2,7 @@ import * as T from 'three';
 
 export interface WishCeremonyHandle {
   isActive(): boolean;
+  readonly age: number;
   getFocusPoint(): T.Vector3 | null;
   trigger(params: {
     origin: T.Vector3;
@@ -20,6 +21,18 @@ const TAU = Math.PI * 2;
 
 export function createWishCeremony(scene: T.Scene, haloMap: T.Texture): WishCeremonyHandle {
   const root = new T.Group();
+  const meteorMaterial = new T.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  const meteors = new T.InstancedMesh(new T.OctahedronGeometry(1), meteorMaterial, 84);
+  const streak = new T.Object3D();
+  meteors.frustumCulled = false;
+  meteors.visible = false;
+  meteors.name = 'Answering stars';
+  root.add(meteors);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   root.name = 'WishCeremonyFX';
   root.visible = false;
   scene.add(root);
@@ -279,10 +292,15 @@ export function createWishCeremony(scene: T.Scene, haloMap: T.Texture): WishCere
   }
 
   return {
+    get age() {
+      return active ? age : 0;
+    },
     isActive: () => active,
     getFocusPoint: () => (active ? currentPos.clone() : null),
     trigger(params) {
       active = true;
+      meteors.visible = false;
+      meteorMaterial.color.set(params.colorHex).multiplyScalar(5);
       age = 0;
       burstFired = false;
       origin = params.origin.clone();
@@ -353,6 +371,26 @@ export function createWishCeremony(scene: T.Scene, haloMap: T.Texture): WishCere
           onBurstCb?.();
         }
         const post = age - 4.75;
+        // Fan across the sky above the crown, each with a tapered tail.
+        let count = 0;
+        for (let j = 0; j < 3; j++) {
+          const f = (post - j * 0.39) / 1.56;
+          if (f <= 0 || f >= 1) continue;
+          for (let i = 0; i < (reduced.matches ? 1 : 28); i++) {
+            const u = reduced.matches ? 0.32 + j * 0.18 : f - i * 0.006;
+            const radius = (i === 0 ? 0.326 : 0.148) * (1 - i / 28) * Math.sin(f * Math.PI);
+            streak.position
+              .copy(treeTop)
+              .add(new T.Vector3(-14 + 28 * u, 5.6 + j * 0.87 - 5.3 * u, -4 - j * 1.45));
+            streak.scale.set(i === 0 ? radius : radius * 2.16, radius, radius);
+            streak.rotation.z = -0.19;
+            streak.updateMatrix();
+            meteors.setMatrixAt(count++, streak.matrix);
+          }
+        }
+        meteors.count = count;
+        meteors.visible = count > 0;
+        if (count) meteors.instanceMatrix.needsUpdate = true;
         const shockP = Math.min(1, post / 1.85);
         shockPlane.visible = shockP < 1;
         shockMat.uniforms.uProgress.value = shockP;

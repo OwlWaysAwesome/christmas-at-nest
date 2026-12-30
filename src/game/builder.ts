@@ -39,6 +39,7 @@ import {
   cottageDoorPose,
   nearbyPines,
   postSites,
+  landmarks,
   trails,
   hilltop,
   streamX,
@@ -569,6 +570,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
   ];
   const inventory = loadInventory();
   const placed = new Map<string, PlacedEntry>();
+  let homeRevision=0;
   let active = false,
     selecting = false,
     kind = 'house_custom',
@@ -781,6 +783,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       age: animate ? 0 : 2,
     };
     placed.set(record.id, entry);
+    if(house)homeRevision++;
     if (animate && house) {
       reveal = 2.75;
       plotYaw = record.yaw;
@@ -812,6 +815,7 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     e.flameMat?.dispose();
     e.house?.hearth?.mesh.material.dispose();
     placed.delete(id);
+    if(e.house)homeRevision++;
     return e.record;
   }
   function syncAll(records: BuildRecord[]) {
@@ -832,7 +836,9 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
     [25.5, 32, 5.5],
     [16, 17, 4.5],
     [16.5, 2.5, 3.6],
-    [8.15, -3.64, 2.8],
+    [landmarks.swing.x, landmarks.swing.z, 2.8],
+    [landmarks.cafe.x, landmarks.cafe.z, 6.95],
+    [landmarks.toss.x, landmarks.toss.z - 2, 3.9],
     [0, 34, 5.6],
   ];
   const pathEdges = trails.flatMap((path) =>
@@ -1327,11 +1333,35 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
   function nearbyUse(p: T.Vector3) {
     let nearest = 1.6;
     let use:
-      | { record: BuildRecord; x: number; y: number; z: number; yaw: number; fire: boolean }
+      | {
+          record: BuildRecord;
+          x: number;
+          y: number;
+          z: number;
+          yaw: number;
+          fire: boolean;
+          kind: string;
+          node?: T.Object3D;
+        }
       | undefined;
-    function check(e: PlacedEntry, kind: string, x: number, y: number, z: number, yaw: number) {
+    function check(
+      e: PlacedEntry,
+      kind: string,
+      x: number,
+      y: number,
+      z: number,
+      yaw: number,
+      index?: number,
+    ) {
       const fire = kind === 'campfire' || kind === 'fireplace';
-      if (!fire && kind !== 'bench' && kind !== 'couch' && kind !== 'armchair' && kind !== 'stool')
+      if (
+        !fire &&
+        kind !== 'bed' &&
+        kind !== 'bench' &&
+        kind !== 'couch' &&
+        kind !== 'armchair' &&
+        kind !== 'stool'
+      )
         return;
       const d = Math.hypot(p.x - x, p.z - z);
       if (d >= nearest) return;
@@ -1341,7 +1371,20 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
         : kind === 'stool'
           ? Math.atan2(p.x - x, p.z - z)
           : yaw;
-      use = { record: e.record, x, y: y + (kind === 'bench' ? 0.49 : 0.44), z, yaw: angle, fire };
+      const node =
+        kind === 'armchair'
+          ? e.house?.room.children.find((o) => o.userData.roomIndex === index)
+          : undefined;
+      use = {
+        record: e.record,
+        kind,
+        node,
+        x,
+        y: y + (kind === 'bed' ? 0.625 : kind === 'bench' ? 0.49 : 0.44),
+        z,
+        yaw: angle,
+        fire,
+      };
     }
     const room = roomAt(p.x, p.z);
     if (room) {
@@ -1350,8 +1393,16 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
         s = Math.sin(r.yaw),
         y = room.root.position.y + deck + 0.028;
       if (!r.layout) check(room, 'campfire', r.x - 2.18 * s, y, r.z - 2.18 * c, 0);
-      for (const o of r.room ?? [])
-        check(room, o.kind, r.x + o.x * c + o.z * s, y, r.z - o.x * s + o.z * c, r.yaw + o.yaw);
+      for (const [index, o] of (r.room ?? []).entries())
+        check(
+          room,
+          o.kind,
+          r.x + o.x * c + o.z * s,
+          y,
+          r.z - o.x * s + o.z * c,
+          r.yaw + o.yaw,
+          index,
+        );
     } else
       for (const e of placed.values()) {
         const r = e.record;
@@ -1447,6 +1498,12 @@ export async function createWorldBuilder(ctx: WorldBuildContext, shadowTex: T.Te
       return lots.filter(({ x, z }) =>
         objects.some((e) => Math.hypot(x - e.record.x, z - e.record.z) < pad + e.spec.footprint),
       ).length;
+    },
+    get homeRevision() {
+      return homeRevision;
+    },
+    homes() {
+      return [...placed.values()].flatMap((e) => (e.house ? [e.record] : []));
     },
     get houseCount() {
       return [...placed.values()].filter((e) => e.house).length;

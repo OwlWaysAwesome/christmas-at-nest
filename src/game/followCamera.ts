@@ -1,7 +1,7 @@
 import { seams, pitch, outer } from '../../server/plan.mjs';
 import type { BuildRecord } from './net';
 import * as T from 'three';
-import { villageBuildings as cottages, nearbyPines, nearbyForest } from './layout';
+import { landmarks, villageBuildings as cottages, nearbyPines, nearbyForest } from './layout';
 import { terrainHeightAt } from '../world/env';
 
 // Constrain the rendered view, never the player's orbit. This lets the camera
@@ -18,6 +18,7 @@ export function createCameraBoom(camera: T.PerspectiveCamera) {
       toLocal: new T.Matrix4().makeRotationY(angle).setPosition(x, 0, z).invert(),
     });
   }
+  add(landmarks.cafe.x, landmarks.cafe.z, 11.4, 8.4, 0, 5.9);
   add(0, -18, 16.24, 11.42, 0, 8.2);
   add(0, -18, 17.1, 8, 7, 11.6);
   add(0, -11.22, 16.4, 2.5, 3.38, 4.6);
@@ -120,8 +121,14 @@ export function createCameraBoom(camera: T.PerspectiveCamera) {
       } else {
         for (const side of [-1, 1]) {
           wall(7.9 * side, -18, 0.43, 11, 0, 8);
-          wall(0, -18 + 5.5 * side, 17, 0.5, 0, 8);
+          // Leave a camera path through the open front doorway.
+          wall(4.68 * side, -12.5, 7.64, 0.5, 0, 8);
         }
+        wall(0, -23.5, 17, 0.5, 0, 8);
+        wall(0, -12.5, 2, 0.5, 2.91, 8);
+        if (Math.abs(player.x) >= 1.72 || player.z <= -15.9) {
+          wall(0, -12.5, 2, 0.5, 0, 3);
+        } else distance = Math.min(distance, 3.25);
         wall(0, -18, 17, 12, 6.8, 11);
         wall(0, -18, 17, 12, -1, 0.43);
         wall(-1.08, -18, 13.62, 11, 3.13, 3.74);

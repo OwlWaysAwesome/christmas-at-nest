@@ -6,12 +6,15 @@ export const element = <T extends HTMLElement = HTMLElement>(id: string) =>
 interface Commands {
   view(): void;
   chat(): void;
+  cafeChoice(n: number): void;
   bonk(): void;
   card(): void;
   jump(): void;
   wave(): void;
   interact(): void;
+  alternate(): void;
   hug(): void;
+  playTogether(): void;
   dance(): void;
   twirl(): void;
   special(): void;
@@ -82,7 +85,9 @@ export function controls(commands: Commands) {
     Space: commands.jump,
     KeyE: commands.wave,
     KeyF: commands.interact,
+    KeyN: commands.alternate,
     KeyG: commands.hug,
+    KeyU: commands.playTogether,
     KeyJ: commands.dance,
     KeyK: commands.twirl,
     KeyH: commands.special,
@@ -121,6 +126,7 @@ export function controls(commands: Commands) {
       return;
     if (e.code.startsWith('Arrow') || shortcuts[e.code]) e.preventDefault();
     if (e.repeat) return;
+    if (/^Digit[1-5]$/.test(e.code)) commands.cafeChoice(Number(e.code.slice(-1)) - 1);
     keys.add(e.code);
     shortcuts[e.code]?.();
   });
@@ -179,6 +185,7 @@ export function controls(commands: Commands) {
         if (down(6)) commands.hug();
         if (down(7)) commands.special();
         if (down(12)) commands.snowball();
+        if (down(13)) commands.alternate();
         if (Math.hypot(pad.axes[0], pad.axes[1]) > 0.18) {
           direction.set(pad.axes[0], pad.axes[1]).clampLength(0, 1);
         }

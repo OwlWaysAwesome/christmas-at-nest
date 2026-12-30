@@ -13,7 +13,7 @@ type Activity = 'cocoa' | 'robin' | 'fight';
 const distance = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 const bearing = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, b.z - a.z);
 const point = (x: number, z: number) => ({ x, z });
-const green = [point(-2.46, -6.22), point(1.36, -7.09)];
+const green = [point(-2.3, 2.6), point(2.3, 2.6)];
 const stops = {
   robin: point(sites.robin.x + 1.04, sites.robin.z + 0.52),
   cocoa: point(sites.cocoa.x, sites.cocoa.z + 0.86),
@@ -45,6 +45,9 @@ const corners = [
   [9, 0.7],
   [12, 1],
   [10, 3.6],
+  [6, 4],
+  [-20, 0],
+  [-16, 0.5],
   [14, 1],
 ].map(([x, z]) => point(x, z));
 
@@ -136,6 +139,7 @@ export function villageBreaks(
   function invite(job: Activity, p: T.Vector3, talking: string | null, snowPartner?: string) {
     const blocks = [
       ...obstacles(),
+      ...[-17, -14, -11, -8].map((x) => [x, 4.8, 3.2]),
       ...cottages.map((c) => [c.x, c.z, Math.max(c.w, c.d) * 0.52]),
       [p.x, p.z, 0.69],
     ].filter(([x, z]) => x >= -29 && x < 20 && z >= -14 && z <= 10);

@@ -1,6 +1,6 @@
 # Nest
 
-![Nest. Select Map in the game to explore all 11 destinations.](docs/Nest-Valley-Map.png)
+![Nest. Select Map in the game to explore the village.](docs/Nest-Valley-Map.png)
 
 [Watch the earlier Friends capture](Christmas%20at%20Nest%20-%20Friends.mp4) · [Earlier static site ZIP](Christmas%20at%20Nest%20-%20Valley%20UI.zip) · [Earlier verification](.stageblock/friends/report.md)
 
@@ -12,11 +12,48 @@ On your first visit, choose a nickname or select **Play as guest**. This browser
 
 Walk north into the Grand Nest Lodge. The door swings inward when you approach. Drag to look around either floor. Press **V** or zoom all the way in for first person. Press **V** again or zoom out to see your character. Visit the hearth and dining room, click the three framed photos, and climb the stairs on the right. At the top, turn left by the Christmas tree photo and cross the green runner into the workshop. Return to the right of the railing to walk back down. Outside, the watercolor greeting card is on the right of the path.
 
-Open the map to travel to the cottages on West Lane, skate on Mirror Lake, send an anonymous wish at the Wishing Tree, sit at the bonfire, or see the whole valley from Aurora Overlook. All 11 destinations are connected on foot. Try crossing the arched bridge and ringing the bell on the ridge.
+Open the map to visit the shops on West Lane, skate on Mirror Lake, send an anonymous wish at the Wishing Tree, sit at the bonfire, or see the whole valley from Aurora Overlook. The stops are connected on foot. Try crossing the arched bridge and ringing the bell on the ridge.
+
+## Winter discoveries
+
+Press **F** for the nearby action and **N** for the second action when it appears. On a phone, tap the matching prompts.
+
+- Walk through fresh powder, push a loose snowball or skid off Mirror Lake. Watch the tracks slowly fill back in. On the ice, turn early and give yourself room to coast.
+- Kick a fir and step back. Anyone still under the branches gets a shower of snow. On a marked tree, use **N** to kick it.
+- Try the rocking chair by the lodge fire. Beds and armchairs work in furnished homes too. Lie down, press **F** again to pull up the quilt, then move to get up.
+- Upstairs, open the cupboard and try the stove. Press **F** for cookies or **N** for hot chocolate. Cookies are ready after 5 seconds and burn at 12. Cocoa is ready after 3 and burns at 9. Collect the food with **F**, then approach a resident or friend to serve it.
+- Follow the miniature train upstairs and look for your house. Outside, send a wish at the Wishing Tree and look up. Each wish adds to the village decorations.
+
+<details>
+<summary>Clues for the hidden surprises</summary>
+
+Between 00:00 and 00:59 on the village clock, ask the lamplighter on the lodge steps for directions. Follow the lanterns to the white deer west of Aurora Overlook. You can also find her there from 23:00 through the midnight hour. She waits if you fall behind. In Starflower Hollow, dig the fawn out of the drift and watch the two reunite. The flowers stay after you leave.
+
+Look for photographs near the snowman, the bonfire and the bakery. Choose **Keep in Memories** to save each discovery on this device. These prints have their own space in the album, keeping all 24 camera slots free.
+
+Finish building the snowman and see where it goes when you turn away. Check the workshop bench for a sleepy visitor. In the lodge, pull the red book upstairs and walk through the opening.
+
+</details>
+
+With the updated server, players share fir kicks, food deliveries and decorations. Snow tracks, rolling snowballs, cooking timers and secret discoveries are local to each player.
+
+For the winter browser checks, run Vite on port 5194 or set `NEST_TEST_URL` to your local Vite address. Run `node tools/winter.cjs` for the main route. Run it separately with `--phone`, `--magic` and `--friends` for the phone layout, discoveries and two-player checks. Each run starts a temporary local game server with separate saves.
+
+## nestcafe
+
+Open **Map** with **Tab** and select **nestcafe**, or start at `?place=cafe`. Walk through the door, press **F** on the porch or tap **Enter nestcafe**. Walk around with the usual movement controls. Drag to look around. Tap the actions at the bottom or press the matching number from **1** to **5**.
+
+- **Order** a cocoa, chai or mint mocha. **Sit** at either of two tables and choose **Sip** when your cup arrives. Friends can join you in the other chair. If nobody's working, the house barista makes your drink.
+- **Work a shift** to serve villagers and other players. Match the drink on the ticket, wait for the pour, then choose the topping and serve. Choose **Remake** after a mistake. Fast orders earn bonus stars. Three fast orders in a row earn the highest rating. Every third drink you serve earns one timber.
+- **Escape** backs out of a menu, stands you up, ends your shift or leaves the café. You can also use **Leave** or walk out the front door. The house barista takes over unfinished guest orders.
+
+Sound starts with the first interaction. Walk past the windows to hear the chatter change through the glass, or turn toward the trees to hear the wind move across the stereo field. Press **M** to mute or unmute.
+
+Run `node --test tools/cafe.test.mjs` to check service and seating. With Vite running on port 5193, run `NEST_TEST_URL=http://127.0.0.1:5193/ node tools/multiplayer.cjs --cafe` for a desktop and touch walkthrough with a temporary multiplayer database.
 
 ## East Valley
 
-Walk east past Bells or Skating Lake through the timber gateways, or open the map (**Tab**) and select **East Valley** to travel directly. Both **Village** and **East Valley** use simplified hand-painted watercolor maps (`public/assets/nest-valley.webp` and `public/assets/east-valley.webp`) with concise place names (**Lodge**, **Cottages**, **Skating Lake**, **Wishing Tree**, **Bonfire**, **Lookout**, **Homes**, **Games Park**, **Market**, **Curling**, **Bells**, **Train Station**, **Fishing Lake**, **Snow Fort**, and **Sled Hill**).
+Walk east past Bells or Skating Lake through the timber gateways, or open the map (**Tab**) and select **East Valley** to travel directly. Both **Village** and **East Valley** use simplified hand-painted watercolor maps (`public/assets/nest-valley.webp` and `public/assets/east-valley.webp`) with concise place names (**Lodge**, **West Lane**, **nestcafe**, **Skating Lake**, **Wishing Tree**, **Bonfire**, **Lookout**, **Homes**, **Games Park**, **Market**, **Curling**, **Bells**, **Train Station**, **Fishing Lake**, **Snow Fort**, and **Sled Hill**).
 
 - **Dynamic sky and weather**: Shared eight-minute day and night cycle with sunrise, warm daylight, sunset, starlight, animated northern lights, snowfall, and blizzards synchronized across multiplayer clients.
 - **Valley Express**: Four animated steam trains circulate continuously across **Train Station**, **Snow Fort**, **Sled Hill**, and **Fishing Lake** with eight passenger seats per train. Press **F** on a platform to board, ride with friends, and press **F** again to step off at the next stop.
@@ -36,6 +73,12 @@ NEST_TEST_URL=http://127.0.0.1:5193/ node tools/range.cjs pair
 
 ## Playing with friends
 
+Walk up to another player outdoors and choose **Play**. On a keyboard, press **U**, use the arrow keys and press **Enter**. Your friend can accept with **F** or the checkmark. Either player can press **Esc** to stop.
+
+- **Piggyback** lets the person who sends the invitation carry their friend. Slow down when you start wobbling or you'll both tumble into the snow. Press **Space** or tap **Hop off** or **Set down** to end the ride.
+- **Snow wrestling** gives you three pushes. Tap **Push** or press **Space** or **F** once per beat. A push in the gold zone is worth three points. Other pushes are worth one. The winner tosses their friend into the snow.
+- **Tug of war** starts with two players. Up to four more can tap **Join tug** or press **U** during the six-second countdown. Time each **Pull** the same way as a wrestling push. The server averages each team's effort so uneven teams can compete. Pull the ribbon across your line or lead after eight pulls to win.
+
 - Open the map with **Tab**. Choose a live pin or a name in **Friends in Nest** to travel nearby or follow the compass. Indoor visits take you to the porch.
 - Press **Enter** or **/** to type up to 90 characters. **Enter** sends a bubble and **Esc** cancels. Try saying “hoot” near the Wishing Tree.
 - Press **X** for a mitten bonk. Hit back within six seconds with **X** or **T** for free revenge. Repeat bonks bring a snow cloud and then a coal crown. Wave to a friend with **E** or share a hug to make up.
@@ -47,7 +90,7 @@ NEST_TEST_URL=http://127.0.0.1:5193/ node tools/range.cjs pair
 
 ## The valley loop
 
-[Open the marked village map](docs/Nest-Valley-Map.png). Press **Tab** or choose **Map** to travel. The walking area measures 226 by 155 metres. Follow the lanterns through the woods or take a shortcut between landmarks. On a phone the numbers match the names below the map.
+[Open the marked village map](docs/Nest-Valley-Map.png). Press **Tab** or choose **Map** to travel. The main village connects to East Valley through two timber gateways. Follow the lanterns through the woods or take a shortcut between landmarks. On a phone the numbers match the names below the map.
 
 Press **F** or tap the nearby prompt to play. Scores for these solo games stay in this browser. Press **Esc** or the close button to return to your walk.
 
@@ -59,7 +102,15 @@ Press **F** or tap the nearby prompt to play. Scores for these solo games stay i
 
 **Pine Meadow** is the house-building district west of West Lane. The numbered signs mark 24 plots across seven streets. See the [street view](docs/Pine-Meadow.jpg) and [west gate](docs/Pine-Meadow-Lanes.jpg) with 24 test homes. Walk through the timber arch or travel by map. Each house snaps to the center of a plot so the lanes stay open. Homes saved before this expansion can be renovated in place. All moves and new homes use the meadow.
 
-From the village, open the map and select **Northstar trail**. Walk along the lanterns to the wooden arch and three summit lodges. Walk up to a door to play. When you leave, you return to the same porch. The original West Lane entrances also work.
+Open the map and select [**West Lane**](docs/West-Lane.jpg). Walk through a shop door or press **F** on the doorstep. The windows still offer quick service. Inside, walk up to a workstation and press **F**, or tap the object to walk over and use it. Choose **Step outside**, press **N** or **Esc**, or use the striped doormat to leave.
+
+- [**Bakery**](docs/Bakery.jpg) has a pretzel above the door. Mix the dough on the left, bake it in the brick oven and take the tray out when the bell rings. If the cookies burn, clear the tray and try again. Eat at the counter on the right or take cookies outside to share.
+- [**Post Office**](docs/Post-Office.jpg) has a clock set to village time. Sort the envelopes at the back, stamp one at the left desk and take it to Billu, Chai or Billoti. Watch for an envelope above the recipient. At the ribbon table, wrap a gift for the next recipient and take it along with the letter. Each villager has a different gift.
+- [**Bunny Hut**](docs/Bunny-Hut.jpg) has a rabbit above the door. Pet Maple on the left, feed Pip at the carrot bowls and visit his burrow to take him for a walk. Return him at the burrow or the window.
+
+Shop activities and Pip’s walk last for your current session. Santa’s gift route still uses all three doorsteps.
+
+Select **Games Park** on the map to reach Northstar. Walk along the lanterns to the wooden arch and three summit lodges. Walk up to a door to play. When you leave, you return to the porch for that sport.
 
 - Press **B** or tap the house icon to open Build. Choose **Find fir** or open **Village guide** and select **Find timber** to follow gold tracks to a red-banded tree. Walk close, then tap the trunk or press **F**. Moving interrupts the chop. Each fir yields six timber and grows back after 110 seconds.
 - For your first home, follow the tracks to Pine Meadow and press **F** or tap **Draw your home**. One fir covers a 3 × 3 cabin with outer walls, a door, windows and a roof. The gold highlights are optional. Tap **×** on the route to explore on your own.
@@ -83,7 +134,7 @@ For browser checks, run the development server on port 5181 and use Chrome. Run 
 
 ## Northstar Park
 
-Any of the three sports cottages on West Lane brings you into the same snowy park. Each one drops you near its own station. Walk along the stars with **WASD**, run with **Shift**, jump with **Space** and drag to look around. Use the station buttons to travel quickly. Press **F** at a gate to play solo, including offline. Press **Esc** to return to the park, then **Esc** again to return to the village.
+The three summit lodges at Northstar lead into the same snowy park. Each one drops you near its own station. Walk along the stars with **WASD**, run with **Shift**, jump with **Space** and drag to look around. Use the station buttons to travel quickly. Press **F** at a gate to play solo, including offline. Press **Esc** to return to the park, then **Esc** again to return to the village.
 
 ![The three Northstar stations under the gondolas](docs/Northstar-Park.jpg)
 
@@ -113,8 +164,8 @@ All three activities sync personal bests to the shared village leaderboards (wit
 
 ## Things to try
 
-- Facing the lodge, look left for the red bird feeder and right for the striped cocoa stand. Press **F** or tap the prompt to feed the robin or sip cocoa.
-- Walk away from the lodge toward the basket of snowballs. Stand in the gold ring and throw when the moving target lines up with the gold pointer. Light three lamps in as few throws as possible. Your best round stays in this browser.
+- Find the red bird feeder behind nestcafe on West Lane and the striped cocoa stand on the path to the skating pier. Press **F** or tap the prompt to feed the robin or sip cocoa.
+- Cross the arched bridge and follow the path east of the playground to the basket of snowballs. Stand in the gold ring and throw when the moving target lines up with the gold pointer. Light three lamps in as few throws as possible. Your best round stays in this browser.
 - Find Dori on the cedar swing between the lodge and lake. Press H to walk behind her and push. Tap H again to queue the next push. Each timed push adds height up to about 32 degrees.
 - Wind the tabletop train upstairs. At the other desk, wrap three parcels and send them to Santa.
 - Fish by the red flag on Mirror Lake. Press F to cast, wait for the float to dip, then press F again to reel in a golden sunfish and release it. Moving away cancels the cast.
@@ -147,11 +198,13 @@ Approach a neighbor to see a name. Step back and it fades away. Owl watches over
 
 At Bonfire Camp, the playground friends race down the slides, cheer when they land and take turns on every ride. Chai and Ofey join them between rounds. You can share a ride with a villager, and they'll make room when you need a seat.
 
-Scar, Invuu, Ananya, Cookie and Piyush take turns visiting the cocoa stall and robin feeder. Pairs also meet at the lodge steps for snowball fights. They give you room at the stations and stop to respond to greetings. Their throws leave your best score alone.
+Scar, Invuu, Ananya, Cookie and Piyush take turns visiting the cocoa stall and robin feeder. Pairs meet on the open green south of the lodge for snowball fights. They give you room at the stations and stop to respond to greetings. Their throws leave your best score alone.
 
 Tap a nearby villager outdoors to start a snowball fight or join one at the lodge. The snowball button shows who you will aim at with **T**. They scoop up snow and throw back. Wait until the snowball leaves their hand, then move aside to dodge. Throw again to keep playing.
 
 Use separate browser profiles or devices to play together. Two tabs sharing one visitor profile hand off the same session. With Vite running on port 5181, run `node tools/multiplayer.cjs` for a two-player Chrome check with an isolated server on port 3047. Run `node tools/hangout.cjs` for mobile chat, bonks, live map travel, indoor views and a postcard download on a separate test server on port 3077. Run `node --test tools/social.test.mjs` for server rules.
+
+Run `node tools/multiplayer.cjs --snow-games` for the three outdoor activities and `node tools/multiplayer.cjs --team` for a third player joining tug. Run these checks one at a time.
 
 Each player runs their own village routes and activities. The server shares player movement and poses, Dori’s pushes, wishes and other multiplayer events. Use the small close button on an active task to stop the route.
 
@@ -159,7 +212,7 @@ With Vite on port 5181, run `node tools/playground.cjs` or `node tools/playgroun
 
 ## East Valley
 
-Walk east past Bells or Skating Lake through the timber gateways, or open the map (**Tab**) and select **East Valley** to travel directly. Both **Village** and **East Valley** use simplified hand-painted watercolor maps (`public/assets/nest-valley.webp` and `public/assets/east-valley.webp`) with concise place names (**Lodge**, **Cottages**, **Skating Lake**, **Wishing Tree**, **Bonfire**, **Lookout**, **Homes**, **Games Park**, **Market**, **Curling**, **Bells**, **Train Station**, **Fishing Lake**, **Snow Fort**, and **Sled Hill**).
+Walk east past Bells or Skating Lake through the timber gateways, or open the map (**Tab**) and select **East Valley** to travel directly. Both **Village** and **East Valley** use simplified hand-painted watercolor maps (`public/assets/nest-valley.webp` and `public/assets/east-valley.webp`) with concise place names (**Lodge**, **West Lane**, **nestcafe**, **Skating Lake**, **Wishing Tree**, **Bonfire**, **Lookout**, **Homes**, **Games Park**, **Market**, **Curling**, **Bells**, **Train Station**, **Fishing Lake**, **Snow Fort**, and **Sled Hill**).
 
 - **Dynamic sky and weather**: Shared eight-minute day and night cycle with sunrise, warm daylight, sunset, starlight, animated northern lights, snowfall, and blizzards synchronized across multiplayer clients.
 - **Valley Express**: Four animated steam trains circulate continuously across **Train Station**, **Snow Fort**, **Sled Hill**, and **Fishing Lake** with eight passenger seats per train. Press **F** on a platform to board, ride with friends, and press **F** again to step off at the next stop.
@@ -252,6 +305,7 @@ Each armature in **Christmas Cast.blend** has one looping animation enabled. Use
 - Seven supplied TRELLIS.2 meshes and textures from `trellis2_models/`. The original meshes and turnarounds remain intact. The existing owl, upstairs fairy and their textures come from the local project. Check the original asset terms before public distribution.
 - Poly Haven's Snow 02 and Wooden Planks textures from the project, CC0. [Reference credits](refs/CREDITS.md) cover the supplied video and photographic studies used during design.
 - Three.js with the existing Stageblock renderer. Mesh processing uses glTF Transform, meshoptimizer and Sharp. Local Fredoka and Nunito fonts are SIL OFL. Runtime notices are in `public/licenses/`.
+- The café chatter uses a filtered 30-second excerpt of [Cafe ambiance by Marble Toast](https://commons.wikimedia.org/wiki/File:Cafe_ambiance.ogg), CC0. See [recording details](public/licenses/cafe-room.txt).
 - The game synthesizes wind, fire, footsteps and interaction sounds using Web Audio. The existing spatial sound and winter lullaby are in `src/world/audio.ts`.
 - The interactive map combines the [generated painting](public/assets/nest-valley.webp) with [travel markers](src/game/atlas.ts). The [image prompt](docs/map-prompt.txt) records the art direction for the built-in image generator.
 - The original village map, three framed pictures and watercolor card art are in `public/assets/`.

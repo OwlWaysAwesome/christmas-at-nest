@@ -1,8 +1,6 @@
-import { railDistance, runX } from '../../server/range.mjs';
+import { powderField } from './powder';
 import { weatherAt, rangeTime } from '../game/range/climate';
 import { fishingLakeWobble } from '../game/range/scenery';
-import { forestSites, oldFoundations, outerTrails, promenade } from '../game/layout';
-import { bounds, meadow as subdivision } from '../../server/valley.mjs';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { firLayer } from './fir';
 import { shadowTexture } from '../game/yard';
@@ -10,148 +8,23 @@ import * as THREE from 'three';
 import { WORLD_LAYOUT, type EnvModule, type WorldBuildContext } from './types';
 import { cloneRepeatTexture } from './pbrAssets';
 import { createTerrain } from '../stageblock/terrain';
-
-// ---------------------------------------------------------------------------
-// Deterministic 2D value noise & FBM for sculpted open-world winter valley
-// ---------------------------------------------------------------------------
-function hash2(x: number, y: number): number {
-  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-  return s - Math.floor(s);
-}
-
-function noise2(x: number, y: number): number {
-  const xi = Math.floor(x);
-  const yi = Math.floor(y);
-  const xf = x - xi;
-  const yf = y - yi;
-  const u = xf * xf * (3.0 - 2.0 * xf);
-  const v = yf * yf * (3.0 - 2.0 * yf);
-  const a = hash2(xi, yi);
-  const b = hash2(xi + 1, yi);
-  const c = hash2(xi, yi + 1);
-  const d = hash2(xi + 1, yi + 1);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
-function fbm(x: number, y: number, octaves = 4): number {
-  let sum = 0;
-  let amp = 0.5;
-  let freq = 1.0;
-  for (let i = 0; i < octaves; i++) {
-    sum += amp * noise2(x * freq, y * freq);
-    freq *= 2.03;
-    amp *= 0.5;
-  }
-  return sum;
-}
-
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
-
+import { terrainHeightAt, hash2 } from './terrainHeight';
 import {
+  forestSites,
+  outerTrails,
+  promenade,
   landmarks as VALLEY_LANDMARKS,
   lakeWobble,
   lakeDistanceNorm,
   trails,
-  streamX,
   postSites,
-  cottages,
+  villageBuildings,
   nearbyPines,
 } from '../game/layout';
-export { VALLEY_LANDMARKS };
+export { VALLEY_LANDMARKS, terrainHeightAt };
 const POND_WATER_Y = -0.04;
 export function isOnFrozenPond(x: number, z: number) {
   return lakeDistanceNorm(x, z) < 0.975 && !(Math.abs(x - 16.5) < 2.6 && Math.abs(z - 2.5) < 1.1);
-}
-
-export function terrainHeightAt(x: number, z: number) {
-  const edge = Math.max(bounds.west - x, x - bounds.east, bounds.north - z, z - bounds.south);
-  const rim = smoothstep(-10, 29, edge + 4 * Math.cos(z * 0.09) + 4 * Math.sin(x * 0.2));
-  const valley = 0.12 + 0.36 * (fbm(0.16 * x, 0.16 * z, 2) - 0.45);
-  const meadow =
-    valley *
-    smoothstep(
-      0,
-      3,
-      Math.min(
-        Math.max(Math.abs(x) - 11, Math.abs(z + 16) - 9),
-        Math.hypot(x + 24, z - 24) - 8,
-        Math.hypot(x - 26, z - 25) - 7,
-        Math.abs(x + 27 + z * 0.76) - 6,
-        Math.abs(z - 17) + Math.max(0, Math.abs(x - 16) - 5) - 2,
-      ),
-    );
-  const ridge =
-    rim * (6 + 17 * fbm(x * 0.059 + 23, z * 0.054, 4) + 3 * Math.cos(x * 0.2 + z * 0.11));
-  const hills =
-    smoothstep(29, 58, -z) * (1 - rim) * (2 + 4 * fbm(x * 0.045, z * 0.047, 3)) +
-    smoothstep(43, 72, Math.hypot(x, z)) * (1 - rim) * (0.4 + 3 * fbm(x * 0.04, z * 0.052, 3));
-  const cliff =
-    4.2 *
-    (1 - smoothstep(5.5, 11.5, Math.hypot(x, Math.max(0, z - 35) * 1.03))) *
-    smoothstep(16, 31, z);
-  let y = meadow + ridge + hills;
-  y = THREE.MathUtils.lerp(y, cliff, smoothstep(0, 1, cliff));
-  const lake = lakeDistanceNorm(x, z);
-  y = THREE.MathUtils.lerp(
-    -0.18,
-    Math.min(y, 0.145) + Math.max(0, y - 0.145) * smoothstep(1.04, 1.48, lake),
-    smoothstep(0.956, 1.026, lake),
-  );
-  if (z > 3 && z < 47) {
-    const creek = Math.abs(x - streamX(z));
-    y = THREE.MathUtils.lerp(
-      y,
-      -0.19,
-      (1 - smoothstep(1.3, 2.14, creek)) * smoothstep(3, 4.5, z) * (1 - smoothstep(42, 46, z)),
-    );
-  }
-  // Ease the switchback onto a level terrace without a seam at its edges.
-  const terrace =
-    smoothstep(13, 31, -x) *
-    (1 - smoothstep(61, 72, -x)) *
-    smoothstep(11, 23, -z) *
-    (1 - smoothstep(44, 57, -z));
-  y = THREE.MathUtils.lerp(y, 3.8, terrace);
-  for (const [gx, gz] of oldFoundations) {
-    const d = (x - gx) ** 2 + (z - gz) ** 2;
-    if (d < 58) y = THREE.MathUtils.lerp(0.14, y, smoothstep(22, 58, d));
-  }
-  // Feather the four clearings into the surrounding hills. No per-plot
-  // height queries or seams between neighbouring foundations.
-  const district = Math.max(
-    subdivision.west - x,
-    x - subdivision.east,
-    Math.min(x + 62.5, -8 - z),
-    Math.min(x + 80, -44 - z),
-    subdivision.north - z,
-    z - subdivision.south,
-  );
-  if (district < 11) y = THREE.MathUtils.lerp(0.14, y, smoothstep(1, 11, district));
-  if (z < -45) y = THREE.MathUtils.lerp(4.8, y, smoothstep(8, 15, Math.hypot(x * 0.7, z + 60)));
-  if (x > 63)
-    y = THREE.MathUtils.lerp(
-      2.7,
-      y,
-      smoothstep(0, 11, Math.max(Math.abs(x - 81) - 6, Math.abs(z + 29) - 11)),
-    );
-  if (z > 30) y = THREE.MathUtils.lerp(2.2, y, smoothstep(8, 17, Math.hypot(x - 70, z - 48)));
-  if(x>88) {
-    const mix=THREE.MathUtils.lerp;
-    const blend=smoothstep(88,99,x);
-    let east=y+2*fbm(.04*x,.04*z,2);
-    const plain=(distance:number,level:number,feather:number)=>{east=mix(level,east,smoothstep(0,feather,distance));};
-    plain(railDistance(x, z) - 7, 2.4, 8);
-    plain(Math.max(Math.abs(x - 229) - 23, Math.abs(z - 27) - 19), 2.4, 7);
-    plain(Math.hypot((x - 145) * 0.85, z + 46) - 23, 2, 6);
-    const progress=Math.max(0,Math.min(1,(z+69)/118));
-    const hill=2.4+21*(1-smoothstep(-.09,1.07,progress))+.24*Math.sin(progress*9*Math.PI);
-    plain(Math.max(Math.abs(x-runX(z))-10, -78-z,z-56),hill,14);
-    y=mix(y,east,blend);
-  }
-  return y;
 }
 
 // Share the sky function and animated uniforms with the reflected ray on the ice.
@@ -510,9 +383,23 @@ function createFrozenIceSheet(
 function createOpenWorldPineForest(
   ctx: WorldBuildContext,
   disposables: { geometries: THREE.BufferGeometry[]; materials: THREE.Material[] },
-): THREE.Group {
+) {
   const group = new THREE.Group();
   group.name = 'DistantWinterPines';
+  const branches = new Map<
+    number,
+    { batch: THREE.InstancedMesh; index: number; rest: THREE.Matrix4 }
+  >();
+  const tilt = new THREE.Matrix4(),
+    moved = new THREE.Matrix4();
+  function bend(x: number, angle: number) {
+    const fir = branches.get(x);
+    if (!fir) return;
+    const { batch, index, rest } = fir;
+    moved.multiplyMatrices(tilt.makeRotationZ(angle), rest).copyPosition(rest);
+    batch.setMatrixAt(index, moved);
+    batch.instanceMatrix.needsUpdate = true;
+  }
 
   const near = nearbyPines.map(([x, z, scale]) => ({ x, z, scale, y: terrainHeightAt(x, z) }));
   const trunkGeo = new THREE.CylinderGeometry(0.13, 0.26, 2.9, 7);
@@ -567,7 +454,10 @@ function createOpenWorldPineForest(
   });
   for (const cluster of clusters.values()) {
     const rows = new THREE.InstancedMesh(canopy, blanket, cluster.length);
-    cluster.forEach((pose, i) => rows.setMatrixAt(i, pose));
+    cluster.forEach((pose, i) => {
+      rows.setMatrixAt(i, pose);
+      branches.set(pose.elements[12], { batch: rows, index: i, rest: pose });
+    });
     rows.castShadow = rows.receiveShadow = true;
     rows.computeBoundingSphere();
     group.add(rows);
@@ -629,6 +519,7 @@ function createOpenWorldPineForest(
       pose.scale.setScalar(s);
       pose.updateMatrix();
       batch.setMatrixAt(i, pose.matrix);
+      branches.set(x,{batch,index:i,rest:pose.matrix.clone()});
       batch.setColorAt(i, new THREE.Color().setScalar(0.66 + 0.3 * hash2(x, z)));
     });
     batch.receiveShadow = true;
@@ -638,7 +529,7 @@ function createOpenWorldPineForest(
   disposables.geometries.push(trunkGeo, fir);
   disposables.materials.push(trunkMat, foliageMat);
   baseShadow.addEventListener('dispose', () => baseShadow.map?.dispose());
-  return group;
+  return Object.assign(group,{bend});
 }
 
 // ---------------------------------------------------------------------------
@@ -883,7 +774,7 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
       width: path === promenade || i === outerTrails.length ? 2.55 : 1.8,
       shoulderWidth: 1.16,
       depth: 0,
-      bankRaise: 0.024,
+      bankRaise: 0,
       profile: 'road',
       splatChannel: 3,
       splatWeight: i < outerTrails.length ? 1 : 0.78,
@@ -929,20 +820,23 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   // The snow shader only interpolates one scalar, independent of lamp count.
   const terrain = stageblockTerrain.mesh;
   terrain.position.x=112;
+  const { market, bells, curling, cocoa, cafe } = VALLEY_LANDMARKS;
   const pools = [
-    [0, -58, 4, 0.55],
-    [-5, -57, 3, 0.6],
-    [5, -57, 3, 0.6],
-    [70, 49, 4, 0.6],
+    [market.x, market.z + 2, 4, 0.55],
+    [market.x - 5, market.z + 3, 3, 0.6],
+    [market.x + 5, market.z + 3, 3, 0.6],
+    [bells.x, bells.z + 1, 4, 0.6],
+    [cocoa.x, cocoa.z, 2.4, 0.47],
     [-45, 10, 3, 0.5],
-    [81, -21, 3, 0.25],
+    [curling.x, curling.z + 8, 3, 0.25],
     ...postSites.map(([x, z]) => [x, z, 2.2, 0.41]),
-    ...cottages.map((h) => [
+    ...villageBuildings.map((h) => [
       h.x + Math.sin(h.angle) * 3.42,
       h.z + Math.cos(h.angle) * 3.42,
       3.4,
       0.57,
     ]),
+    [cafe.x, cafe.z + 4.4, 3.8, 0.7],
     [-5, -10, 3, 0.43],
     [5, -10, 3, 0.43],
     [-24, 24, 6, 0.14],
@@ -1086,6 +980,7 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   }
   terrain.geometry.setIndex(null);
   root.add(terrainGroup);
+  const powder=powderField(terrainGroup,terrainChunks,cols,chunkSegX,chunkSegZ,stride);
 
   const mirrorLake = createFrozenIceSheet(
     'FrozenMirrorLake',
@@ -1166,6 +1061,8 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
     sunLight,
     hemiLight,
     sunDirection,
+    bendFir:distantPines.bend,
+    powder,
     heightAt: terrainHeightAt,
     setInteriorMode(inside: boolean) {
       interior = inside;
@@ -1248,6 +1145,7 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
       distantPines.traverse((o) => {
         if (o instanceof THREE.InstancedMesh) o.dispose();
       });
+      powder.dispose();
       stageblockTerrain.dispose();
       if (scene.environment === envRT.texture) scene.environment = null;
       envRT.dispose();

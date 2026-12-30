@@ -1,3 +1,4 @@
+import { cafeService, inCafe } from './cafe.mjs';
 import {createAdventures} from './adventures.mjs';
 import { speak, cleanLine, heat, swingX, swingZ, porchNear, rideState } from './play.mjs';
 import { bounds, siteError } from './valley.mjs';
@@ -66,6 +67,12 @@ function remember(p) {
 }
 const games = createMatchHub(livePlayers, broadcast, computeBonfireCount);
 const social = createSocialHub(livePlayers, broadcast);
+const cafe = cafeService((state) => {
+  const packet = JSON.stringify(state);
+  for (const p of livePlayers.values())
+    if (p.state.room === 'juniper' && p.ws.readyState === 1) p.ws.send(packet);
+});
+setInterval(() => cafe.tick(Date.now()), 125).unref();
 const adventures=createAdventures(livePlayers,(p,msg)=>{
   if(p.ws.readyState===1)p.ws.send(JSON.stringify(msg));
 });
@@ -723,6 +730,7 @@ wss.on('connection', (ws) => {
         adventures.leave(prev);
         games.exit(prev);
         social.leave(prev);
+        cafe.leave(prev.id, Date.now());
         livePlayers.delete(uid);
         broadcast({ type: 'player:leave', id: prev.id, bonfireCount: computeBonfireCount() });
       }
@@ -795,6 +803,7 @@ wss.on('connection', (ws) => {
       );
 
       adventures.publish(player);
+      social.publish(player);
       broadcast({ type: 'player:join', player: serializePlayer(player), bonfireCount }, uid);
       return;
     }
@@ -819,7 +828,18 @@ wss.on('connection', (ws) => {
     }
     if (player.venue) return;
     const at = Date.now();
-    if(msg.type==='range')return adventures.receive(player,msg,at);
+    if (msg.type === 'cafe') {
+      if (player.state.room !== 'juniper' || player.pair) return;
+      // Allow a quick topping and handoff in the same frame.
+      if (!player.cafeAt || at - player.cafeAt >= 1000) {
+        player.cafeAt = at;
+        player.cafeActions = 0;
+      }
+      if (++player.cafeActions <= 16) cafe.receive(player.id, msg, at);
+      return;
+    }
+    if (msg.type === 'range' && (!player.pair?.members || msg.op === 'leave'))
+      return adventures.receive(player, msg, at);
     if (msg.type === 'chat') {
       const line = speak(player, msg.text, at);
       if (line) broadcast(line);
@@ -932,7 +952,11 @@ wss.on('connection', (ws) => {
       s.lift = Number.isFinite(msg.lift) ? Math.max(0, Math.min(1, msg.lift)) : undefined;
       if (Number.isInteger(msg.seat)) s.seat = msg.seat;
       if (typeof msg.inside === 'boolean') s.inside = msg.inside;
+      const wasInCafe = s.room === 'juniper';
       s.room = typeof msg.room === 'string' ? msg.room.slice(0, 80) : undefined;
+      if (s.room === 'juniper' && !inCafe(s.x, s.z)) s.room = undefined;
+      if (wasInCafe && s.room !== 'juniper') cafe.leave(player.id, now);
+      if (!wasInCafe && s.room === 'juniper') ws.send(JSON.stringify(cafe.snapshot()));
       s.busy = msg.busy === true;
       if (s.swing !== undefined) {
         if (
@@ -990,10 +1014,39 @@ wss.on('connection', (ws) => {
           'push',
           'card',
           'angel',
+          'fir',
+          'cookies',
+          'chocolate',
           'spin',
         ].includes(kind)
       )
         return;
+      if (['fir', 'cookies', 'chocolate'].includes(kind)) {
+        if (
+          ![msg.x, msg.z].every(Number.isFinite) ||
+          Math.hypot(msg.x - player.state.x, msg.z - player.state.z) > 3.8 ||
+          (player.lastWinterEvent ?? 0) + 650 > Date.now()
+        )
+          return;
+        player.lastWinterEvent = Date.now();
+      }
+      if (kind === 'cookies' || kind === 'chocolate') {
+        const guest = [...livePlayers.values()].find((p) => p.id === msg.to);
+        if (
+          !guest ||
+          guest === player ||
+          guest.state.room !== player.state.room ||
+          guest.state.inside !== player.state.inside ||
+          Math.hypot(
+            guest.state.x - player.state.x,
+            guest.state.y - player.state.y,
+            guest.state.z - player.state.z,
+          ) > 3.85
+        )
+          return;
+        guest.ws.send(JSON.stringify({ type: 'event', id: player.id, kind, to: guest.id }));
+        return;
+      }
       broadcast({
         type: 'event',
         id: player.id,
@@ -1015,6 +1068,7 @@ wss.on('connection', (ws) => {
       adventures.leave(current);
       games.exit(current);
       social.leave(current);
+      cafe.leave(current.id, Date.now());
       livePlayers.delete(authedUid);
       broadcast({
         type: 'player:leave',

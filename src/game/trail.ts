@@ -61,13 +61,14 @@ export function trail(root: T.Group, m: Palette, halo: T.Texture) {
       puff(g, i % 5 === 0 ? m.red : m.light, p.x, p.y - 0.064, p.z, 0.077, 0.104, 0.077);
     }
   }
-  for (let i = 2; i <= 14; i++) {
+  for (let i = 2; i <= 13; i += 2) {
     const t = i / 15,
       v = line.getPointAt(t),
       dir = line.getTangentAt(t);
-    const s = i % 2 ? 1 : -1;
+    const s = i % 4 ? 1 : -1;
     const x = v.x + dir.z * 2.02 * s,
       z = v.z - dir.x * 2.02 * s;
+    if (Math.hypot(x + 30, z + 22.4) < 4.8) continue;
     const g = part(detail, x, ground(x, z), z);
     box(g, m.trim, 0, 0.52, 0, 0.18, 1.48, 0.18, 0.025);
     box(g, m.gold, 0, 1.05, 0, 0.22, 0.08, 0.22);
@@ -75,7 +76,7 @@ export function trail(root: T.Group, m: Palette, halo: T.Texture) {
     haze(g, halo, 0, 1.45, 0, 2.25, 2.25, 0.52);
     puff(g, m.snow, 0, 0.015, 0, 0.53, 0.22, 0.41);
     posts.push([x, z, 0.34]);
-    if (i % 3 !== 0) {
+    if (i === 6 || i === 10) {
       for (const j of [-1, 1]) {
         const rail = part(g, 0, 0, 0, Math.atan2(dir.x, dir.z));
         const h = ground(x + j * dir.x * 1.26, z + j * dir.z * 1.26) - g.position.y;
@@ -89,21 +90,20 @@ export function trail(root: T.Group, m: Palette, halo: T.Texture) {
       }
     }
   }
-  for (const [x, z, a, label] of [
-    [-8, -4.4, 1.02, 'Games  ↗'],
-    [-15.6, -14.7, 0.32, '←  Games'],
-    [-26, -18, 1.05, 'Games  ↗'],
-    [-39, -22, -2.2, 'Village  →'],
-  ] as const) {
+  // A single direction sign at the fork. The arch is visible from the bend.
+  {
+    const x = -12.9,
+      z = -10.1,
+      a = 0.45;
     const g = part(detail, x, ground(x, z), z, a);
     box(g, m.trim, 0, 0.95, 0, 0.18, 2.38, 0.17);
     box(g, m.oak, 0, 1.78, 0, 2.97, 0.74, 0.19, 0.04);
     box(g, m.snow, 0, 2.19, 0, 3.07, 0.14, 0.26, 0.062);
     const p = part(signs, x, g.position.y, z, a);
-    plaque(p, label, 2.86, 0, 1.78, 0.103);
+    plaque(p, 'Games  ↗', 2.86, 0, 1.78, 0.103);
     posts.push([x, z, 0.4]);
   }
-  const entrance = part(detail, -35, ground(-35, -24), -24, 1.2);
+  const entrance = part(detail, -30, ground(-30, -22.4), -22.4, 1.06);
   for (const s of [-1, 1]) {
     const x = s * 3.35;
     box(entrance, m.stone, x, 0.33, 0, 0.88, 1.38, 0.88, 0.092);
@@ -114,25 +114,35 @@ export function trail(root: T.Group, m: Palette, halo: T.Texture) {
     haze(entrance, halo, x, 3.09, 0.47, 3.6, 3.6, 0.73);
     box(entrance, m.red, x - s * 0.53, 3.28, 0.16, 0.68, 1.68, 0.08);
     box(entrance, m.gold, x - s * 0.53, 3.19, 0.23, 0.32, 0.32, 0.05).rotation.z = Math.PI / 4;
-    posts.push([-35 + x * Math.cos(1.2), -24 - x * Math.sin(1.2), 0.56]);
+    posts.push([
+      entrance.position.x + x * Math.cos(entrance.rotation.y),
+      entrance.position.z - x * Math.sin(entrance.rotation.y),
+      0.56,
+    ]);
   }
   box(entrance, m.trim, 0, 4.76, 0, 7.94, 1.33, 0.49, 0.08);
   box(entrance, m.snow, 0, 5.48, 0, 8.15, 0.29, 0.73, 0.12);
-  const sign = part(signs, -35, entrance.position.y, -24, 1.2);
+  const sign = part(
+    signs,
+    entrance.position.x,
+    entrance.position.y,
+    entrance.position.z,
+    entrance.rotation.y,
+  );
   plaque(sign, 'Games Park', 5.2, 0, 4.76, 0.26);
   plaque(sign, 'Village', 5.2, 0, 4.76, -0.26).rotation.y = Math.PI;
   cord(entrance, new T.Vector3(-3.3, 4.15, 0), new T.Vector3(3.3, 4.15, 0), 23, 0.5);
-  for (const x of [-57, -48.5, -37.5, -29]) {
+  for (const x of [-57, -47, -35, -25]) {
     const y = ground(x, -30);
-    box(detail, m.trim, x, y + 2.19, -30, 0.18, 5.54, 0.18);
-    lamp(detail, m, x, y + 5.2, -30, 1.22);
+    box(detail, m.trim, x, y + 2.8, -30, 0.18, 6.1, 0.18);
+    lamp(detail, m, x, y + 6.1, -30, 1.22);
     posts.push([x, -30, 0.32]);
-    if (x !== -29) {
-      const next = x === -48.5 ? -37.5 : x + 8.5;
+    if (x !== -25) {
+      const next = x === -47 ? -35 : x + 10;
       cord(
         detail,
-        new T.Vector3(x, y + 4.86, -30),
-        new T.Vector3(next, ground(next, -30) + 4.86, -30),
+        new T.Vector3(x, y + 5.94, -30),
+        new T.Vector3(next, ground(next, -30) + 5.94, -30),
         20,
         0.62,
       );

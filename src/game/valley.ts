@@ -1,3 +1,4 @@
+import { stations } from '../../server/range.mjs';
 import { createBonfireFlameMesh } from '../world/flame';
 import { firLayer } from '../world/fir';
 import { postSites, streamX } from './layout';
@@ -394,6 +395,32 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
   wishAmbientBeads.forEach((m, i) => wishBeadsMesh.setMatrixAt(i, m));
   wishingTreeRoot.add(wishBeadsMesh);
 
+  // Every wish adds a matching set of painted baubles as well as its own star.
+  const baubles = new T.InstancedMesh(
+    new T.SphereGeometry(1, 12, 9),
+    new T.MeshStandardMaterial({ metalness: 0.34, roughness: 0.29, emissive: 0x301710 }),
+    96,
+  );
+  baubles.name = 'Community baubles';
+  baubles.count = 0;
+  baubles.frustumCulled = false;
+  wishingTreeRoot.add(baubles);
+  function decorate(hex: string) {
+    for (let j = 0; j < 6 && baubles.count < 96; j++) {
+      const i = baubles.count++,
+        tier = i % 6,
+        angle = Math.floor(i / 6) * 2.399 + tier * 1.05;
+      const [y, r] = boughTiers[tier];
+      dummy.position.set(Math.sin(angle) * r, y - 0.42, Math.cos(angle) * r);
+      dummy.scale.setScalar(0.211 - 0.011 * tier);
+      dummy.updateMatrix();
+      baubles.setMatrixAt(i, dummy.matrix);
+      baubles.setColorAt(i, new T.Color(j % 3 === 0 ? '#e63746' : j % 3 === 1 ? '#ffbd3b' : hex));
+    }
+    baubles.instanceMatrix.needsUpdate = true;
+    if (baubles.instanceColor) baubles.instanceColor.needsUpdate = true;
+  }
+
   // Dynamic glowing star ornaments for every anonymous wish
   const wishOrnamentsGroup = new T.Group();
   wishOrnamentsGroup.name = 'WishStarOrnaments';
@@ -406,6 +433,7 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
     const pos = wishOrnamentPosition(wx, wy, wz, wish.slot);
     if (renderedWishIds.has(wish.id)) return pos;
     renderedWishIds.add(wish.id);
+    decorate(wish.color || '#ffd875');
     const col = new T.Color(wish.color || '#ffd875');
     const starMesh = new T.Mesh(
       ornamentStarGeo,
@@ -656,6 +684,13 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
   const bridge = part(fixtures, 16, 0, 17);
   const arch = (x: number) => 0.19 + 0.94 * Math.cos((Math.PI * x) / 7.2);
   function bridgeDeckHeight(x: number, z: number): number | null {
+    const rink = VALLEY_LANDMARKS.curling;
+    if (Math.abs(x - rink.x) < 3.62 && Math.abs(z - rink.z) < 9.18)
+      return terrainHeightAt(rink.x, rink.z) + 0.072;
+    if (Math.abs(x - 145) < 1.36 && Math.abs(z + 56.2) < 2.74) return 2.205;
+    for (const stop of stations)
+      if (Math.abs(x - stop.x) < 8.2 && Math.abs(z - stop.z + Math.sign(stop.z) * 3.85) < 2.16)
+        return 2.46;
     if (Math.abs(x - 16.5) < 2.405 && Math.abs(z - 2.5) < 1.02) return 0.25;
     if (Math.abs(x - 16) <= 3.6 && Math.abs(z - 17) < 1.39) return arch(x - 16);
     return null;

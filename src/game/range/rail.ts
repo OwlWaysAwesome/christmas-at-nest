@@ -104,7 +104,7 @@ export function makeRail(g: T.Group, m: Palette, halo: T.Texture): RailHandle {
   // Timber level crossings with warm striped lanterns where footpaths cross the tracks.
   const crossings = part(base);
   for (const [cx, cz, rot] of [
-    [101, 67, Math.PI / 2],
+    [125 - Math.sqrt(24 ** 2 - 16 ** 2), 67, Math.acos(-16 / 24)],
     [101, 0, Math.PI / 2],
     [145, -98, 0],
     [282, -98, 0],

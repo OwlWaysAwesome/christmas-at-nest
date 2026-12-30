@@ -1,3 +1,4 @@
+import { loft, miniature, modelHomes } from './loft';
 import * as T from 'three';
 import { at, bake, box, lamp, mesh, part, puff, type Palette } from './timber';
 import { contact } from '../game/yard';
@@ -18,21 +19,49 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
   box(room, m.honey, 5.63, 0.77, 1.39, 0.16, 0.11, 7.85);
   // Toy shelves with brass-edged books and little wrapped packages.
   const inks = [m.red, m.pine, m.oak, m.honey];
-  const shelf = part(room, -5.28, 0, -4.53);
-  box(shelf, m.trim, 0, 1.31, -0.43, 4.16, 2.62, 0.15);
-  for (const x of [-2, -0.2, 2]) box(shelf, m.oak, x, 1.28, 0, 0.15, 2.56, 0.83);
-  for (let i = 0; i <= 4; i++) {
-    const y = i * 0.61 + 0.14;
-    box(shelf, m.cedar, 0, y, 0, 4.26, 0.108, 0.89);
-    if (i === 4) break;
-    for (let j = 0; j < 9; j++) {
-      const x = 0.12 + j * 0.193,
-        h = 0.32 + 0.16 * Math.sin(4 * j + 2 * i) ** 2;
-      box(shelf, inks[(j + i) % 4], x, y + 0.055 + h / 2, 0.126, 0.18, h, 0.43, 0.015);
-      box(shelf, m.gold, x, y + 0.14, 0.35, 0.16, 0.026, 0.02, 0.008);
+  const attic = loft(floor, m);
+  for (const side of sides) {
+    const shelf = side === 1 ? attic.shelf : part(room, -5.36, 0, -2.37);
+    box(shelf, m.trim, 1.12 * side, 1.31, -0.17, 2.22, 2.62, 0.14);
+    for (const edge of [0.04, 2.2]) box(shelf, m.oak, side * edge, 1.3, 0, 0.09, 2.6, 0.47);
+    for (let i = 0; i < 5; i++) {
+      const y = i * 0.61 + 0.14;
+      box(shelf, m.cedar, side * 1.12, y, 0, 2.24, 0.108, 0.48);
+      if (i === 4) break;
+      if (side === -1) {
+        for (const j of [0, 1, 2]) parcel(shelf, -0.44 - j * 0.65, y + 0.26, 0, inks[(i + j) % 4]);
+        continue;
+      }
+      for (let j = 0; j < 10; j++) {
+        const x = 0.22 + j * 0.195,
+          h = 0.32 + 0.16 * Math.sin(4 * j + 2 * i) ** 2;
+        const pull = i === 2 && j === 4;
+        box(
+          shelf,
+          pull ? m.red : inks[(j + i) % 4],
+          x,
+          y + 0.055 + h / 2,
+          pull ? 0.176 : 0.04,
+          0.18,
+          h,
+          0.32,
+          0.014,
+        );
+        box(
+          shelf,
+          pull ? m.light : m.gold,
+          x,
+          y + 0.14,
+          pull ? 0.34 : 0.21,
+          0.16,
+          0.026,
+          0.02,
+          0.008,
+        );
+      }
     }
-    for (const s of sides) parcel(shelf, -1.1 + 0.39 * s, y + 0.26, 0, s === 1 ? m.pine : m.red);
   }
+  bake(attic.shelf);
   for (const s of sides) {
     box(room, m.oak, -7.28, 0.24, s * 1.85 + 0.45, 0.79, 0.48, 0.16);
     lamp(room, m, -7.26, 1.08, s * 1.83 + 0.45, 0.82);
@@ -40,23 +69,17 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
   box(room, m.oak, -7.28, 0.46, 0.45, 0.85, 0.18, 4.42);
   box(room, m.red, -7.28, 0.62, 0.45, 0.81, 0.21, 3.11, 0.09);
   // A mantel clock and berry garland above the railway.
-  mesh(room, new T.CylinderGeometry(0.67, 0.67, 0.18, 40), m.trim, -1.99, 1.64, -5.05).rotation.x =
+  mesh(room, new T.CylinderGeometry(0.67, 0.67, 0.18, 40), m.trim, -1.33, 1.64, -5.05).rotation.x =
     Math.PI / 2;
-  mesh(room, new T.CircleGeometry(0.565, 40), m.honey, -1.99, 1.64, -4.947);
-  mesh(room, new T.TorusGeometry(0.575, 0.036, 6, 40), m.gold, -1.99, 1.64, -4.932);
+  mesh(room, new T.CircleGeometry(0.565, 40), m.honey, -1.33, 1.64, -4.947);
+  mesh(room, new T.TorusGeometry(0.575, 0.036, 6, 40), m.gold, -1.33, 1.64, -4.932);
   for (let j = 0; j < 12; j++) {
     const a = (Math.PI * j) / 6;
-    puff(room, m.oak, -1.99 + 0.48 * Math.sin(a), 1.64 + 0.48 * Math.cos(a), -4.924, 0.027);
+    puff(room, m.oak, -1.33 + 0.48 * Math.sin(a), 1.64 + 0.48 * Math.cos(a), -4.924, 0.027);
   }
-  box(room, m.trim, -2.09, 1.73, -4.91, 0.058, 0.35, 0.03, 0.012).rotation.z = 0.87;
-  box(room, m.trim, -1.94, 1.83, -4.9, 0.046, 0.44, 0.03, 0.012).rotation.z = -0.26;
-  puff(room, m.red, -1.99, 1.64, -4.86, 0.061);
-  for (let j = 0; j <= 22; j++) {
-    const x = -7.24 + 0.18 * j,
-      y = 2.66 - 0.22 * Math.sin((j * Math.PI) / 11);
-    puff(room, m.pine, x, y, -4.025, 0.148, 0.112, 0.132);
-    if (j % 2 === 0) puff(room, j % 4 === 0 ? m.red : m.light, x, y - 0.056, -3.934, 0.071);
-  }
+  box(room, m.trim, -1.43, 1.73, -4.91, 0.058, 0.35, 0.03, 0.012).rotation.z = 0.87;
+  box(room, m.trim, -1.28, 1.83, -4.9, 0.046, 0.44, 0.03, 0.012).rotation.z = -0.26;
+  puff(room, m.red, -1.33, 1.64, -4.86, 0.061);
   // Green runner from the landing, with woven borders.
   box(room, m.pine, 1.95, 0.013, -2.65, 5.9, 0.022, 1.72, 0.009);
   for (const s of sides)
@@ -122,33 +145,7 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
       t.x,
     );
   }
-  for (const x of [-1.11, 0.79, 1.2]) {
-    const size = x === 0.79 ? 0.86 : 0.6;
-    for (let j = 0; j < 3; j++) {
-      const r = size * (0.39 - 0.07 * j);
-      mesh(
-        trainTable,
-        new T.ConeGeometry(r, r * 1.9, 9),
-        m.pine,
-        x,
-        1.16 + size * (0.14 + 0.21 * j),
-        -0.1,
-      );
-      mesh(
-        trainTable,
-        new T.ConeGeometry(r * 0.82, r * 1.55, 9),
-        m.snow,
-        x,
-        1.24 + size * (0.14 + 0.21 * j),
-        -0.1,
-      );
-    }
-  }
-  box(trainTable, m.cedar, -0.26, 1.29, -0.03, 0.88, 0.49, 0.64);
-  for (const s of sides) {
-    box(trainTable, m.light, -0.26 + 0.21 * s, 1.32, 0.294, 0.15, 0.18, 0.03, 0.01);
-    box(trainTable, m.red, -0.26 + 0.25 * s, 1.67, -0.03, 0.62, 0.11, 0.86).rotation.z = -s * 0.6;
-  }
+  miniature(trainTable, m);
   bake(room);
   const cars = [m.red, m.pine, m.red].map((mat, i) => {
     const g = part(floor, -3.7, 0, 0.74);
@@ -191,6 +188,8 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
     return null;
   }
   return {
+    attic,
+    setHomes: modelHomes(floor, m),
     action,
     windTrain() {
       trainTime = trainTime > 0 ? 0 : 28;
@@ -213,6 +212,7 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
       return { trainTime, wrapped, phase };
     },
     update(dt: number) {
+      attic.update(dt);
       age += dt;
       trainTime = Math.max(0, trainTime - dt);
       if (!floor.visible) return;

@@ -170,3 +170,154 @@ test('Four-second immunity, free revenge, cloud, coal cooldown and a friendly wa
   t.mock.timers.tick(45000);
   assert.equal(heat(a).mischief, 0);
 });
+
+test('New activities require an outdoor invite and acceptance from the intended player', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+  for (const kind of ['piggyback', 'wrestle', 'tug']) {
+    const { a, b, c, hub, offer, broadcasts } = village();
+    a.state.inside = b.state.inside = true;
+    offer(kind);
+    assert.equal(a.inbox.at(-1).phase, 'unavailable');
+    a.state.inside = b.state.inside = false;
+    t.mock.timers.tick(350);
+    offer(kind);
+    const token = a.pair.token;
+    hub.receive(c, { phase: 'accept', token });
+    assert.equal(broadcasts.length, 0);
+    hub.receive(b, { phase: 'accept', token });
+    const match = broadcasts.at(-1);
+    assert.equal(match.kind, kind);
+    assert.deepEqual(
+      match.members.map((m) => m.id),
+      ['A', 'B'],
+    );
+    hub.publish(c);
+    assert.deepEqual(c.inbox.at(-1), match);
+    hub.receive(a, { phase: 'done', token });
+    assert.ok(a.pair);
+    hub.receive(b, { phase: 'cancel', token });
+    assert.equal(broadcasts.at(-1).phase, 'roundEnd');
+    assert.ok(!a.pair && !b.pair);
+    t.mock.timers.tick(190000);
+    assert.equal(broadcasts.length, 2);
+  }
+});
+test('Ride stays together while moving, ends on separation, travel or disconnect', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+  for (const reason of ['distance', 'room', 'disconnect', 'timeout']) {
+    const { a, b, hub, offer } = village();
+    offer('piggyback');
+    hub.receive(b, { phase: 'accept', token: a.pair.token });
+    for (let x = 0; x < 25; x++) {
+      a.state.x = x;
+      hub.watch(a);
+      b.state.x = x - 0.43;
+      hub.watch(b);
+    }
+    assert.ok(a.pair && a.pair === b.pair);
+    if (reason === 'room') a.state.room = 'house';
+    if (reason === 'distance') a.state.z = 22;
+    if (reason === 'disconnect') hub.leave(a);
+    if (reason === 'timeout') t.mock.timers.tick(180000);
+    hub.watch(a);
+    assert.ok(!a.pair && !b.pair);
+  }
+});
+test('Wrestling scores by server time, ignores duplicate and spoofed pushes, then releases both', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+  const { a, b, c, hub, offer, broadcasts } = village();
+  offer('wrestle');
+  const token = a.pair.token;
+  hub.receive(b, { phase: 'accept', token });
+  const press = { phase: 'effort', token, beat: 0, power: 500 };
+  hub.receive(b, press);
+  t.mock.timers.tick(2825);
+  for (const p of [c, a, a]) hub.receive(p, press);
+  hub.receive(b, { ...press, token: 50 });
+  t.mock.timers.tick(525);
+  assert.equal(broadcasts.at(-1).score, 30);
+  hub.receive(b, { ...press, beat: 1 });
+  t.mock.timers.tick(1050);
+  assert.equal(broadcasts.at(-1).score, 20);
+  t.mock.timers.tick(1050);
+  assert.ok(broadcasts.at(-1).finished);
+  t.mock.timers.tick(3001);
+  assert.ok(!a.pair && !b.pair);
+});
+test('Tug teams balance by count and average effort, reject distant or late joins', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+  const { a, b, c, hub, offer, broadcasts } = village();
+  offer('tug');
+  const token = a.pair.token;
+  hub.receive(b, { phase: 'accept', token });
+  const join = { phase: 'joinTug', token };
+  c.state.x = 20;
+  hub.receive(c, join);
+  assert.ok(!c.pair);
+  c.state.x = 2;
+  hub.receive(c, join);
+  assert.deepEqual(
+    broadcasts.at(-1).members.map((m) => m.team),
+    [0, 1, 0],
+  );
+  t.mock.timers.tick(6525);
+  const d = { ...c, id: 'D', pair: null };
+  hub.receive(d, join);
+  assert.ok(!d.pair);
+  for (const p of [a, b, c]) hub.receive(p, { phase: 'effort', beat: 0, token });
+  t.mock.timers.tick(525);
+  assert.equal(broadcasts.at(-1).score, 0);
+  hub.leave(b);
+  assert.ok(!a.pair && !b.pair && !c.pair);
+});
+
+test('A piggyback sprint warns both players and lets them slow down before tumbling', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+  const { a, b, hub, offer, broadcasts } = village();
+  offer('piggyback');
+  hub.receive(b, { phase: 'accept', token: a.pair.token });
+  function run(ms) {
+    Object.assign(a.state, { action: 'run', vx: 3.8, vz: 0 });
+    for (let i = 0; i < ms; i += 100) {
+      t.mock.timers.tick(100);
+      a.state.x += 0.38;
+      b.state.x = a.state.x - 0.42;
+      hub.watch(a);
+    }
+  }
+  run(3300);
+  assert.ok(broadcasts.at(-1).warning);
+  a.state.action = 'idle';
+  hub.watch(a);
+  assert.equal(broadcasts.at(-1).warning, 0);
+  run(5300);
+  assert.ok(broadcasts.at(-1).finished);
+  t.mock.timers.tick(2400);
+  assert.equal(broadcasts.at(-1).reason, 'done');
+  assert.ok(!a.pair && !b.pair);
+});
+
+test('A full tug accepts six players and ends early when one side crosses the line', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+  const { a, b, c, hub, offer, broadcasts } = village();
+  offer('tug');
+  const token = a.pair.token;
+  hub.receive(b, { phase: 'accept', token });
+  const more = ['D', 'E', 'F', 'G'].map((id) => ({ ...c, id }));
+  for (const p of [c, ...more]) hub.receive(p, { phase: 'joinTug', token });
+  assert.equal(more[3].pair, undefined);
+  assert.deepEqual(
+    broadcasts.at(-1).members.map((m) => m.team),
+    [0, 1, 0, 1, 0, 1],
+  );
+  t.mock.timers.tick(6000);
+  for (let beat = 0; beat < 4; beat++) {
+    t.mock.timers.tick(525);
+    for (const p of [a, c, more[1]]) hub.receive(p, { phase: 'effort', beat, token });
+    t.mock.timers.tick(525);
+  }
+  assert.equal(broadcasts.at(-1).score, 120);
+  assert.ok(broadcasts.at(-1).finished);
+  t.mock.timers.tick(3000);
+  for (const p of [a, b, c, ...more]) assert.ok(!p.pair);
+});

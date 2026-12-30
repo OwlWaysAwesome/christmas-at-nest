@@ -1,3 +1,5 @@
+import type { CafeCommand, CafeState } from '../../server/cafe.mjs';
+import type { SnowGameKind, SnowRound } from '../../server/snowGames.mjs';
 import type {AdventureEvent,AdventureCommand} from '../../server/adventures.mjs';
 import {syncTime} from './range/climate';
 import { siteError } from '../../server/valley.mjs';
@@ -81,7 +83,10 @@ export type SocialMessage =
       revenge: boolean;
     } & HeatState)
   | ({ phase: 'nice'; from: string } & HeatState)
-  | ({ phase: 'invite' } & Pair)
+  | SnowRound
+  | { phase: 'roundEnd'; token: number; reason: string }
+  | { phase: 'effort'; token: number; beat: number; power: number }
+  | ({ phase: 'invite'; kind: PairKind | SnowGameKind } & Omit<Pair, 'kind'>)
   | ({ phase: 'start'; a: Location; b: Location } & Pair)
   | { phase: 'wave'; from: string }
   | { phase: 'snow'; revenge?: boolean; from: string; to: string; a: Location; b: Location }
@@ -89,7 +94,9 @@ export type SocialMessage =
   | { phase: 'unavailable' };
 type SocialRequest =
   | { phase: 'bonk'; to?: string; npc?: string; x?: number; y?: number; z?: number }
-  | { phase: 'offer'; kind: PairKind | 'wave' | 'snow'; to: string }
+  | { phase: 'joinTug'; token: number }
+  | { phase: 'effort'; token: number; beat: number }
+  | { phase: 'offer'; kind: PairKind | SnowGameKind | 'wave' | 'snow'; to: string }
   | { phase: 'accept' | 'done' | 'cancel'; token: number };
 
 export interface RemotePlayerRecord {
@@ -111,10 +118,23 @@ export interface NestSession {
 }
 
 export interface WorldNetEvent {
+  to?: string;
   id: string;
   characterId: CharacterId;
   kind:
-    'lantern' | 'cheer' | 'bell' | 'pet' | 'cocoa' | 'wave' | 'push' | 'card' | 'spin' | 'angel';
+    | 'lantern'
+    | 'cheer'
+    | 'bell'
+    | 'pet'
+    | 'cocoa'
+    | 'wave'
+    | 'push'
+    | 'card'
+    | 'spin'
+    | 'angel'
+    | 'fir'
+    | 'cookies'
+    | 'chocolate';
   x: number;
   y: number;
   z: number;
@@ -403,6 +423,7 @@ export function createNestNetwork(cb: NetCallbacks) {
   let lastRange: AdventureEvent | null = null;
   let lastPos = { x: 0, y: 0, z: 0, yaw: 0 };
   let onRange: ((msg: AdventureEvent | null) => void) | undefined;
+  let onCafe: ((state: CafeState | null) => void) | undefined;
   let onSport: ((msg: SportMessage) => void) | undefined;
 
   async function autoJoin(initialPos: {
@@ -528,6 +549,8 @@ export function createNestNetwork(cb: NetCallbacks) {
           msg.wish as WishRecord,
           (msg.origin as { x: number; y: number; z: number }) || { x: -24, y: 0.4, z: 22 },
         );
+      } else if (type === 'cafe') {
+        onCafe?.(msg as unknown as CafeState);
       } else if (type === 'range') {
         lastRange = msg as AdventureEvent;
         onRange?.(lastRange);
@@ -545,6 +568,7 @@ export function createNestNetwork(cb: NetCallbacks) {
       connected = false;
       lastRange = null;
       onRange?.(null);
+      onCafe?.(null);
       onSport?.({ phase: 'connection', online: false });
       cb.onStatus(false, 1);
       if (disposed || ev.code === 4001 || ev.code === 4003) return;
@@ -568,9 +592,10 @@ export function createNestNetwork(cb: NetCallbacks) {
     kind: WorldNetEvent['kind'],
     pos: { x: number; y: number; z: number },
     color?: string,
+    to?: string,
   ) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: 'event', kind, ...pos, color }));
+    ws.send(JSON.stringify({ type: 'event', kind, ...pos, color, to }));
   }
 
   async function fetchWishes(): Promise<WishRecord[]> {
@@ -884,6 +909,13 @@ export function createNestNetwork(cb: NetCallbacks) {
         | { type: 'porch'; home: string; text?: string },
     ) {
       if (connected && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(request));
+    },
+    watchCafe(fn: (state: CafeState | null) => void) {
+      onCafe = fn;
+    },
+    sendCafe(request: CafeCommand) {
+      if (connected && ws?.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'cafe', ...request }));
     },
     watchRange(fn: (msg: AdventureEvent | null) => void) {
       onRange = fn;

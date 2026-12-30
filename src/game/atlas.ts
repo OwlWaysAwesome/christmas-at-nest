@@ -1,7 +1,7 @@
 // Pins follow the painted landmarks. The arrival pose keeps the landmark in view
 // and puts the walker within reach of the first interaction.
 import { lots, inMeadow } from '../../server/valley.mjs';
-import { landmarks, lakeDistanceNorm } from './layout';
+import { landmarks, lakeDistanceNorm } from './layout.ts';
 const { market, curling, bells } = landmarks;
 
 type StopGroup = 'homes' | 'games' | 'places';
@@ -20,7 +20,7 @@ export const destinations: Stop[] = [
     tip: 'Build & decorate',
     group: 'homes',
     pin: [12.5, 44.5],
-    pose: [-51, 10, -1.5, 1.25, -2.5, 21, 0.8, 0.43, 50],
+    pose: [-41, 11.1, -4, 2.25, -1.1, 12.3, 1.3, 1.28, 54],
   },
   {
     id: 'park',
@@ -28,7 +28,7 @@ export const destinations: Stop[] = [
     tip: 'Bowling, archery, skiing',
     group: 'games',
     pin: [20.5, 34.8],
-    pose: [-43, -26, 0, 2.6, -6, 24, 1.25, 0, 50],
+    pose: [landmarks.park.x, landmarks.park.z, 0, 2.5, -6, 25.2, 1.2, 0, 54],
   },
   {
     id: 'market',
@@ -64,16 +64,16 @@ export const destinations: Stop[] = [
   },
   {
     id: 'village',
-    name: 'Cottages',
-    tip: 'West cottages',
+    name: 'West Lane',
+    tip: 'Bakery, post office & bunny hut',
     group: 'places',
     pin: [30.5, 56.8],
-    pose: [-20, 4.4, -6, 2.4, -5.97, 24, 1.29, 0.91, 46],
+    pose: [-24.2, 1.4, -4.7, 2.15, -2.1, 21, 1.07, 0.68, 55],
   },
   {
     id: 'lake',
     name: 'Skating Lake',
-    tip: 'Skate & fish',
+    tip: 'Skating, cocoa & fishing',
     group: 'places',
     pin: [73.5, 50],
     pose: [14, 5.1, 8, 1.1, -5.8, 26, 1.22, -0.9, 48],
@@ -84,12 +84,12 @@ export const destinations: Stop[] = [
     tip: 'Make a wish',
     group: 'places',
     pin: [33.5, 90.5],
-    pose: [-23.8, 29.16, -0.2, 5.18, -4.9, 21.5, 1.315, 0.065, 45],
+    pose: [-23.8, 29.16, -0.2, 4.85, -4.9, 23.8, 1.315, 0.065, 46],
   },
   {
     id: 'bonfire',
     name: 'Bonfire',
-    tip: 'Fire & playground',
+    tip: 'Fire, playground & snowball toss',
     group: 'places',
     pin: [72.5, 90.5],
     pose: [23.52, 28.72, 2.33, 1.44, 7.08, 20.4, 1.1, -0.16, 48],
@@ -108,7 +108,7 @@ export const destinations: Stop[] = [
     tip: 'Ride the train',
     group: 'places',
     pin: [28, 86],
-    pose: [136, 71.4, 0, 1.25, 2.45, 16, 1.18, Math.PI + 0.43, 49],
+    pose: [133.5, 71.4, 2.5, 1.6, 1.1, 17.8, 1.21, Math.PI + 0.23, 50],
   },
   {
     id: 'ice',
@@ -134,6 +134,14 @@ export const destinations: Stop[] = [
     pin: [74, 34],
     pose: [282, -69, 0, 0.5, 3.6, 11, 1.12, Math.PI, 51],
   },
+  {
+    id: 'cafe',
+    name: 'nestcafe',
+    tip: 'Drinks, tables & barista shifts',
+    group: 'places',
+    pin: [40, 73],
+    pose: [-13, 11.52, 0, 2.45, -2.24, 14.2, 1.35, 0, 46],
+  },
 ];
 
 const eastern = (p: Point) => p.x >= 99;
@@ -146,6 +154,7 @@ const anchors = destinations
     const pos = (
       {
         cottage: landmarks.cottage,
+        homes: { x: -65, z: 10 },
         market,
         curling,
         bells,

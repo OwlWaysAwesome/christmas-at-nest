@@ -1,7 +1,8 @@
+import { winterSpace } from './spatial';
 import type { AudioCueName, AudioModule } from './types';
 
 /**
- * Rich procedural Web Audio winter soundscape for Christmas at Nest (0 KB external audio):
+ * Web Audio winter soundscape with local room tone:
  * - Algorithmic cathedral-winter ConvolverNode reverb tail so bells, wishes, and lullaby bloom in space
  * - Spatialized winter wind hush, cottage hearth & Bonfire Hill crackling fire
  * - Tender felt-piano & celesta holiday lullaby with dynamic Group Warmth harmony pads
@@ -9,6 +10,7 @@ import type { AudioCueName, AudioModule } from './types';
  *   watercolor card rustle, kitten purr, owl hoot, snow/wood/ice footsteps, and cozy cheers.
  */
 export function createWinterAudio(): AudioModule {
+  let space: ReturnType<typeof winterSpace> | undefined;
   let ctx: AudioContext | null = null;
   let masterGain: GainNode | null = null;
   let reverbBus: ConvolverNode | null = null;
@@ -243,6 +245,7 @@ export function createWinterAudio(): AudioModule {
     const brownBuffer = createBrownNoiseBuffer(ctx, 4);
     whiteBuf = createWhiteNoiseBuffer(ctx, 1);
 
+    space = winterSpace(ctx, masterGain, whiteBuf);
     // 1. Soft snowy valley wind
     windGain = ctx.createGain();
     windGain.gain.value = 0.18;
@@ -315,6 +318,12 @@ export function createWinterAudio(): AudioModule {
   }
 
   return {
+    listen(p, az, indoor, cafe, company) {
+      if (!muted) space?.listen(p, az, indoor, cafe, company);
+    },
+    crunch(x, z) {
+      if (!muted) space?.crunch(x, z);
+    },
     cue(name: AudioCueName) {
       if (!ctx || !masterGain || !reverbBus || muted || disposed) return;
       const now = ctx.currentTime;
@@ -466,13 +475,7 @@ export function createWinterAudio(): AudioModule {
         const filter = ctx.createBiquadFilter();
         const gain = ctx.createGain();
         if (name === 'step') {
-          filter.type = 'bandpass';
-          filter.frequency.value = 920 + Math.random() * 480;
-          filter.Q.value = 1.1;
-          gain.gain.setValueAtTime(0.052, now);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-          src.connect(filter).connect(gain).connect(masterGain);
-          src.start(now, Math.random() * 0.5, 0.12);
+          space?.crunch();
         } else if (name === 'woodStep') {
           filter.type = 'bandpass';
           filter.frequency.value = 340 + Math.random() * 140;
@@ -690,6 +693,7 @@ export function createWinterAudio(): AudioModule {
 
     dispose() {
       disposed = true;
+      space?.dispose();
       if (crackleTimer !== null) clearTimeout(crackleTimer);
       if (musicTimer !== null) clearTimeout(musicTimer);
       for (const s of activeSources) {

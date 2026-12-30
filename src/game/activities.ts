@@ -65,6 +65,7 @@ function snowCompanion(group: T.Group) {
   puff(cap, snow, -0.018, 0.289, 0, 0.091);
   for (const obj of [mound, body, face, cap]) bake(obj);
   return {
+    base,
     update(step: number, k: number) {
       mound.visible = step === 0;
       body.visible = step >= 1;
@@ -81,6 +82,55 @@ export function createActivities(ctx: WorldBuildContext) {
   const root = part(ctx.scene);
   root.name = 'Village activities';
   const companion = snowCompanion(root);
+  const stops = [
+    [-10.17, -8.03],
+    [-8.88, -6.84],
+    [-9.64, -5.32],
+    [-11.13, -6.52],
+  ];
+  const frustum = new T.Frustum(),
+    matrix = new T.Matrix4(),
+    bounds = new T.Sphere(new T.Vector3(), 1.08);
+  let stopIndex = 0,
+    unseen = 0,
+    cooldown = 4;
+  function sneak(
+    dt: number,
+    p: Spot,
+    peers: Iterable<{ target: Spot & { inside: boolean } }>,
+    busy: boolean,
+  ) {
+    cooldown -= dt;
+    if (cooldown > 0 || busy || distance(p, friend) < 2.7) return;
+    const next = (stopIndex + 1) % stops.length,
+      [x, z] = stops[next],
+      dest = { x, z };
+    if (distance(p, dest) < 2.7) return;
+    // Peers don't send camera angles. Treat nearby peers as watching.
+    for (const { target: q } of peers)
+      if (!q.inside && (distance(q, friend) < 22 || distance(q, dest) < 22)) return;
+    const camera = ctx.camera;
+    frustum.setFromProjectionMatrix(
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    const seen = (q: Spot) => {
+      bounds.center.set(q.x, terrainHeightAt(q.x, q.z) + 0.77, q.z);
+      return root.visible && frustum.intersectsSphere(bounds);
+    };
+    if (seen(friend) || seen(dest)) {
+      unseen = 0;
+      return;
+    }
+    unseen += dt;
+    if (unseen < 1.3) return;
+    unseen = 0;
+    cooldown = 14;
+    stopIndex = next;
+    friend.x = x;
+    friend.z = z;
+    companion.base.position.set(x, terrainHeightAt(x, z), z);
+    companion.base.rotation.y = Math.atan2(p.x - x, p.z - z);
+  }
   const halo = ctx.pbr.warmHaloMap;
   const sparkle = (g: T.Group, x: number, y: number, z: number) => {
     const point = part(g, x, y, z);
@@ -92,7 +142,7 @@ export function createActivities(ctx: WorldBuildContext) {
   };
   const houses = cottages.map((c, i) => {
     const porch = part(root, c.x, terrainHeightAt(c.x, c.z), c.z, c.angle);
-    const x = i === 2 ? -1.31 : 1.31,
+    const x = c.doorSide * 1.31,
       z = c.d * 0.5;
     const gift = part(porch, x - Math.sign(x) * 0.82, 0.31, z + 0.96, 0.33);
     box(gift, knit[i], 0, 0, 0, 0.62, 0.57, 0.6, 0.05);
@@ -164,7 +214,7 @@ export function createActivities(ctx: WorldBuildContext) {
         house.delivered = true;
         if (!remaining().length) {
           stop();
-          return { message: 'All three cottages have their gifts!', win: true };
+          return { message: 'All three shops have their gifts!', win: true };
         }
         return { message: 'Gift delivered to ' + house.name };
       }
@@ -266,6 +316,7 @@ export function createActivities(ctx: WorldBuildContext) {
     update,
     friend,
     giftTarget,
+    sneak,
     buildSnowman() {
       step++;
       bounce = 0;

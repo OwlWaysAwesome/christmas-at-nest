@@ -7,6 +7,7 @@ import { createMaterialRecipe } from '../stageblock/materials';
 export type CottageViewMode = 'exterior' | 'floor1' | 'loft';
 
 export interface CottagePhotoFrame {
+  foundAt?: string;
   id: string;
   title: string;
   caption: string;
