@@ -1,3 +1,4 @@
+import { landmarks } from './layout';
 import * as T from 'three';
 import { terrainHeightAt } from '../world/env';
 import { bake, box, mesh, part, puff } from '../world/timber';
@@ -8,9 +9,9 @@ import { smooth, envelope, sides } from './pose';
 
 const { sin, cos, PI, hypot } = Math;
 export const sites = {
-  cocoa: { x: 6.45, z: -8.85 },
-  robin: { x: -7.6, z: -3.1 },
-  toss: { x: 3.35, z: 9.3 },
+  cocoa: landmarks.cocoa,
+  robin: landmarks.robin,
+  toss: landmarks.toss,
 };
 type Job = keyof typeof sites;
 const rail = { x: sites.toss.x, z: sites.toss.z - 4.9 };

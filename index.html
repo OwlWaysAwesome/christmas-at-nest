@@ -193,6 +193,7 @@
         </div>
 
         <div id="interactGroup">
+          <button id="alternateAction" class="interact-pill" hidden><kbd>N</kbd><span>Kick tree</span></button>
           <button id="interactBtn" class="interact-pill" hidden>
             <kbd>F</kbd> <span id="interactLabel">Interact</span>
           </button>
@@ -232,6 +233,44 @@
           <button id="playerTwirl" type="button" class="npc-btn" aria-label="Twirl" aria-keyshortcuts="K" hidden>
             <svg aria-hidden="true"><use href="#twirlIcon" /></svg>
           </button>
+          <button id="playTogether" hidden aria-keyshortcuts="U" title="Play together (U)" aria-expanded="false" aria-controls="snowChoices">Play</button>
+          <div id="snowChoices" role="group" aria-label="Play together" hidden>
+            <button id="piggyback">
+              <svg viewBox="0 0 28 28"><circle cx="9" cy="6" r="3"/><circle cx="18" cy="11" r="3"/><path d="M7 12q-2 9 7 6l3 3M8 11l5 3 2-1m6 11-2-8-5-1-3 10"/></svg>
+              Piggyback
+            </button>
+            <button id="wrestle">
+              <svg viewBox="0 0 28 28"><circle cx="6" cy="7" r="3"/><circle cx="22" cy="7" r="3"/><path d="m2 21 5-9 7 4 7-4 5 9m-20-3 4 1 1 4m11-5-4 1-1 4M3 25h22"/></svg>
+              Snow wrestling
+            </button>
+            <button id="tug">
+              <svg viewBox="0 0 28 28"><path d="M2 12q12 4 24 0M14 13v11m0-19v5m-9-1-1 6m19-6 1 6"/><path fill="currentColor" d="M14 15h6l-6 5z"/></svg>
+              Tug of war
+            </button>
+          </div>
+        </div>
+        <button hidden id="joinTug" aria-keyshortcuts="U" title="Join tug (U)">Join tug</button>
+        <section id="cafe" aria-label="nestcafe" hidden>
+          <div id="cafeTicket">
+            <strong></strong>
+            <span role="status"></span>
+            <div id="cafeGauge" hidden><i></i></div>
+          </div>
+          <div id="cafeActions"></div>
+        </section>
+        <div id="snowMatch" role="group" aria-label="Playing together" hidden>
+          <div id="snowScore">
+            <b id="snowTeam"></b>
+            <div class="snow-balance"><i id="snowBalance"></i></div>
+          </div>
+          <div id="snowPad">
+            <span id="snowStatus" role="status"></span>
+            <div id="snowTiming" hidden><i id="snowNeedle"></i></div>
+            <div>
+              <button id="snowEffort" hidden></button>
+              <button id="leaveSnow">Leave</button>
+            </div>
+          </div>
         </div>
 
         <button id="eyeView" class="nest-pill" hidden title="Switch view (V)">First person</button>
@@ -411,8 +450,8 @@
         </button>
       </header>
       <div class="atlas">
-        <img src="./assets/nest-valley.webp" width="1536" height="1024" loading="lazy"
-          alt="Village map: Homes west, Market north, Curling east, Bells southeast." />
+        <img src="./assets/nest-valley.webp" width="1248" height="832" loading="lazy"
+          alt="Village map: Homes west, Games Park northwest, Market north, Lodge center, nestcafe southwest of the Lodge, Skating Lake east, Curling far east, Bonfire & Playground southeast, Wishing Tree southwest, Lookout south, and Bells near the East Valley arches." />
       </div>
       <footer>
         <span id="mapLocation"></span>
@@ -544,11 +583,12 @@
       <button id="closePhoto" class="modal-close" aria-label="Close photo">
         <svg><use href="#close" /></svg>
       </button>
-      <div class="gingerbread-frame-ui">
+      <div class="print-frame">
         <img id="photoViewerImg" alt="Nest holiday memory" />
       </div>
       <h2 id="photoViewerTitle">Nest Memory</h2>
       <p id="photoViewerCaption" class="modal-sub"></p>
+      <button id="savePrint" type="button">Keep in Memories</button>
     </dialog>
 
     <!-- Quests Journal -->
@@ -651,12 +691,16 @@
         <dl>
           <div><dt>Move</dt><dd>WASD · Shift run</dd></div>
           <div><dt>Look</dt><dd>Drag · Scroll zoom</dd></div>
-          <div><dt>Use</dt><dd>F · Space jump</dd></div>
+          <div><dt>Use</dt><dd>F interact · N second action · Space jump</dd></div>
           <div><dt>Social</dt><dd>Enter chat · E wave · G hug · T snowball</dd></div>
+          <div><dt>Play together</dt><dd>Choose Play near a friend outside. F accepts. Press Space on gold. Esc leaves.</dd></div>
+          <div><dt>Lodge</dt><dd>Cook upstairs. Listen for the bell and check the books.</dd></div>
+          <div><dt>Snow</dt><dd>Kick a fir or run into a loose snowball. Let go to drift on the lake.</dd></div>
+          <div><dt>Midnight</dt><dd>Watch the lodge steps and the woods west of the lookout.</dd></div>
           <div><dt>Fun</dt><dd>L lantern · R cheer · X bonk · V view</dd></div>
           <div><dt>Build &amp; Map</dt><dd>B build · Y snow wall · Tab map · C photo</dd></div>
         </dl>
-        <p id="padInfo" hidden>Stick move &amp; look · A jump · B use · X wave</p>
+        <p id="padInfo" hidden>Stick move &amp; look · A jump · B use · D-pad down for second action · X wave</p>
         <button id="center">Reset view</button><button id="swapCharBtn">Switch look</button>
       </details>
       <div class="guide-foot">

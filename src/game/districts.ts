@@ -1,4 +1,4 @@
-import {railDistance} from '../../server/range.mjs';
+import { railDistance } from '../../server/range.mjs';
 import * as T from 'three';
 import { lots, meadow, streets } from '../../server/valley.mjs';
 import { terrainHeightAt as ground } from '../world/env';
@@ -17,7 +17,7 @@ import {
 } from '../world/timber';
 import type { WorldBuildContext } from '../world/types';
 import { plaque } from './trail';
-import { landmarks, outerTrails, meadowRoads, fences } from './layout';
+import { landmarks, outerTrails, meadowRoads, fences, nearTrail } from './layout';
 import { contact } from './yard';
 
 const sides = [-1, 1];
@@ -360,13 +360,18 @@ function trailLights(root: T.Group, m: Palette, blocks: Block[], halo: T.Texture
         d = curve.getTangentAt(t);
       p.addScaledVector(d.cross(up), i % 2 ? 1.95 : -1.95);
       if (
-        (p.x>92&&(railDistance(p.x,p.z)<2.15||Math.hypot(p.x-205,p.z+42)<7||Math.hypot(p.x-282,p.z+69)<10)) ||
+        (p.x > 92 &&
+          (railDistance(p.x, p.z) < 2.15 ||
+            Math.hypot(p.x - 205, p.z + 42) < 7 ||
+            Math.hypot(p.x - 282, p.z + 69) < 10)) ||
         Math.hypot(p.x, p.z) < 42 ||
         (p.x < -26 && p.x > -63 && p.z < -15 && p.z > -42) ||
         (p.x < -39 && p.x > -117 && p.z > -20 && p.z < 39) ||
-        Math.hypot(p.x, p.z + 60) < 10 ||
-        Math.hypot(p.x - 70, p.z - 48) < 8 ||
-        Math.hypot(p.x - 81, p.z + 29) < 13
+        [landmarks.market, landmarks.bells, landmarks.curling, landmarks.toss].some(
+          (q) => Math.hypot(p.x - q.x, p.z - q.z) < (q === landmarks.curling ? 14 : 10),
+        ) ||
+        nearTrail(p.x, p.z, 1.36) ||
+        sites.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 6)
       )
         continue;
       p.y = ground(p.x, p.z);
@@ -429,23 +434,22 @@ export function districts(ctx: WorldBuildContext, shadow: T.Texture) {
   const gate = meadowDetails(housing, m, halo, blocks);
   trailLights(root, m, blocks, halo);
   for (const [x, z, angle, name] of [
-    [-17, 5, 0.48, '← Homes'],
-    [-34, 14.5, -2.02, 'Homes →'],
-    [-22, -34, -0.52, 'Market →'],
-    [9, -30, -0.4, 'Market'],
-    [40, -55, -1.19, 'Curling →'],
-    [48, 23, -1.78, '← Curling'],
-    [49, 32, -1.98, 'Bells →'],
-    [-57, 55, -1.32, 'Lookout →'],
-    [61, 51, 2.85, 'Bells ←'],
-    [-79, 39, Math.PI, 'Homes'],
+    [-27.5, 13.4, 0.48, '← Homes'],
+    [-22, -29, -0.52, 'Market →'],
+    [9.1, -29, -0.4, 'Market'],
+    [40, -45, -1.19, 'Curling →'],
+    [49, 19, -1.78, '← Curling'],
+    [37, 37.8, -1.98, 'Bells →'],
+    [-39, 49, 0.5, 'Lookout →'],
+    [61, 45.2, 2.85, 'Bells ←'],
+    [-41, 32, Math.PI, 'Homes'],
     [82, 62, -1.48, 'East Valley →'],
     [89, -2.5, -1.45, 'East Valley →'],
     [122, 65, -1.52, 'Train Station'],
     [137, 61, Math.PI, 'Fishing Lake ↑'],
     [239, 63, -0.14, 'Snow Fort ↑'],
     [149, -88, Math.PI, 'Fishing Lake ↑'],
-    [281, -86, Math.PI, 'Sled Hill ↑'],
+    [286, -90, Math.PI, 'Sled Hill ↑'],
   ] as const) {
     const post = part(root, x, ground(x, z), z, angle);
     box(post, m.oak, 0, 0.84, 0, 0.16, 2.24, 0.16);

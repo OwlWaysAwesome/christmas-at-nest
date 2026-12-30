@@ -1,0 +1,201 @@
+#hud #playTogether,
+#hud #joinTug,
+#hud #snowPad button {
+  font:
+    600 16px Fredoka,
+    sans-serif;
+  background: #ffda89;
+  color: #142e3e;
+  border-radius: 24px;
+  padding: 0 16px;
+  min-height: 42px;
+  box-shadow:
+    0 3px 0 #ad6744,
+    0 5px 12px #07192c44;
+}
+#hud #playTogether {
+  margin-left: 4px;
+}
+#snowChoices,
+#snowPad,
+#snowScore,
+#hud #joinTug {
+  position: absolute;
+  width: max-content;
+  left: 50%;
+  translate: -50% 0;
+  max-width: calc(100vw - 20px);
+  z-index: 2;
+}
+#snowChoices,
+#snowPad,
+#snowScore {
+  color: var(--cream);
+  background: linear-gradient(165deg, #1b3a50f7, #102139f7);
+  box-shadow:
+    0 5px 20px #07192960,
+    inset 0 0 0 1px #ffedd444;
+  padding: 9px 15px;
+  border-radius: 22px;
+  font:
+    800 15px/1.3 Nunito,
+    sans-serif;
+  text-align: center;
+  text-shadow: none;
+}
+#snowChoices {
+  display: flex;
+  bottom: calc(100% + 34px);
+  padding: 6px;
+}
+#hud #snowChoices button {
+  flex-direction: column;
+  gap: 4px;
+  min-height: 70px;
+  padding: 6px 14px;
+  font:
+    600 15px Fredoka,
+    sans-serif;
+  border-radius: 16px;
+}
+#hud #snowChoices button:is(:focus-visible, :hover) {
+  background: #fff2cf1c;
+}
+#snowChoices svg {
+  width: 30px;
+  height: 30px;
+  color: #ffdc8a;
+}
+#wrestle svg {
+  color: #feadb6;
+}
+#tug svg {
+  color: #91e1ff;
+}
+#hud #joinTug {
+  top: calc(var(--edge) + 76px);
+}
+#snowScore {
+  top: calc(var(--edge) + 60px);
+}
+#snowTeam {
+  font:
+    600 17px Fredoka,
+    sans-serif;
+}
+#snowTeam[data-team='Red'] {
+  color: #ffb0ad;
+}
+#snowTeam[data-team='Blue'] {
+  color: #9cdfff;
+}
+.snow-balance,
+#snowTiming {
+  width: 148px;
+  height: 8px;
+  border-radius: 10px;
+  margin: 10px auto 4px;
+  background: linear-gradient(90deg, #f16268 49%, #fff 49% 51%, #52b6ff 51%);
+}
+#snowBalance,
+#snowNeedle {
+  display: block;
+  position: relative;
+  top: -4px;
+  width: 6px;
+  height: 16px;
+  margin: auto;
+  background: var(--cream);
+  border-radius: 5px;
+  box-shadow: 0 1px 4px #07192c;
+}
+#snowBalance {
+  transition: transform 0.22s ease-out;
+}
+#snowTiming {
+  margin: 12px auto 15px;
+  background: linear-gradient(90deg, #51647c 33.5%, #ffbd43 33.5% 66.5%, #51647c 66.5%);
+}
+#snowPad {
+  bottom: var(--foot);
+  min-width: 202px;
+  padding: 12px 15px 14px;
+}
+#snowPad > div:last-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+#hud #snowPad #leaveSnow {
+  background: #34516a;
+  color: white;
+  box-shadow: none;
+  font-size: 15px;
+}
+#hud #snowPad #snowEffort {
+  min-width: 94px;
+  touch-action: manipulation;
+}
+#hud #snowPad #snowEffort.gold {
+  background: #ffe998;
+  box-shadow: 0 0 16px #ffbc4a99;
+}
+#hud #snowPad #snowEffort:disabled {
+  opacity: 0.65;
+}
+#hud[data-snow-game] :is(.buttons, #snowballBtn, #routeHint, #activity, #skipTip, #rangePanel),
+#hud[data-snow-game]:not([data-carrier]) #stick {
+  display: none;
+}
+#hud[data-snow-game='piggyback'] #snowPad {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#hud[data-snow-game='piggyback'] #snowPad > div:last-child {
+  margin: 0;
+}
+@media (pointer: coarse) {
+  #hud[data-snow-game='piggyback'] #snowPad {
+    left: auto;
+    right: var(--edge);
+    translate: none;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+@media (max-width: 480px) {
+  #hud #npcActions.live-player .npc-btn {
+    width: clamp(30px, 8.8vw, 39px);
+  }
+  #hud #playTogether {
+    padding: 0 11px;
+  }
+  #hud #snowChoices button {
+    font-size: 14px;
+    padding-inline: clamp(6px, 2.2vw, 11px);
+  }
+}
+@media (max-height: 520px) {
+  #snowScore {
+    top: var(--edge);
+  }
+  #snowPad {
+    bottom: 10px;
+    padding: 8px 12px;
+  }
+  #snowTiming {
+    margin: 7px auto 9px;
+  }
+  #hud[data-snow-game] .top {
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #snowBalance {
+    transition: none;
+  }
+}

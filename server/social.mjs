@@ -1,3 +1,4 @@
+import { createSnowGames, gameKinds } from './snowGames.mjs';
 import { heat, strike } from './play.mjs';
 // Transient, authenticated player interactions. Only the public visitor IDs go on the wire.
 export function createSocialHub(players, broadcast) {
@@ -75,7 +76,9 @@ export function createSocialHub(players, broadcast) {
     Math.hypot(a.x - b.x, a.z - b.z) <= r;
   const ready = (p) =>
     !p.venue && p.state.swing === undefined && !p.state.busy && p.state.seat < 0 && !p.state.lift;
+  const games = createSnowGames(broadcast, send, ready, near);
   function close(pair, reason) {
+    if (pair?.members) return games.end(pair, reason);
     if (!pair) return;
     clearTimeout(pair.timeout);
     for (const p of [pair.a, pair.b]) {
@@ -86,11 +89,16 @@ export function createSocialHub(players, broadcast) {
   }
   function watch(p) {
     const pair = p.pair;
+    if (pair?.members) return games.watch(p);
+    if (pair && gameKinds.includes(pair.kind) && (p.state.inside || p.state.room))
+      return close(pair, 'cancel');
     if (pair && (!near(pair.a.state, pair.b.state, 3.85) || !ready(pair.a) || !ready(pair.b)))
       close(pair, 'cancel');
   }
   function receive(p, msg) {
     const pair = p.pair;
+    if (msg.phase === 'joinTug') return games.join(p, msg.token);
+    if (msg.phase === 'effort') return games.pull(p, msg);
     if (msg.phase === 'cancel' || msg.phase === 'accept') {
       if (!pair || msg.token !== pair.token) return;
       if (msg.phase === 'cancel')
@@ -104,6 +112,7 @@ export function createSocialHub(players, broadcast) {
       }
       pair.started = true;
       clearTimeout(pair.timeout);
+      if (gameKinds.includes(pair.kind)) return games.start(pair);
       pair.timeout = setTimeout(() => close(pair, 'timeout'), 9000);
       for (const who of [pair.a, pair.b])
         send(who, {
@@ -118,7 +127,7 @@ export function createSocialHub(players, broadcast) {
       return;
     }
     if (msg.phase === 'done') {
-      if (pair?.started && msg.token === pair.token) close(pair, 'done');
+      if (!pair?.members && pair?.started && msg.token === pair.token) close(pair, 'done');
       return;
     }
     if (msg.phase === 'bonk') return bonk(p, msg);
@@ -130,7 +139,7 @@ export function createSocialHub(players, broadcast) {
     p[throttle] = now;
     const target = [...players.values()].find((q) => q.id === msg.to);
     const { kind } = msg;
-    if (!['wave', 'snow', 'hug', 'five', 'dance', 'twirl'].includes(kind)) return;
+    if (!['wave', 'snow', 'hug', 'five', 'dance', 'twirl', ...gameKinds].includes(kind)) return;
     if (!target || target === p || !near(p.state, target.state, kind === 'snow' ? 7.2 : 3.65)) {
       send(p, { phase: 'unavailable' });
       return;
@@ -140,6 +149,8 @@ export function createSocialHub(players, broadcast) {
       send(target, { phase: 'wave', from: p.id });
       return;
     }
+    if (gameKinds.includes(kind) && (p.state.inside || p.state.room))
+      return send(p, { phase: 'unavailable' });
     if (pair || target.pair || !ready(p) || !ready(target)) {
       send(p, { phase: 'unavailable' });
       return;
@@ -172,6 +183,7 @@ export function createSocialHub(players, broadcast) {
   return {
     receive,
     watch,
+    publish: games.publish,
     leave(p) {
       close(p.pair, 'left');
     },

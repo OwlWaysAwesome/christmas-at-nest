@@ -1,3 +1,4 @@
+import { eyeControls } from './attention';
 import { Pose, envelope } from './pose';
 import { cottages, landmarks, lodgeFloor, postSites } from './layout';
 import * as T from 'three';
@@ -256,6 +257,14 @@ export class Actor {
   private gestureTime = 0;
   private warmWeight = 0;
   private active = '';
+  gaze?: number[];
+  get canLook() {
+    return ['Idle', 'Sit', 'Hover', 'Walk'].includes(this.gestureName);
+  }
+
+  get resting() {
+    return this.active === 'Idle' && this.gestureName === 'Idle';
+  }
   private locoBlend = 0;
   private owlHandle: MiniatureOwlHandle | null = null;
   private labelSprite: T.Sprite | null = null;
@@ -303,6 +312,7 @@ export class Actor {
         // A padded bind-pose sphere covers the limbs during gestures. Avoid
         // recomputing skinned vertices or drawing every rig behind the camera.
         if (n instanceof T.SkinnedMesh) {
+          this.gaze = eyeControls(n, id);
           if (!n.geometry.boundingSphere) n.geometry.computeBoundingSphere();
           n.boundingSphere = n.geometry.boundingSphere!.clone();
           n.boundingSphere.radius *= 1.65;

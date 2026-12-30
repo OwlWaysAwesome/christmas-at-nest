@@ -151,12 +151,13 @@ const { chromium } = require('playwright-core'),
     if (process.argv.includes('plots')) {
       for (const [x, z] of [
         [0, 3],
-        [-8, 5.6],
-        [-16, 6.8],
-        [-25, 9.8],
-        [-28, 11.9],
-        [-32, 12.7],
-        [-37, 10],
+        [-4, 9],
+        [-7, 13],
+        [-13, 13],
+        [-19, 13],
+        [-25, 11],
+        [-30, 11],
+        [-37, 11],
         [-45, 10],
         [-51, 10],
       ]) {
@@ -253,7 +254,7 @@ const { chromium } = require('playwright-core'),
         () => window.__nest.outings.trips.some((t) => t.job === 'fight' && t.phase === 'playing'),
         45000,
       );
-      await walk(-2.4, -4.96, 0.35);
+      await walk(-2.3, 3.5, 0.35);
       console.log('Near fighter', await state().then((s) => [s.p, s.label]));
       await until(() => window.__nest.interactLabel === 'Scar', 3500);
       await press('f');
@@ -267,7 +268,7 @@ const { chromium } = require('playwright-core'),
         () => window.__nest.outings.trips.some((t) => t.job === 'robin' && t.phase === 'playing'),
         30000,
       );
-      await walk(-6.37, -2.68);
+      await walk(-14.34, -0.88);
       assert.match((await state()).label, /robin/);
       await press('f');
       await until(() => window.__nest.winter.job === 'robin');
@@ -347,21 +348,32 @@ const { chromium } = require('playwright-core'),
         assert.match(st.label, label);
       };
       await shot('green');
-      await go(-6.54, -2.56, /robin/);
+      await go(-14.34, -0.88, /robin/);
       await act();
       await until(() => window.__nest.winter.job === 'robin');
       await shot('wing', 1240);
       await shot('hand', 680);
       await idle();
       await walk(-1.5, -2.5);
-      await walk(5.6, -5.52);
-      await go(6.5, -7.79, /cocoa/);
+      await walk(5, 2);
+      await go(8, 2, /cocoa/);
       await act();
       await shot('steam', 1570);
       await idle();
-      await walk(3.8, -3.25);
-      await walk(0.25, 6.54);
-      await go(3.35, 8.8, /toss/);
+      await walk(9, 9);
+      for (const [x, z] of [
+        [7, 13],
+        [12, 17],
+        [20, 17],
+        [26, 20],
+        [33, 21],
+        [32, 26],
+        [31, 30],
+        [31.7, 34],
+        [36, 35],
+      ])
+        await walk(x, z);
+      await go(40, 34.1, /toss/);
       await shot('lane');
       await until(() => Math.abs(window.__nest.winter.x) > 0.9);
       await act();
@@ -501,14 +513,15 @@ const { chromium } = require('playwright-core'),
       await walk(-9.8, -6);
       await shot('trail');
       for (let [x, z] of [
-        [-13.6, -8],
-        [-14.4, -13.45],
-        [-17, -16],
-        [-22, -17.6],
-        [-27, -20],
-        [-31, -23.6],
-        [-37, -24],
-        [-43, -28],
+        [-14, -5],
+        [-15, -11],
+        [-16, -15],
+        [-20, -18],
+        [-26, -20],
+        [-31, -23],
+        [-35, -24],
+        [-39, -26],
+        [-41, -28],
       ]) {
         await walk(x, z, 0.68);
         const st = await state();
@@ -520,7 +533,7 @@ const { chromium } = require('playwright-core'),
         if (x === -22 || x === -31 || x === -37) await shot('trail' + x);
       }
       await shot('court');
-      await walk(-41.69, -31.8, 0.39);
+      await walk(-39.69, -33.6, 0.39);
       await shot('door');
       await press('f');
       await until(() => window.__nest?.games, 15000);
@@ -531,7 +544,7 @@ const { chromium } = require('playwright-core'),
       const {
         p: [x, z],
       } = await state();
-      assert.ok(Math.hypot(x + 41.69, z + 31.25) < 3, 'Expected to return to the summit porch');
+      assert.ok(Math.hypot(x + 39.69, z + 33.6) < 3, 'Expected to return to the summit porch');
     } else if (mobile) {
       await p.tap('#buildBtn');
       await shot('dock');

@@ -182,7 +182,7 @@ export function buildRange(scene: T.Scene, m: Palette, warmHalo?: T.Texture) {
     sign(g, m, titleA, 0, 4.42, 0.16, 4.6, 0);
     sign(g, m, titleB, 0, 4.42, -0.16, 4.6, Math.PI);
   }
-  buildGateway(92, 67, -Math.PI / 2 + 0.22, 'Village', 'East Valley', 3.4);
+  buildGateway(92, 67, -Math.PI / 2, 'Village', 'East Valley', 3.4);
   buildGateway(94, 0, -Math.PI / 2, 'Village', 'East Valley', 3.1);
 
   // ---------------------------------------------------------------------------

@@ -1,3 +1,5 @@
+import { rangeTime } from './range/climate';
+import { recline } from './hearth';
 import * as T from 'three';
 import { bake, box, lamp, mesh, palette, part, puff, type Palette } from '../world/timber';
 import type { WorldBuildContext } from '../world/types';
@@ -12,13 +14,13 @@ type Route = [string, 'girl' | 'boy', Job, ...[number, number][]];
 // Girls: Scar, Billoti, Cookie, Chai, Ananya, Luca, Luna, Yukii, Kai
 const routes: Route[] = [
   ['Scar', 'girl', 'bread', [-17.1, -6.14], [-15.88, -3.33], [-11.42, -4.61]],
-  ['Piyush', 'boy', 'lantern', [-23.51, 1.7], [-21.82, 2.1], [-23.31, 5.87]],
+  ['Piyush', 'boy', 'lantern', [-27, 1.2], [-26, 3.5], [-27.5, 7.3]],
   ['Invuu', 'boy', 'post', [-9, -5.56], [-4.31, -4.93], [-1.6, -8.6]],
-  ['Billoti', 'girl', 'books', [-29.6, 10.23], [-26.9, 9.36], [-26.1, 12.5]],
-  ['Cookie', 'girl', 'bread', [-19.32, -5.8], [-20.12, -1.05], [-23.22, 0.2]],
+  ['Billoti', 'girl', 'books', [-32.2, 8.1], [-31, 10.3], [-36.7, 11]],
+  ['Cookie', 'girl', 'bread', [-19.32, -5.8], [-20.12, -1.05], [-21.1, 0.2]],
   ['Chai', 'girl', 'cocoa', [24.2, 21.43], [21.86, 23.85], [22.18, 26.31]],
   ['Ofey', 'boy', 'wood', [30.61, 23.28], [30.73, 26.22], [28.54, 28.17]],
-  ['Baby Bond', 'boy', 'toys', [-1.86, -21.43], [-3.7, -20.21], [-5.89, -20.64]],
+  ['Baby Bond', 'boy', 'toys', [-1.86, -21.43], [-2.11, -19.64], [-4.38, -19.37]],
   ['Ananya', 'girl', 'lantern', [10.96, 2.51], [13.25, 3.16], [15.44, 2.56]],
   [
     'Luca',
@@ -41,7 +43,7 @@ const routes: Route[] = [
     [23.27, -9.97],
   ],
   ['Yukii', 'girl', 'lantern', [-20.52, 20.39], [-22.3, 19.62], [-25.9, 20.6]],
-  ['Ghostie', 'boy', 'post', [-17.33, 15.61], [-13.71, 13.58], [-9.95, 13.51]],
+  ['Ghostie', 'boy', 'post', [-28.1, 12.3], [-24.5, 11.8], [-20.3, 13.2]],
   ['Machi', 'boy', 'cocoa', [-2.9, 33.02], [-3.62, 30.5], [1.73, 30.28]],
   ['Kai', 'girl', 'wood', [21.3, 17], [18.42, 16.99], [14.61, 16.93]],
   [
@@ -161,6 +163,18 @@ export async function createFriends(
       const length = path.getLength(),
         v = new T.Vector3(),
         tangent = new T.Vector3();
+      const sleepMask =
+        job === 'toys' ? part(actor.model.getObjectByName('Head')!, 0, 0, 0) : undefined;
+      if (sleepMask) {
+        const cloth = new T.MeshStandardMaterial({ color: 0x15433b });
+        for (const side of [-1, 1]) {
+          puff(sleepMask, cloth, 0.053 * side, 0.137, 0.119, 0.059, 0.042, 0.023);
+          puff(sleepMask, m.honey, 0.053 * side, 0.138, 0.142, 0.025, 0.004, 0.004);
+        }
+        bake(sleepMask);
+        sleepMask.visible = false;
+      }
+      let napping = false;
       let position = (0.174 * i) % 1,
         sign = 1,
         rest = 0,
@@ -214,6 +228,20 @@ export async function createFriends(
         }
 
         const snap = !actor.root.visible;
+        // Choose a nap on arrival so Baby Bond never teleports in plain sight.
+        if (job === 'toys' && visible && snap) napping = Math.floor(rangeTime() / 30000) % 4 === 0;
+        if (!visible || talking || emoteClip) napping = false;
+        if (sleepMask) sleepMask.visible = napping;
+        if (napping) {
+          actor.setVisible(true);
+          carry?.(true);
+          actor.play('Idle');
+          actor.step(dt, -7.26, -17.55, 0, 0, true, 4.42);
+          recline(actor, rangeTime() / 1000);
+          if (!actor.speaking) actor.setSpeechBubble('Zzz…', 3.4);
+          actor.showName(p, ctx.camera);
+          return;
+        }
         actor.setVisible(visible);
         if (!visible) return;
         path.getTangentAt(position, tangent);
@@ -237,6 +265,9 @@ export async function createFriends(
         actor,
         job,
         skating,
+        get napping() {
+          return napping;
+        },
         get busy() {
           return emoteTimer > 0;
         },

@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+  <defs>
+    <linearGradient id="snow" x1="0" y1="0" x2="0.1" y2="1">
+      <stop offset="0%" stop-color="#c3dce3"/>
+      <stop offset="35%" stop-color="#eaf4f2"/>
+      <stop offset="76%" stop-color="#f7f4ea"/>
+      <stop offset="100%" stop-color="#fdebd0"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.65" y2="1">
+      <stop offset="0%" stop-color="#102747"/>
+      <stop offset="52%" stop-color="#1f5a6d"/>
+      <stop offset="100%" stop-color="#7cdac5"/>
+    </linearGradient>
+    <linearGradient id="auroraRibbon" x1="0" y1="0" x2="1" y2="0.3">
+      <stop offset="0%" stop-color="#53f0c8" stop-opacity="0.55"/>
+      <stop offset="48%" stop-color="#8ff7de" stop-opacity="0.72"/>
+      <stop offset="78%" stop-color="#9e87ff" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#ffde8a" stop-opacity="0.32"/>
+    </linearGradient>
+    <linearGradient id="pond" x1="0.15" y1="0" x2="0.7" y2="1">
+      <stop offset="0%" stop-color="#3585a3"/>
+      <stop offset="55%" stop-color="#76c5d8"/>
+      <stop offset="100%" stop-color="#bceaf0"/>
+    </linearGradient>
+    <radialGradient id="warmGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffcf70" stop-opacity="0.68"/>
+      <stop offset="55%" stop-color="#ffb85c" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffb85c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="iceGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#72ffea" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#72ffea" stop-opacity="0"/>
+    </radialGradient>
+    <g id="fir">
+      <ellipse cy="3" rx="22" ry="6" fill="#4f7e94" opacity="0.22"/>
+      <path d="M-3.5 3v-18h7V3Z" fill="#6f4736"/>
+      <path d="M0 -74L-18 -33 -11 -35 -26 -10Q0 0 26 -10L11 -35 18 -33Z" fill="#235b59"/>
+      <path d="M0 -78L-14 -48 -7 -50 -18 -33Q-8 -31 0 -42Q8 -31 18 -33L8 -50 14 -48Z" fill="#fffaf0"/>
+      <path d="M0 -70V-10L-21 -14 -11 -35 -5 -33Z" opacity="0.2" fill="#0d3545"/>
+    </g>
+    <g id="forest">
+      <use href="#fir" x="0" y="0"/>
+      <use href="#fir" x="58" y="-6"/>
+      <use href="#fir" x="29" y="21"/>
+      <use href="#fir" transform="translate(70 32) scale(0.68)"/>
+      <use href="#fir" transform="translate(-22 24) scale(0.74)"/>
+    </g>
+    <g id="peak">
+      <path d="M-142 0L-86 -72 -69 -77 -14 -160 4 -174 44 -95 62 -98 148 0Z" fill="#7c9eb4"/>
+      <path d="M-138 0L-14 -152 -42 -62 -25 -69 -33 -28 4 -70 142 0Z" fill="#b4d0dc"/>
+      <path d="M-108 -46L-84 -90 -67 -85 -14 -160 4 -174 52 -98 64 -108 115 -40 60 -74 48 -55 4 -96 -2 -66 -26 -88 -64 -46 -58 -76Z" fill="#fffaf0"/>
+    </g>
+    <g id="station">
+      <circle cx="0" cy="-24" r="56" fill="url(#warmGlow)"/>
+      <path d="M-38 -2h76v9h-76Z" fill="#8b5a42"/>
+      <path d="M-30 -44h60v42h-60Z" fill="#b5443e"/>
+      <path d="M-36 -43L0 -76 36 -43Z" fill="#235750"/>
+      <path d="M-40 -40L0 -79 40 -40" fill="none" stroke="#fffbf0" stroke-width="11" stroke-linecap="round"/>
+      <rect x="-21" y="-33" width="13" height="16" rx="2" fill="#ffd474"/>
+      <rect x="8" y="-33" width="13" height="16" rx="2" fill="#ffd474"/>
+      <path d="M-5 -2v-22H6v22Z" fill="#234150"/>
+    </g>
+    <g id="loco">
+      <rect x="-26" y="-12" width="52" height="20" rx="5" fill="#c03340" stroke="#f5cb75" stroke-width="2.5"/>
+      <rect x="-24" y="-17" width="18" height="12" rx="3" fill="#1e534a"/>
+      <circle cx="-14" cy="10" r="5.5" fill="#2b3842" stroke="#f5cb75" stroke-width="2"/>
+      <circle cx="4" cy="10" r="5.5" fill="#2b3842" stroke="#f5cb75" stroke-width="2"/>
+      <circle cx="18" cy="10" r="5.5" fill="#2b3842" stroke="#f5cb75" stroke-width="2"/>
+      <circle cx="30" cy="-4" r="8" fill="#ffe294" opacity="0.65"/>
+    </g>
+    <path id="rail" d="M187 104H997Q1110 104 1110 186V552Q1110 656 995 656H188Q78 656 78 544V185Q78 104 187 104Z"/>
+    <pattern id="trees" width="140" height="106" patternUnits="userSpaceOnUse">
+      <use href="#forest" transform="translate(42 67) scale(0.82)"/>
+    </pattern>
+  </defs>
+
+  <!-- Soft snow parchment terrain & twilight aurora sky band -->
+  <rect width="1200" height="800" fill="url(#snow)"/>
+  <path d="M0 168V0H1200V172Q900 112 688 158T0 168Z" fill="url(#sky)"/>
+  <path d="M0 24Q180 156 490 50T1200 78Q870 -54 480 14T0 24Z" fill="url(#auroraRibbon)"/>
+
+  <!-- Delicate starfield -->
+  <g fill="#fff5cc" opacity="0.88">
+    <circle cx="84" cy="36" r="1.5"/><circle cx="174" cy="82" r="1.8"/><circle cx="268" cy="34" r="1.3"/>
+    <circle cx="356" cy="64" r="2.0"/><circle cx="445" cy="28" r="1.4"/><circle cx="536" cy="76" r="1.6"/>
+    <circle cx="628" cy="32" r="1.9"/><circle cx="722" cy="68" r="1.4"/><circle cx="814" cy="26" r="2.0"/>
+    <circle cx="908" cy="72" r="1.5"/><circle cx="1012" cy="38" r="1.8"/><circle cx="1116" cy="64" r="1.4"/>
+    <circle cx="142" cy="112" r="1.2"/><circle cx="496" cy="108" r="1.5"/><circle cx="776" cy="102" r="1.3"/>
+    <circle cx="1064" cy="94" r="1.7"/>
+  </g>
+
+  <!-- Distant mountain silhouette -->
+  <use href="#peak" transform="translate(24 210) scale(1.08)"/>
+  <use href="#peak" transform="translate(342 160) scale(0.72)"/>
+  <use href="#peak" transform="translate(572 214) scale(1.12)"/>
+  <use href="#peak" transform="translate(1118 182) scale(0.92)"/>
+
+  <!-- Pine woodlands -->
+  <path d="M0 246Q179 113 292 171T615 182L780 289 708 434 442 373Q506 490 218 553L0 569ZM0 744Q163 663 379 737T860 724 1200 635V800H0ZM960 145L1200 187V638L904 609Z" fill="url(#trees)" opacity="0.9"/>
+
+  <!-- Connected lantern footpaths -->
+  <path d="M0 608Q360 668 522 596T921 593M234 647Q316 502 263 291L280 122M262 427L557 299 653 488 731 664M725 537L934 471M0 400Q110 404 262 427" stroke="#e4c290" stroke-width="15" fill="none" stroke-linecap="round" opacity="0.68"/>
+  <path d="M0 608Q360 668 522 596T921 593M234 647Q316 502 263 291L280 122M262 427L557 299 653 488 731 664M725 537L934 471M0 400Q110 404 262 427" stroke="#c78e52" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="3 18"/>
+
+  <!-- Valley Express railway loop -->
+  <use href="#rail" fill="none" stroke="#9e6d4f" stroke-width="22" stroke-dasharray="6 10"/>
+  <use href="#rail" fill="none" stroke="#3c4959" stroke-width="14"/>
+  <use href="#rail" fill="none" stroke="#eef3f0" stroke-width="6"/>
+
+  <!-- Frostwater Frozen Lake & Boathouse -->
+  <path d="M168 330C110 242 208 156 320 194S442 334 335 378Q188 434 168 330Z" fill="url(#pond)" stroke="#fffaf0" stroke-width="11"/>
+  <path d="M178 296l136 -52 -35 34 88 -25M222 368l124 -36" stroke="#e4fbf7" stroke-width="5" fill="none" opacity="0.82"/>
+  <circle cx="282" cy="298" r="10" fill="#1b445c" stroke="#92f7e4" stroke-width="3"/>
+  <circle cx="236" cy="266" r="9" fill="#1b445c" stroke="#92f7e4" stroke-width="3"/>
+  <circle cx="326" cy="256" r="9" fill="#1b445c" stroke="#92f7e4" stroke-width="3"/>
+  <use href="#station" transform="translate(284 226) scale(0.84)"/>
+
+  <!-- Four Railway Stations: Bell Junction, Snowkeep, Pinefall, Frostwater -->
+  <use href="#station" transform="translate(232 642) scale(0.92)"/>
+  <use href="#station" transform="translate(724 646) scale(0.92)"/>
+  <use href="#station" transform="translate(918 118) scale(0.86)"/>
+  <use href="#station" transform="translate(286 118) scale(0.86)"/>
+  <!-- Miniature steam train icon on the southern straight -->
+  <use href="#loco" transform="translate(474 652)"/>
+
+  <!-- Pinefall Sledding Mountain with festive slalom gates -->
+  <use href="#peak" transform="translate(904 274) scale(1.48)"/>
+  <path d="M922 158C812 236 1072 286 930 326S848 418 932 460 924 534 868 554" stroke="#7fb9cc" stroke-width="68" fill="none" stroke-linecap="round"/>
+  <path d="M917 149C807 232 1066 281 924 321S843 413 927 455 919 529 863 549" stroke="#fbffff" stroke-width="58" fill="none" stroke-linecap="round"/>
+  <!-- Red & gold slalom flags along the Pinefall trail -->
+  <g stroke="#a8323e" stroke-width="3" fill="#ffcf70">
+    <path d="M895 224v-20l14 5-14 5"/>
+    <path d="M966 286v-20l14 5-14 5"/>
+    <path d="M882 368v-20l14 5-14 5"/>
+    <path d="M936 456v-20l14 5-14 5"/>
+  </g>
+
+  <!-- Glacier Grotto crystal arch & glow -->
+  <circle cx="554" cy="198" r="70" fill="url(#iceGlow)"/>
+  <path d="M452 226Q494 116 554 132T648 230Z" fill="#52748c"/>
+  <path d="M498 226Q551 102 608 232Z" fill="#173549"/>
+  <path d="M477 169L501 205 520 159 558 181 567 148 592 189 603 145 532 125Z" fill="#dffcff"/>
+  <polygon points="554,162 563,186 554,210 545,186" fill="#7cfce8"/>
+
+  <!-- Subtle Echo Hollow starlight sanctuary mark -->
+  <circle cx="430" cy="494" r="34" fill="url(#warmGlow)" opacity="0.72"/>
+  <circle cx="430" cy="494" r="14" fill="none" stroke="#e4b56a" stroke-width="2.5" stroke-dasharray="4 4"/>
+
+  <!-- Decorative forest pockets -->
+  <use href="#forest" x="392" y="246"/>
+  <use href="#forest" x="688" y="340"/>
+  <use href="#forest" x="96" y="453"/>
+  <use href="#forest" x="356" y="542"/>
+  <use href="#forest" x="976" y="572"/>
+
+  <!-- Snowkeep Snow Fort Arena with red & blue flags -->
+  <g stroke="#6c96ad" stroke-width="5" fill="#fffaf2">
+    <path d="M554 494v-76h194v76Z"/>
+    <path d="M568 486H534v-94h10v12h14v-12h10Z"/>
+    <path d="M764 486h-34v-94h10v12h14v-12h10Z"/>
+  </g>
+  <line x1="651" y1="422" x2="651" y2="490" stroke="#d9a55b" stroke-width="4" stroke-dasharray="6 6"/>
+  <circle cx="651" cy="456" r="15" fill="none" stroke="#e8b861" stroke-width="3.5"/>
+  <path d="M551 390v-46l42 16-42 8Z" fill="#c43f42" stroke="#9b3136" stroke-width="3"/>
+  <path d="M747 390v-46l42 16-42 8Z" fill="#2b74bc" stroke="#23558f" stroke-width="3"/>
+
+  <!-- Subtle storybook map labels and compass rose -->
+  <g transform="translate(1118 718)" opacity="0.78">
+    <circle r="32" fill="#fff8e8" stroke="#b59467" stroke-width="2"/>
+    <path d="M0 -24L6 0 0 24 -6 0Z" fill="#245764"/>
+    <path d="M-24 0L0 -6 24 0 0 6Z" fill="#c58c4c"/>
+    <text y="-27" text-anchor="middle" fill="#245764" font-family="Georgia, serif" font-size="12" font-weight="bold">N</text>
+  </g>
+  <g fill="#21505e" font-family="Georgia, serif" font-style="italic" font-size="27">
+    <text x="28" y="724">← Nest Village</text>
+    <text x="720" y="752">The Valley Express</text>
+  </g>
+</svg>

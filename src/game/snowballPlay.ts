@@ -23,7 +23,7 @@ export function snowballPlay(
   obstacles: () => number[][],
   players: () => Partner[],
   send: (id: string) => void,
-  landing: (p: T.Vector3) => void,
+  landing: (p: T.Vector3, roll?: T.Vector2) => void,
 ) {
   const volley = snowVolley(parent, audio, true, landing);
   const shots: Shot[] = [];

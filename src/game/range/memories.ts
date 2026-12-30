@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { part, box, mesh, type Palette } from '../../world/timber';
 import { terrainHeightAt } from '../../world/env';
+import type { CottagePhotoFrame } from '../../world/christmasCottage';
 import { rangeTime, weatherAt } from './climate';
 
 type Card = {
@@ -10,6 +11,7 @@ type Card = {
   friends: string[];
   caption: string;
   image: string;
+  print?: string;
 };
 type Frame = { x: number; z: number; yaw: number };
 type Hooks = {
@@ -105,6 +107,8 @@ export function makeMemories(scene: T.Scene, m: Palette, h: Hooks) {
     parent.append(button);
     return button;
   }
+  const snapshots = () => album.cards.filter((c) => !c.print).length;
+  const collected = (id: string) => album.cards.some((c) => c.print === id);
   function render(item?: Card) {
     pages.replaceChildren();
     const records = h.records(),
@@ -114,55 +118,57 @@ export function makeMemories(scene: T.Scene, m: Palette, h: Hooks) {
       tags.push(species + ' · ' + cm + ' cm');
     dlg.querySelector('#albumRecords')!.textContent = tags.join('  ✦  ');
     dlg.querySelector('#albumCount')!.textContent =
-      album.cards.length + '/24' + (!db ? ' · Session' : '');
+      snapshots() +
+      '/24 snaps' +
+      (album.cards.length > snapshots()
+        ? ' · ' + (album.cards.length - snapshots()) + ' found'
+        : '') +
+      (!db ? ' · Session' : '');
     pages.className = item ? 'memory-detail' : 'memory-grid';
     if (item) {
       const img = new Image();
       img.alt = item.place;
       img.src = item.image;
-      const label = document.createElement('label'),
-        caption = document.createElement('input');
-      caption.placeholder = 'Caption';
-      caption.maxLength = 76;
-      caption.value = item.caption;
-      caption.setAttribute('aria-label', 'Caption');
       const meta = document.createElement('p');
-      meta.textContent = [
-        item.place,
-        item.when,
-        item.friends.length ? item.friends.join(', ') : '',
-      ]
+      meta.textContent = [item.place, item.when, item.friends.length ? item.friends.join(', ') : '']
         .filter(Boolean)
         .join(' · ');
-      label.append(caption);
-      pages.append(img, meta, label);
+      pages.append(img, meta);
       const row = document.createElement('div');
-      pages.append(row);
       action(row, '← Back', () => render());
-      const save = action(row, 'Save', () => {
-        item.caption = caption.value.trim();
-        persist();
-        save.textContent = 'Saved ✓';
-      });
-      caption.oninput = () => (save.textContent = 'Save');
-      caption.onkeydown = (e) => {
-        if (e.key === 'Enter') save.click();
-      };
-      const pin = action(
-        row,
-        item.id === album.cover ? 'Unpin' : 'Porch',
-        () => {
-          album.cover = album.cover === item.id ? undefined : item.id;
+      if (item.print) {
+        const story = document.createElement('p');
+        story.className = 'print-story';
+        story.textContent = item.caption;
+        pages.append(story);
+      } else {
+        const caption = document.createElement('input');
+        caption.placeholder = 'Caption';
+        caption.maxLength = 76;
+        caption.value = item.caption;
+        caption.setAttribute('aria-label', 'Caption');
+        pages.append(caption);
+        const save = action(row, 'Save', () => {
+          item.caption = caption.value.trim();
           persist();
-          pin.textContent = album.cover ? 'Unpin' : 'Porch';
-          if (album.cover && !h.home())
-            meta.textContent = 'Build a home first';
-        },
-      );
+          save.textContent = 'Saved ✓';
+        });
+        caption.oninput = () => (save.textContent = 'Save');
+        caption.onkeydown = (e) => {
+          if (e.key === 'Enter') save.click();
+        };
+      }
+      pages.append(row);
+      const pin = action(row, item.id === album.cover ? 'Unpin' : 'Porch', () => {
+        album.cover = album.cover === item.id ? undefined : item.id;
+        persist();
+        pin.textContent = album.cover ? 'Unpin' : 'Porch';
+        if (album.cover && !h.home()) meta.textContent = 'Build a home first';
+      });
       const download = document.createElement('a');
       download.textContent = 'Download';
       download.href = item.image;
-      download.download = 'Nest ' + item.id + '.jpg';
+      download.download = item.print ? item.place + '.webp' : 'Nest ' + item.id + '.jpg';
       row.append(download);
       const remove = action(row, 'Delete', () => {
         if (remove.textContent === 'Delete') {
@@ -186,7 +192,9 @@ export function makeMemories(scene: T.Scene, m: Palette, h: Hooks) {
         img.alt = card.place;
         img.loading = 'lazy';
         const text = document.createElement('strong');
-        text.textContent = (card.id === album.cover ? '★ ' : '') + (card.caption || card.place);
+        text.textContent =
+          (card.id === album.cover ? '★ ' : '') +
+          (card.print ? card.place : card.caption || card.place);
         const date = document.createElement('small');
         date.textContent = card.when;
         tile.append(img, text, date);
@@ -203,6 +211,23 @@ export function makeMemories(scene: T.Scene, m: Palette, h: Hooks) {
     h.close(dlg);
   };
   return {
+    collected,
+    async collect(frame: CottagePhotoFrame) {
+      await ready;
+      if (!collected(frame.id)) {
+        album.cards.unshift({
+          id: Date.now(),
+          print: frame.id,
+          place: frame.title,
+          when: frame.foundAt ?? 'Grand Lodge',
+          friends: [],
+          caption: frame.caption,
+          image: frame.imageUrl,
+        });
+        persist();
+      }
+      return !!db;
+    },
     async open() {
       await ready;
       render();
@@ -210,7 +235,7 @@ export function makeMemories(scene: T.Scene, m: Palette, h: Hooks) {
     },
     async keep(canvas: HTMLCanvasElement, place: string, friends: string[]) {
       await ready;
-      if (album.cards.length >= 24) {
+      if (snapshots() >= 24) {
         h.toast('Album full. Delete a photo to make room.');
         return false;
       }

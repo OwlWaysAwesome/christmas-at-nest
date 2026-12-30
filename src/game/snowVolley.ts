@@ -19,7 +19,7 @@ export function snowVolley(
   parent: T.Group,
   audio: AudioModule,
   interactive = false,
-  landing?: (p: T.Vector3) => void,
+  landing?: (p: T.Vector3, roll?: T.Vector2) => void,
 ) {
   const powder = new T.MeshBasicMaterial({ color: 0xf5fbff });
   const ball = puff(parent, powder, 0, 0, 0, 0.139);
@@ -81,7 +81,10 @@ export function snowVolley(
         landed = true;
         landedAt = t;
         if (audible) audio.cue('snowLand');
-        landing?.(land);
+        landing?.(
+          wide ? ball.position : land,
+          wide ? new T.Vector2(land.x - launch.x, land.z - launch.z).setLength(1.17) : undefined,
+        );
       }
     }
     if (landed) {

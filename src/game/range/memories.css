@@ -85,6 +85,8 @@
 }
 #albumPages.memory-grid button {
   display: grid;
+  height: auto;
+  align-content: start;
   padding: 6px 6px 13px;
   gap: 5px;
   grid-template-columns: minmax(0, 1fr);
@@ -99,8 +101,9 @@
 }
 #albumPages.memory-grid img {
   width: 100%;
-  height: 143px;
-  object-fit: cover;
+  aspect-ratio: 4/3;
+  height: auto;
+  object-fit: contain;
   border-radius: 4px;
 }
 #albumPages.memory-grid strong {
@@ -109,13 +112,14 @@
   white-space: nowrap;
 }
 #albumPages.memory-grid small {
+  white-space: normal;
   font:
     700 12px Nunito,
     sans-serif;
 }
 .memory-detail img {
   display: block;
-  max-height: 32dvh;
+  max-height: 49dvh;
   max-width: 100%;
   margin: auto;
   box-shadow: 0 2px 9px #65380438;
@@ -124,6 +128,11 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+}
+.memory-detail .print-story {
+  margin: 6px 0 16px;
+  color: #5b4333;
+  font: 600 16px/1.45 Nunito, sans-serif;
 }
 .memory-detail input {
   width: 100%;
@@ -152,8 +161,5 @@
   #albumPages.memory-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-  }
-  #albumPages.memory-grid img {
-    height: 114px;
   }
 }

@@ -948,25 +948,56 @@ button.wide {
   transform-origin: left center;
 }
 
-/* Framed Cottage Photo Memory Viewer */
-.photo-modal {
-  width: min(94vw, 680px);
+/* A matte paper print, with the entire scene kept in frame. */
+#photoModal {
+  width: min(92vw, 780px, max(380px, calc(116dvh - 212px)));
+  padding: clamp(9px, 1.5vw, 16px);
+  background: #fff8e7;
+  color: #442825;
+  border-radius: 9px;
 }
-.gingerbread-frame-ui {
-  padding: 12px;
-  border-radius: 18px;
-  background: linear-gradient(145deg, #c77238, #8e491f);
-  border: 4px solid #fff4e1;
-  box-shadow:
-    inset 0 0 0 4px #fff7eb,
-    0 14px 36px rgba(6, 12, 24, 0.55);
-  margin-bottom: 14px;
+#photoModal::backdrop { background: #0a1b30bf; backdrop-filter:blur(7px); }
+.print-frame img {
+  width:100%;
+  height:auto;
+  display:block;
+  border-radius:3px;
 }
-.gingerbread-frame-ui img {
-  width: 100%;
-  height: auto;
-  display: block;
-  border-radius: 8px;
+#photoModal h2 {
+  font:600 clamp(23px, 3vw, 31px) Fredoka, sans-serif;
+  margin:14px 0 4px;
+  color: #743326;
+  text-shadow:none;
+}
+#photoViewerCaption {
+  margin: 0 auto 14px;
+  color:#624734;
+  padding:0 8px;
+  font-size:clamp(14px, 1.5vw, 16px);
+}
+#photoModal #closePhoto {
+  background:#211914bf;
+  color:white;
+  top:clamp(15px,2.7vw,26px);
+  right:clamp(15px,2.7vw,26px);
+}
+#savePrint {
+  background:#195851;
+  color:#fff5db;
+  border:0;
+  font: 500 16px Fredoka, sans-serif;
+  padding: 10px 22px;
+  border-radius:24px;
+  margin-bottom:5px;
+  height:auto;
+}
+#savePrint:hover { background:#903b36; }
+@media (max-height:460px) and (orientation:landscape) {
+  #photoModal[open] {display:grid; grid-template-columns: 52% 1fr; column-gap:12px; width:min(94vw,144dvh); align-items:center;}
+  #photoModal .print-frame {grid-row:1 / 4;}
+  #photoModal h2 {font-size:20px; margin:28px 12px 0;}
+  #photoModal #savePrint {font-size:14px;justify-self:center; padding:8px 14px;}
+  #photoViewerCaption {margin-bottom:0;}
 }
 
 /* Guide Menu */
@@ -2085,4 +2116,23 @@ body:has(#chatLine:focus) :is(.npc-actions, #interactGroup, .buttons, #snowballB
   #mapModal .walker {
     transition: none;
   }
+}
+
+#alternateAction.above-friends {
+  position: absolute;
+  bottom: 66px;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+@media (max-width: 880px), (pointer: coarse) {
+  #alternateAction.above-friends { bottom: 88px; }
+  #hud #interactGroup:has(#alternateAction:not([hidden])) .interact-pill {
+    padding-inline: 11px;
+    font-size: 15px;
+  }
+}
+
+#hud[data-shop] :is(.buttons, #snowballBtn, #jump, #skipTip, #routeHint, #questTracker, #rangePanel) {
+  display: none;
 }

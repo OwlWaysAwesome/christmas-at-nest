@@ -15,6 +15,10 @@ const server = spawn(process.execPath, ['server/index.mjs'], {
 });
 let browser;
 const pages = [];
+const snowGames = process.argv.includes('--snow-games');
+const cafe = process.argv.includes('--cafe');
+if (cafe) url.searchParams.set('place', 'cafe');
+const team = process.argv.includes('--team');
 const preview = process.argv.includes('--preview');
 const names = process.argv.includes('--names');
 const observed = new Set();
@@ -54,7 +58,7 @@ const both = (fn) => Promise.all(pages.map(fn));
         '--disable-backgrounding-occluded-windows',
       ],
     });
-    for (const mobile of preview ? [false, true, false] : [false, true]) {
+    for (const mobile of preview || team ? [false, true, false] : [false, true]) {
       const page = await browser.newPage({
         viewport: mobile ? { width: 390, height: 844 } : { width: 960, height: 660 },
         isMobile: mobile,
@@ -110,7 +114,114 @@ const both = (fn) => Promise.all(pages.map(fn));
       else await wait(page, () => window.__nest?.builds, 45000);
     }
     const [a, b] = pages;
+    if (cafe) {
+      await both((p) => wait(p, () => window.__nest?.interactLabel === 'Enter nestcafe', 20000));
+      return await require('./cafe.cjs')({ a, b, shot, wait, both, errors });
+    }
     await both((p) => p.waitForSelector('.live-player:visible', { timeout: 18000 }));
+    if (team) {
+      const c = pages[2];
+      for (let i = 0; i < 3 && (await b.textContent('#npcNameTag')) !== 'Mira'; i++) {
+        await b.tap('#nextTarget');
+        await b.waitForTimeout(200);
+      }
+      assert.equal(await b.textContent('#npcNameTag'), 'Mira');
+      await b.tap('#playTogether');
+      await shot(b, 'play-menu-mobile');
+      await b.tap('#tug');
+      await a.waitForSelector('#acceptInvite:visible');
+      await a.keyboard.press('f');
+      await c.waitForSelector('#joinTug:visible');
+      assert.equal(await c.evaluate(() => window.__nest.snowGame), null);
+      await c.click('#joinTug');
+      await both((p) => wait(p, () => window.__nest.snowGame?.members.length === 3));
+      await c.waitForTimeout(1400);
+      await shot(b, 'tug-team-mobile');
+      await shot(c, 'tug-team');
+      await wait(c, () => document.querySelector('#snowEffort.gold:not([hidden])'));
+      await c.keyboard.press('f');
+      await both((p) => wait(p, () => window.__nest.snowGame?.score > 0));
+      await c.keyboard.press('Escape');
+      await both((p) => wait(p, () => !window.__nest.snowGame));
+      assert.deepEqual(errors, []);
+      console.log('PASS: phone invite, third player joining, scoring and leaving tug');
+      return;
+    }
+    if (snowGames) {
+      const game = (p) => p.evaluate(() => window.__nest.snowGame);
+      const allClear = () => both((p) => wait(p, () => !window.__nest.snowGame));
+      const invite = async (kind) => {
+        await a.waitForTimeout(450);
+        await a.click('#playTogether');
+        await a.click('#' + kind);
+        await b.tap('#acceptInvite');
+        await both((p) => p.waitForSelector('#snowPad:visible'));
+        assert.equal((await game(b)).kind, kind);
+      };
+      await a.keyboard.press('u');
+      await shot(a, 'play-menu');
+      await a.keyboard.press('Enter');
+      await b.tap('#cancelInvite');
+      await a.waitForSelector('#playerInvite', { state: 'hidden' });
+      await invite('piggyback');
+      await a.waitForTimeout(1100);
+      await both((p) => shot(p, p === a ? 'carrying' : 'riding'));
+      await a.keyboard.down('d');
+      await a.waitForTimeout(1300);
+      await a.keyboard.up('d');
+      await a.waitForTimeout(350);
+      const [carrier, passenger] = await both(state);
+      console.log('Ride', carrier.p, passenger.p);
+      assert.ok(carrier.p[0] > 1.7);
+      assert.ok(Math.hypot(carrier.p[0] - passenger.p[0], carrier.p[1] - passenger.p[1]) < 0.8);
+      await shot(a, 'piggyback');
+      await b.tap('#leaveSnow');
+      await allClear();
+      await invite('wrestle');
+      await a.waitForSelector('#snowEffort:visible');
+      await wait(a, () => document.querySelector('#snowEffort.gold:not([hidden])'));
+      await a.keyboard.press('Space');
+      await shot(a, 'wrestle');
+      await wait(a, () => window.__nest.snowGame?.finished);
+      assert.ok((await game(a)).score > 0);
+      await a.waitForTimeout(1100);
+      await shot(a, 'toss');
+      await shot(b, 'landing');
+      await allClear();
+      await invite('tug');
+      await shot(b, 'tug-wait');
+      await wait(b, () => document.querySelector('#snowEffort.gold:not([hidden])'));
+      await b.tap('#snowEffort');
+      await wait(b, () => window.__nest.snowGame?.score < 0);
+      await both((p) => shot(p, p === a ? 'tug' : 'tug-touch'));
+      await wait(a, () => window.__nest.snowGame?.finished);
+      assert.ok((await game(b)).score < 0);
+      await a.waitForTimeout(1150);
+      await shot(a, 'finish-tug');
+      await allClear();
+      await invite('piggyback');
+      // Line up with the clear path past the snowball target.
+      await a.keyboard.down('a');
+      await wait(a, () => window.__nest.player[0] < 0.25);
+      await a.keyboard.up('a');
+      await a.waitForTimeout(350);
+      await a.keyboard.down('Shift');
+      await a.keyboard.down('s');
+      await wait(a, () => window.__nest.snowGame?.warning, 10000);
+      await shot(a, 'wobble');
+      await wait(b, () => window.__nest.snowGame?.finished, 6000);
+      await a.keyboard.up('s');
+      await a.keyboard.up('Shift');
+      await a.waitForTimeout(1100);
+      await shot(a, 'tumble');
+      await allClear();
+      await invite('piggyback');
+      await b.close();
+      await wait(a, () => !window.__nest.snowGame && window.__nest.online === 1);
+      assert.deepEqual(errors, []);
+      console.log('PASS: decline, carry, hop off, wrestling, tug, disconnect');
+      return;
+    }
     if (process.argv.includes('--valley')) {
       const go = async (p, place) => {
         await p.click('#mapBtn');
