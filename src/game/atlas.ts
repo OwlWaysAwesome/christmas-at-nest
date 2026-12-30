@@ -19,7 +19,7 @@ export const destinations: Stop[] = [
     name: 'Homes',
     tip: 'Build & decorate',
     group: 'homes',
-    pin: [12.5, 44.5],
+    pin: [12.5, 55.5],
     pose: [-41, 11.1, -4, 2.25, -1.1, 12.3, 1.3, 1.28, 54],
   },
   {
@@ -27,7 +27,7 @@ export const destinations: Stop[] = [
     name: 'Games Park',
     tip: 'Bowling, archery, skiing',
     group: 'games',
-    pin: [20.5, 34.8],
+    pin: [21.5, 32],
     pose: [landmarks.park.x, landmarks.park.z, 0, 2.5, -6, 25.2, 1.2, 0, 54],
   },
   {
@@ -35,7 +35,7 @@ export const destinations: Stop[] = [
     name: 'Market',
     tip: 'Parcel game',
     group: 'games',
-    pin: [54, 19.5],
+    pin: [55, 16],
     pose: [market.x, market.z + 3.9, 0, 2, -3.3, 15, 1.26, 0, 47],
   },
   {
@@ -43,7 +43,7 @@ export const destinations: Stop[] = [
     name: 'Curling',
     tip: 'Ice curling',
     group: 'games',
-    pin: [91.5, 62],
+    pin: [91.5, 52.5],
     pose: [curling.x, curling.z + 8, 0, 0.6, -7, 21, 0.83, 0.36, 46],
   },
   {
@@ -51,7 +51,7 @@ export const destinations: Stop[] = [
     name: 'Bells',
     tip: 'Bell memory',
     group: 'games',
-    pin: [87.8, 93],
+    pin: [86.5, 92],
     pose: [bells.x, bells.z + 3.6, 0, 2.7, -3.1, 13.6, 1.28, 0, 46],
   },
   {
@@ -59,7 +59,7 @@ export const destinations: Stop[] = [
     name: 'Lodge',
     tip: 'Hearth & workshop',
     group: 'places',
-    pin: [50, 56],
+    pin: [52.5, 58],
     pose: [0, -3.1, 0, 5.72, -5, 23.8, 1.492, 0, 44],
   },
   {
@@ -67,7 +67,7 @@ export const destinations: Stop[] = [
     name: 'West Lane',
     tip: 'Bakery, post office & bunny hut',
     group: 'places',
-    pin: [30.5, 56.8],
+    pin: [31, 59],
     pose: [-24.2, 1.4, -4.7, 2.15, -2.1, 21, 1.07, 0.68, 55],
   },
   {
@@ -75,7 +75,7 @@ export const destinations: Stop[] = [
     name: 'Skating Lake',
     tip: 'Skating, cocoa & fishing',
     group: 'places',
-    pin: [73.5, 50],
+    pin: [73.5, 45],
     pose: [14, 5.1, 8, 1.1, -5.8, 26, 1.22, -0.9, 48],
   },
   {
@@ -83,7 +83,7 @@ export const destinations: Stop[] = [
     name: 'Wishing Tree',
     tip: 'Make a wish',
     group: 'places',
-    pin: [33.5, 90.5],
+    pin: [29.5, 91.5],
     pose: [-23.8, 29.16, -0.2, 4.85, -4.9, 23.8, 1.315, 0.065, 46],
   },
   {
@@ -91,7 +91,7 @@ export const destinations: Stop[] = [
     name: 'Bonfire',
     tip: 'Fire, playground & snowball toss',
     group: 'places',
-    pin: [72.5, 90.5],
+    pin: [64.5, 61.5],
     pose: [23.52, 28.72, 2.33, 1.44, 7.08, 20.4, 1.1, -0.16, 48],
   },
   {
@@ -99,15 +99,23 @@ export const destinations: Stop[] = [
     name: 'Lookout',
     tip: 'Lanterns & bell',
     group: 'places',
-    pin: [49.8, 92.2],
+    pin: [52, 92.5],
     pose: [0, 32.4, 0, -0.94, -10, 34, 1.125, 0, 61],
+  },
+  {
+    id: 'cafe',
+    name: 'nestcafe',
+    tip: 'Drinks, tables & barista shifts',
+    group: 'places',
+    pin: [41.5, 76.5],
+    pose: [-13, 11.52, 0, 2.45, -2.24, 14.2, 1.35, 0, 46],
   },
   {
     id: 'rail',
     name: 'Train Station',
     tip: 'Ride the train',
     group: 'places',
-    pin: [28, 86],
+    pin: [28, 70],
     pose: [133.5, 71.4, 2.5, 1.6, 1.1, 17.8, 1.21, Math.PI + 0.23, 50],
   },
   {
@@ -115,7 +123,7 @@ export const destinations: Stop[] = [
     name: 'Fishing Lake',
     tip: 'Ice fishing',
     group: 'games',
-    pin: [30, 49],
+    pin: [33.5, 43.5],
     pose: [145, -40.5, 0, 1.1, -2, 12, 1.17, -0.39, 48],
   },
   {
@@ -123,7 +131,7 @@ export const destinations: Stop[] = [
     name: 'Snow Fort',
     tip: 'Snowball battle',
     group: 'games',
-    pin: [51, 74],
+    pin: [56, 50.5],
     pose: [218, 27, 4, 1.6, 0, 13, 1.16, -Math.PI / 2, 49],
   },
   {
@@ -131,16 +139,8 @@ export const destinations: Stop[] = [
     name: 'Sled Hill',
     tip: 'Downhill sledding',
     group: 'games',
-    pin: [74, 34],
+    pin: [74.5, 49.5],
     pose: [282, -69, 0, 0.5, 3.6, 11, 1.12, Math.PI, 51],
-  },
-  {
-    id: 'cafe',
-    name: 'nestcafe',
-    tip: 'Drinks, tables & barista shifts',
-    group: 'places',
-    pin: [40, 73],
-    pose: [-13, 11.52, 0, 2.45, -2.24, 14.2, 1.35, 0, 46],
   },
 ];
 
@@ -175,7 +175,7 @@ anchors.push(
   [-80, 64, 8, 89],
   [0, 75, 50, 97],
   [0, -80, 53, 4],
-  [0, -3, 50, 65],
+  [0, -3, 52.5, 63.5],
 );
 
 export function mapPoint({ x, z }: Point) {
