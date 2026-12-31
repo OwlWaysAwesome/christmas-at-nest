@@ -179,6 +179,7 @@ export interface NetCallbacks {
   onPlayerName(id: string, displayName: string): void;
   onPlayerLeave(id: string, bonfireCount: number): void;
   onPlayerState(id: string, state: PlayerNetState, bonfireCount: number): void;
+  onFireworks(elapsedMs: number, colors: string[]): void;
   onWishCeremony(wish: WishRecord, origin: { x: number; y: number; z: number }): void;
   onEvent(ev: WorldNetEvent): void;
   onBuildPlace?(build: BuildRecord): void;
@@ -393,20 +394,13 @@ function saveVisitor(s: NestSession) {
   }
 }
 
-function loadLocalWishes(): WishRecord[] {
+// Previous builds allowed private, offline wishes. Keep that storage read-only.
+function deviceWishes(): WishRecord[] {
   try {
-    const raw = localStorage.getItem(LOCAL_WISHES_KEY);
-    return raw ? (JSON.parse(raw) as WishRecord[]) : [];
+    const saved = JSON.parse(localStorage.getItem(LOCAL_WISHES_KEY) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((w) => typeof w?.text === 'string') : [];
   } catch {
     return [];
-  }
-}
-
-function saveLocalWishes(wishes: WishRecord[]) {
-  try {
-    localStorage.setItem(LOCAL_WISHES_KEY, JSON.stringify(wishes));
-  } catch {
-    // ignore
   }
 }
 
@@ -420,6 +414,7 @@ export function createNestNetwork(cb: NetCallbacks) {
   let selfId = '';
   let disposed = false;
   let connected = false;
+  let sharedFireworks = false;
   let lastRange: AdventureEvent | null = null;
   let lastPos = { x: 0, y: 0, z: 0, yaw: 0 };
   let onRange: ((msg: AdventureEvent | null) => void) | undefined;
@@ -431,10 +426,11 @@ export function createNestNetwork(cb: NetCallbacks) {
     y: number;
     z: number;
     yaw: number;
-  }): Promise<NestSession> {
+  }, signal?: AbortSignal): Promise<NestSession> {
     if (serverUrl) {
       try {
         const res = await fetch(`${serverUrl}/api/auth/claim`, {
+          signal,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -471,7 +467,7 @@ export function createNestNetwork(cb: NetCallbacks) {
 
     session.offline = true;
     cb.onStatus(false, 1);
-    cb.onSnapshot([], loadLocalWishes(), 0, loadLocalBuilds());
+    cb.onSnapshot([], [], 0, loadLocalBuilds());
     return session;
   }
 
@@ -506,6 +502,11 @@ export function createNestNetwork(cb: NetCallbacks) {
         return;
       }
       const type = msg.type;
+      if (type === 'welcome') sharedFireworks = 'fireworks' in msg;
+      if ((type === 'welcome' || type === 'fireworks') && msg.fireworks) {
+        const show = msg.fireworks as { startedAt: number; colors: string[] };
+        cb.onFireworks(Number(msg.epoch) - show.startedAt, show.colors);
+      }
       if (type === 'welcome') {
         if (!selfId && msg.spawn) cb.onSpawn(msg.spawn as Pick<Location, 'x' | 'z'>);
         syncTime(Number(msg.epoch));
@@ -598,17 +599,21 @@ export function createNestNetwork(cb: NetCallbacks) {
     ws.send(JSON.stringify({ type: 'event', kind, ...pos, color, to }));
   }
 
-  async function fetchWishes(): Promise<WishRecord[]> {
-    if (serverUrl && !session.offline) {
-      try {
-        const res = await fetch(`${serverUrl}/api/wishes`);
-        const data = (await res.json()) as { ok?: boolean; wishes?: WishRecord[] };
-        if (data.ok && Array.isArray(data.wishes)) return data.wishes;
-      } catch {
-        // fallback
-      }
+  // Reading the public tree doesn't require a successful player claim.
+  // A failed request must never masquerade as an empty snapshot.
+  async function fetchWishes(): Promise<WishRecord[] | null> {
+    if (!serverUrl) return null;
+    try {
+      const res = await fetch(`${serverUrl}/api/wishes`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.ok && Array.isArray(data.wishes) ? data.wishes : null;
+    } catch {
+      return null;
     }
-    return loadLocalWishes();
   }
 
   async function submitWish(
@@ -616,52 +621,31 @@ export function createNestNetwork(cb: NetCallbacks) {
     text: string,
     color: string,
   ): Promise<{ ok: true; wish: WishRecord } | { ok: false; message: string }> {
-    if (session.hasWished) {
-      return {
-        ok: false,
-        message: 'You have already hung your star on the Wishing Tree this year.',
-      };
-    }
+    const unavailable = 'Could not confirm delivery. Your draft is here. Try sending again.';
+    if (!serverUrl || session.offline) return { ok: false, message: unavailable };
+    if (session.hasWished) return { ok: false, message: 'Your wish is already on the tree.' };
 
-    if (serverUrl && !session.offline) {
-      try {
-        const res = await fetch(`${serverUrl}/api/wishes`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            uid: session.uid,
-            deviceToken: session.deviceToken,
-            recipient,
-            text,
-            color,
-          }),
-        });
-        const data = (await res.json()) as { ok: boolean; wish?: WishRecord; message?: string };
-        if (!res.ok || !data.ok || !data.wish) {
-          return { ok: false, message: data.message || 'Could not place your wish.' };
-        }
+    try {
+      const res = await fetch(`${serverUrl}/api/wishes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ uid: session.uid, deviceToken: session.deviceToken, recipient, text, color }),
+      });
+      const data = await res.json();
+      if (data.error === 'ALREADY_WISHED') {
         session.hasWished = true;
         saveVisitor(session);
-        return { ok: true, wish: data.wish };
-      } catch {
-        return { ok: false, message: 'Could not reach the Wishing Tree right now.' };
       }
+      if (!res.ok || !data.ok || !data.wish?.id) {
+        return { ok: false, message: data.message || unavailable };
+      }
+      session.hasWished = true;
+      saveVisitor(session);
+      return { ok: true, wish: data.wish };
+    } catch {
+      return { ok: false, message: unavailable };
     }
-
-    const wishes = loadLocalWishes();
-    const wish: WishRecord = {
-      id: `local-${Date.now()}`,
-      recipient,
-      text: text.trim().slice(0, 220),
-      color,
-      slot: wishes.length,
-      createdAt: new Date().toISOString(),
-    };
-    wishes.push(wish);
-    saveLocalWishes(wishes);
-    session.hasWished = true;
-    saveVisitor(session);
-    return { ok: true, wish };
   }
 
   function toggleWanderer(): CharacterId {
@@ -898,6 +882,9 @@ export function createNestNetwork(cb: NetCallbacks) {
     watchSports(fn: (msg: SportMessage) => void) {
       onSport = fn;
     },
+    get sharedFireworks() {
+      return sharedFireworks;
+    },
     get connected() {
       return connected;
     },
@@ -933,6 +920,7 @@ export function createNestNetwork(cb: NetCallbacks) {
     autoJoin,
     sendState,
     sendEvent,
+    deviceWishes,
     fetchWishes,
     submitWish,
     toggleWanderer,

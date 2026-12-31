@@ -1,3 +1,4 @@
+import { openTree, privateArchive } from './wishArchive.mjs';
 import { migrateBuild } from './plan.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,13 +21,16 @@ const DEFAULT_STATE = {
   builds: [],
 };
 
-export function createStore() {
+export async function createStore() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 
   let state = structuredClone(DEFAULT_STATE);
   if (fs.existsSync(STATE_FILE)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+      for (const key of ['wishes', 'wishedHashes']) {
+        if (key in parsed && !Array.isArray(parsed[key])) throw new Error('Invalid ' + key);
+      }
       const lb = parsed.leaderboards && typeof parsed.leaderboards === 'object' ? parsed.leaderboards : {};
       state = {
         version: 1,
@@ -41,7 +45,7 @@ export function createStore() {
         builds: Array.isArray(parsed.builds) ? parsed.builds.map(migrateBuild) : [],
       };
     } catch (err) {
-      console.error('[store] Failed to parse state file, starting fresh:', err);
+      throw new Error('[store] Refusing to overwrite unreadable state', { cause: err });
     }
   }
 
@@ -64,7 +68,14 @@ export function createStore() {
     }, 80);
   }
 
+  const archive = process.env.BLOB_READ_WRITE_TOKEN ? privateArchive : null;
+  if (process.env.RENDER_SERVICE_NAME === 'christmas-at-nest-server' && !archive) {
+    throw new Error('Missing private wish archive configuration');
+  }
+  const addWish = await openTree(state, saveSync, archive);
   return {
+    archived: !!archive,
+    addWish,
     getClaim(uid) {
       return state.claims[uid] ?? null;
     },
@@ -99,11 +110,6 @@ export function createStore() {
     },
     hasWished(voterHash) {
       return state.wishedHashes.includes(voterHash);
-    },
-    addWish(wish, voterHash) {
-      state.wishes.push(wish);
-      state.wishedHashes.push(voterHash);
-      saveSync();
     },
     getLeaderboards() {
       return state.leaderboards;

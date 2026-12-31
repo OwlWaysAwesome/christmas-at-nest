@@ -41,7 +41,7 @@ Press **F** for the nearby action and **N** for the second action when it appear
 
 Between 00:00 and 00:59 on the village clock, ask the lamplighter on the lodge steps for directions. Follow the lanterns to the white deer west of Aurora Overlook. You can also find her there from 23:00 through the midnight hour. She waits if you fall behind. In Starflower Hollow, dig the fawn out of the drift and watch the two reunite. The flowers stay after you leave.
 
-Look for photographs near the snowman, the bonfire and the bakery. Choose **Keep in Memories** to save each discovery on this device. These prints have their own space in the album, keeping all 24 camera slots free.
+Look for photographs near the snowman, the bonfire and the bakery. Find Lemon and Owl on opposite sides of the Wishing Tree, Maples on the lodge porch, Red along the lantern path and Dori beside the cedar swing. Choose **Keep in Memories** to save each discovery on this device. These prints have their own space in the album, keeping all 24 camera slots free.
 
 Finish building the snowman and see where it goes when you turn away. Check the workshop bench for a sleepy visitor. In the lodge, pull the red book upstairs and walk through the opening.
 
@@ -267,7 +267,19 @@ Use a WebGL 2 browser. For a fresh checkout, install dependencies with `npm ci` 
 | Sound | M | |
 | Controls | Escape | Start |
 
-On a touchscreen, use the joystick and action buttons. Tap a map pin to travel. Open Guide and choose Wishing Tree. Pick a Nest friend, enter another name, or choose Myself. Self-wishes bend the rules but still work. Visitors get one anonymous wish per profile. Everyone in the village can read online wishes. Offline wishes stay on the device. Use the controls menu to reset the camera. Append `?hud=0` to the page URL for a clean recording.
+On a touchscreen, use the joystick and action buttons. Tap a map pin to travel. Use the controls menu to reset the camera. Append `?hud=0` to the page URL for a clean recording.
+
+### Wishes and New Year
+
+Tap the Wishing Tree, press **F** beside it, or choose **Wishes** in the Guide. Shared wishes appear first. Tap a star on the tree to read its wish first. Visitors can read without writing and can send one anonymous wish per profile.
+
+Sending requires the shared server. If sending fails, the form keeps the draft until you leave the game. Older wishes saved on a device stay there. On the original browser, choose **Review to share** and then **Send wish** to use your available wish. Everyone in Nest can read it once the server accepts it.
+
+Visit **Lookout** and sit on the bench beside Machi to start the fireworks. Everyone outside sees the same 26-second show. The server sends the start time and wish colors to visitors who join partway through. Take an empty seat for the cinematic view. Walking, standing up or dragging the camera gives you control again. The show continues for everyone else. With reduced motion enabled, the sky shows a still view of the finale.
+
+Colors from shared wishes travel across the rooftops. On December 31 and January 1, the Wishing Tree offers a shortcut to the bench. Sitting works year-round, even if the tree is empty or the visitor has never started Lantern Night.
+
+Run `node tools/wishes.cjs` with Vite on port 5194 and Chrome installed to test two browsers against an isolated temporary server. Set `NEST_TEST_URL` for another local Vite port. Add `--show` or `--show --phone` to capture the sequence at the Lookout. Use `--portraits --phone` to test finding and keeping the five portraits.
 
 ## Web build
 

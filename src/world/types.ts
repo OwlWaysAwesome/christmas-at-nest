@@ -115,7 +115,7 @@ export interface EnvModule {
   sunDirection: THREE.Vector3;
   heightAt(x: number, z: number): number;
   setInteriorMode?(inside: boolean): void;
-  setAuroraBoost?(boost: number, twilight?: number): void;
+  setAuroraBoost?(boost: number, twilight?: number, fireworks?: number): void;
   update(dt: number, elapsed: number): void;
   dispose(): void;
 }
@@ -164,6 +164,7 @@ export interface AudioModule {
   crunch?(x: number, z: number): void;
   setMusicBox?(enabled: boolean): void;
   setSpatialMix?(bonfireProximity: number, wishProximity: number, bonfireFriends: number): void;
+  firework?(pan: number, strength: number, launch: boolean): void;
   cue(name: AudioCueName): void;
   dispose(): void;
 }

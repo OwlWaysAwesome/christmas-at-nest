@@ -1,3 +1,4 @@
+import { lookoutShow } from './lookout.mjs';
 import { cafeService, inCafe } from './cafe.mjs';
 import {createAdventures} from './adventures.mjs';
 import { speak, cleanLine, heat, swingX, swingZ, porchNear, rideState } from './play.mjs';
@@ -41,7 +42,7 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '*')
   .map((s) => s.trim())
   .filter(Boolean);
 
-const store = createStore();
+const store = await createStore();
 
 const WISH_COLORS = ['#ffd875', '#ff9eb5', '#9ee6ff', '#c9ff9e', '#e1b8ff', '#ffb870'];
 
@@ -51,6 +52,7 @@ const BONFIRE_Z = 25.0;
 
 // Live multiplayer sessions: uid -> { ws, id, uid, characterId, displayName, state, lastMsg }
 const livePlayers = new Map();
+const fireworks = lookoutShow();
 const returning = new Map();
 function remember(p) {
   returning.set(p.uid, {
@@ -217,6 +219,8 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       service: 'christmas-at-nest',
       onlinePlayers: livePlayers.size,
+      wishArchive: store.archived,
+      sharedFireworks: true,
       wishes: store.getWishes().length,
     });
     return;
@@ -614,7 +618,16 @@ const server = http.createServer(async (req, res) => {
       createdAt: new Date().toISOString(),
     };
 
-    store.addWish(wish, voterHash);
+    try {
+      if (!(await store.addWish(wish, voterHash))) {
+        sendJson(req, res, 409, { ok: false, error: 'ALREADY_WISHED', message: 'Your wish is already on the tree.' });
+        return;
+      }
+    } catch {
+      console.error('[wishes] Failed to confirm storage.');
+      sendJson(req, res, 503, { ok: false, message: 'Could not confirm delivery. Try sending again.' });
+      return;
+    }
 
     // Other visitors see the star rise at the tree, never at the sender's position.
     broadcast(
@@ -786,10 +799,12 @@ wss.on('connection', (ws) => {
       livePlayers.set(uid, player);
 
       const bonfireCount = computeBonfireCount();
+      const epoch = Date.now();
       ws.send(
         JSON.stringify({
           type: 'welcome',
-          epoch:Date.now(),
+          epoch,
+          fireworks: fireworks.current(epoch) ?? null,
           selfId: publicId,
           heat: heat(player),
           spawn: { x: player.state.x, z: player.state.z },
@@ -950,11 +965,16 @@ wss.on('connection', (ws) => {
           ? pose
           : undefined;
       s.lift = Number.isFinite(msg.lift) ? Math.max(0, Math.min(1, msg.lift)) : undefined;
+      const previousSeat = s.seat;
       if (Number.isInteger(msg.seat)) s.seat = msg.seat;
       if (typeof msg.inside === 'boolean') s.inside = msg.inside;
       const wasInCafe = s.room === 'juniper';
       s.room = typeof msg.room === 'string' ? msg.room.slice(0, 80) : undefined;
       if (s.room === 'juniper' && !inCafe(s.x, s.z)) s.room = undefined;
+      if (s.seat !== previousSeat && s.seat >= 0) {
+        const show = fireworks.sit(s, previousSeat, store.getWishes(), now);
+        if (show) broadcast({ type: 'fireworks', fireworks: show, epoch: now });
+      }
       if (wasInCafe && s.room !== 'juniper') cafe.leave(player.id, now);
       if (!wasInCafe && s.room === 'juniper') ws.send(JSON.stringify(cafe.snapshot()));
       s.busy = msg.busy === true;

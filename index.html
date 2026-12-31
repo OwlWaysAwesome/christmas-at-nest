@@ -472,6 +472,17 @@
         <svg><use href="#close" /></svg>
       </button>
       <h2 id="wishTitle">Wishing Tree</h2>
+      <section id="wishGallery" aria-labelledby="wishGalleryLabel">
+        <h3 id="wishGalleryLabel">Wishes from Nest</h3>
+        <div id="wishList" class="wish-list" tabindex="0" aria-label="Wishes"></div>
+        <p role="status"><span id="wishStatus"></span>
+          <button id="retryWishes" hidden>Try again</button>
+        </p>
+      </section>
+      <button id="newYear" hidden>
+        <svg aria-hidden="true"><use href="#sparkleIcon" /></svg>
+        <span>Visit Machi’s fireworks bench</span>
+      </button>
       <div id="wishFormWrap">
         <p class="modal-sub">
           <span id="wishAudience">Anonymous wish</span>
@@ -553,10 +564,6 @@
       </div>
 
       <p id="wishDoneNote" class="wish-done" hidden>✦ Your wish is on the tree.</p>
-      <details id="wishGallery" hidden>
-        <summary id="wishGalleryLabel">Read wishes</summary>
-        <div id="wishList" class="wish-list"></div>
-      </details>
     </dialog>
 
     <!-- Open Nano Banana Watercolor Holiday Greeting Card -->
