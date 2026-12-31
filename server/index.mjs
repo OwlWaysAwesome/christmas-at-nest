@@ -44,6 +44,14 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '*')
 
 const store = await createStore();
 
+function logStorageError(scope, err) {
+  console.error(`[${scope}] Failed to confirm storage:`, {
+    name: err?.name,
+    code: err?.code,
+    message: err?.message,
+  });
+}
+
 const WISH_COLORS = ['#ffd875', '#ff9eb5', '#9ee6ff', '#c9ff9e', '#e1b8ff', '#ffb870'];
 
 // Bonfire Hill center for computing group warmth
@@ -220,6 +228,7 @@ const server = http.createServer(async (req, res) => {
       service: 'christmas-at-nest',
       onlinePlayers: livePlayers.size,
       wishArchive: store.archived,
+      villageArchive: store.villageArchived,
       sharedFireworks: true,
       wishes: store.getWishes().length,
     });
@@ -352,7 +361,13 @@ const server = http.createServer(async (req, res) => {
       accent,
       createdAt: previous?.createdAt ?? new Date().toISOString(),
     };
-    store.saveBuild(record);
+    try {
+      await store.saveBuild(record);
+    } catch (err) {
+      logStorageError('builds', err);
+      sendJson(req, res, 503, { ok: false, message: 'Could not save right now. Try again.' });
+      return;
+    }
     broadcast({ type: 'build:place', build: record }, uid);
     sendJson(req, res, 200, { ok: true, build: record });
     return;
@@ -374,7 +389,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const ownerId = buildOwner(uid);
-    const resDel = store.removeBuild(id, ownerId);
+    let resDel;
+    try {
+      resDel = await store.removeBuild(id, ownerId);
+    } catch (err) {
+      logStorageError('builds', err);
+      sendJson(req, res, 503, { ok: false, message: 'Could not save right now. Try again.' });
+      return;
+    }
     if (!resDel) {
       sendJson(req, res, 404, { ok: false, message: 'Not found.' });
       return;
@@ -422,22 +444,28 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const name = sanitizeDisplayName(body.displayName || claim.displayName, claim.characterId);
-    if (name !== claim.displayName) {
-      claim.displayName = name;
-      store.setClaim(uid, claim);
+    let resRecord;
+    try {
+      if (name !== claim.displayName) {
+        await store.setClaim(uid, { ...claim, displayName: name });
+      }
+      const publicId = crypto
+        .createHash('sha256')
+        .update(`pub:${uid}:${NEST_SECRET}`)
+        .digest('hex')
+        .slice(0, 12);
+      const rounded = Math.round(score);
+      resRecord = await store.recordScore(sport, {
+        id: publicId,
+        name,
+        score: rounded,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      logStorageError('leaderboards', err);
+      sendJson(req, res, 503, { ok: false, message: 'Could not save right now. Try again.' });
+      return;
     }
-    const publicId = crypto
-      .createHash('sha256')
-      .update(`pub:${uid}:${NEST_SECRET}`)
-      .digest('hex')
-      .slice(0, 12);
-    const rounded = Math.round(score);
-    const resRecord = store.recordScore(sport, {
-      id: publicId,
-      name,
-      score: rounded,
-      updatedAt: new Date().toISOString(),
-    });
     broadcast({ type: 'leaderboard:update', sport, entries: resRecord?.list || [] });
     sendJson(req, res, 200, {
       ok: true,
@@ -482,15 +510,23 @@ const server = http.createServer(async (req, res) => {
           ? sanitizeDisplayName(body.displayName, verified.characterId)
           : verified.displayName;
         if (displayName !== verified.displayName) {
-          verified.displayName = displayName;
-          store.setClaim(uid, verified);
+          try {
+            await store.setClaim(uid, { ...verified, displayName });
+          } catch (err) {
+            logStorageError('claims', err);
+            sendJson(req, res, 503, {
+              ok: false,
+              message: 'Could not save right now. Try again.',
+            });
+            return;
+          }
         }
         sendJson(req, res, 200, {
           ok: true,
           uid,
           characterId: verified.characterId,
           characterLabel: CHARACTER_LABELS[verified.characterId],
-          displayName: verified.displayName,
+          displayName,
           isSpecial: Boolean(special),
           hasWished: store.hasWished(voterHash),
           deviceToken: providedToken,
@@ -528,12 +564,18 @@ const server = http.createServer(async (req, res) => {
     const deviceToken = generateDeviceToken();
     const displayName = sanitizeDisplayName(body.displayName, characterId);
 
-    store.setClaim(uid, {
-      characterId,
-      deviceTokenHash: hashDeviceToken(deviceToken),
-      displayName,
-      claimedAt: new Date().toISOString(),
-    });
+    try {
+      await store.setClaim(uid, {
+        characterId,
+        deviceTokenHash: hashDeviceToken(deviceToken),
+        displayName,
+        claimedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      logStorageError('claims', err);
+      sendJson(req, res, 503, { ok: false, message: 'Could not save right now. Try again.' });
+      return;
+    }
 
     sendJson(req, res, 200, {
       ok: true,
@@ -624,11 +666,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
     } catch (err) {
-      console.error('[wishes] Failed to confirm storage:', {
-        name: err?.name,
-        code: err?.code,
-        message: err?.message,
-      });
+      logStorageError('wishes', err);
       sendJson(req, res, 503, { ok: false, message: 'Could not confirm delivery. Try sending again.' });
       return;
     }
@@ -688,7 +726,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const uid = normalizeUid(body.uid);
-    const deleted = store.deleteClaim(uid);
+    let deleted;
+    try {
+      deleted = await store.deleteClaim(uid);
+    } catch (err) {
+      logStorageError('claims', err);
+      sendJson(req, res, 503, { ok: false, message: 'Could not save right now. Try again.' });
+      return;
+    }
     const live = livePlayers.get(uid);
     if (live) {
       live.ws.close(4002, 'Claim reset by host');
@@ -835,7 +880,7 @@ wss.on('connection', (ws) => {
       const displayName = sanitizeDisplayName(msg.displayName, player.characterId);
       if (player.displayName === displayName) return;
       player.displayName = displayName;
-      store.renamePlayer(authedUid, displayName);
+      void store.renamePlayer(authedUid, displayName).catch((err) => logStorageError('claims', err));
       broadcast({ type: 'player:name', id: player.id, displayName }, authedUid);
       return;
     }
@@ -895,8 +940,10 @@ wss.on('connection', (ws) => {
           ...home,
           notes: [...(home.notes ?? []), { text, name: player.displayName }].slice(-50),
         };
-        store.saveBuild(build);
-        broadcast({ type: 'build:place', build });
+        void store
+          .saveBuild(build)
+          .then((saved) => broadcast({ type: 'build:place', build: saved }))
+          .catch((err) => logStorageError('builds', err));
       }
       return;
     }

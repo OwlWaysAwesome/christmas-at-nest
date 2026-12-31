@@ -2,11 +2,15 @@ import { get, head, put, BlobPreconditionFailedError } from '@vercel/blob';
 
 // Keep public stars and anonymous one-wish markers apart from account and device data.
 const path = 'wishing-tree/v1.json';
-const isWeakEtag = (etag) => typeof etag === 'string' && /^W\//i.test(etag);
+export const isWeakEtag = (etag) => typeof etag === 'string' && /^W\//i.test(etag);
 const stripWeakPrefix = (etag) => (typeof etag === 'string' ? etag.replace(/^W\//i, '') : '');
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function createPrivateArchive(sdk = { get, head, put }, blobPath = path) {
+export function createPrivateArchive(
+  sdk = { get, head, put },
+  blobPath = path,
+  empty = () => ({ wishes: [], wishedHashes: [] }),
+) {
   const fetchBlob = () =>
     sdk.get(blobPath, {
       access: 'private',
@@ -17,7 +21,7 @@ export function createPrivateArchive(sdk = { get, head, put }, blobPath = path) 
   return {
     async read(forceHead = false) {
       const first = await fetchBlob();
-      if (!first) return { wishes: [], wishedHashes: [] };
+      if (!first) return empty();
       if (!first.stream) throw new Error('Missing archive stream');
       const firstRaw = await new Response(first.stream).text();
       const firstEtag = first.blob.etag;
@@ -35,7 +39,7 @@ export function createPrivateArchive(sdk = { get, head, put }, blobPath = path) 
       }
 
       const second = await fetchBlob();
-      if (!second) return { wishes: [], wishedHashes: [] };
+      if (!second) return empty();
       if (!second.stream) throw new Error('Missing archive stream');
       const secondRaw = await new Response(second.stream).text();
       const after = await sdk.head(second.blob.url);
