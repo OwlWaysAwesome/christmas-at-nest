@@ -2328,3 +2328,36 @@ body:has(#chatLine:focus) :is(.npc-actions, #interactGroup, .buttons, #snowballB
 @media (pointer: coarse) {
   #npcSpecialBtn[aria-label="Push swing"]::after { content: attr(aria-label); }
 }
+
+#hud #cupBtn {
+  width: auto;
+  gap: 4px;
+  padding: 0 10px 0 6px;
+  font:
+    600 16px Fredoka,
+    sans-serif;
+  text-shadow: var(--ink-shadow);
+}
+#hud #cupBtn[data-festival] span {
+  color: #ffdd89;
+}
+#hud #cupBtn[data-festival]::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  background: #ff6266;
+  border: 1px solid #fff8df;
+  border-radius: 50%;
+}
+@media (max-width: 660px) {
+  #hud #cupBtn {
+    padding: 0;
+    width: 44px;
+  }
+  #cupBtn span {
+    display: none;
+  }
+}

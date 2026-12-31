@@ -28,6 +28,7 @@ export function createVenueHud() {
   <div id="vField"></div>
   <nav id="vStations" aria-label="Travel to a sport">
     ${(['Bowling', 'Skiing', 'Archery'] as const).map((s) => '<button data-sport="' + s + '" aria-label="' + s + '">' + icon(s) + '<span>' + s + '</span></button>').join('')}
+    <button id="vCup" aria-label="Northstar Cup">${icon('boardIcon')}<span>Cup</span></button>
   </nav>
   <div id="vSocial" hidden>
     <button id="vTalk" aria-label="Chat" title="Chat (Enter)"><svg viewBox="0 0 24 24"><path d="M5 17a8 8 0 0 1-2-6C3 6 7 3 12 3s9 3 9 8-4 8-9 8H9l-5 3zM8 9h8M8 13h5"/></svg></button>
@@ -90,8 +91,10 @@ export function createVenueHud() {
   <button id="vPrompt" hidden></button>
 
   <button id="vBoost" hidden>Boost</button>
+  <div id="vRack" hidden><div id="vPins" aria-label="Pin deck"></div><i></i><b></b></div>
   <div id="vBalls" hidden><button title="Ember Fastball" aria-label="Ember Fastball">1</button><button title="Frost Spinner" aria-label="Frost Spinner">2</button><button title="Ironwood Crusher" aria-label="Ironwood Crusher">3</button></div>
   <div id="vHelp" hidden>
+    <div id="vTactics" hidden></div>
     <div id="vPower" hidden><i></i></div>
     <span id="vHintText"></span>
   </div>

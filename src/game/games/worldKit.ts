@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as T from 'three';
 import { firLayer } from '../../world/fir';
 import type { WorldBuildContext } from '../../world/types';
@@ -284,12 +285,18 @@ export function buildNestPinePrototype(ctx: WorldBuildContext) {
   const tiers = [0, 1, 2, 3, 4].map((j) =>
     firLayer([1.88, 1.62, 1.32, 1.02, 0.72][j], 2.02 - 0.05 * j, 1.74 * j),
   );
+  // Bake the five offsets and rotations into a single shared canopy.
+  // Keep only two instance buffers per forest section (bark and snow).
+  const canopy = mergeGeometries(
+    tiers.map((tier, i) => tier.rotateY(i * 0.45).translate(0, 1.42 + i * 1.035, 0)),
+  );
+  for (const tier of tiers) tier.dispose();
   const trunkGeo = new T.CylinderGeometry(0.14, 0.27, 2.8, 7);
 
   // Share geometry across the park and all recycled trail sections. Keep
-  // each section independently cullable, with six draw calls for all its trees.
+  // each section independently cullable, with two draw calls for all its trees.
   return function plant(parent: T.Group, capacity: number) {
-    const layers = [trunkGeo, ...tiers].map((geometry, i) => {
+    const layers = [trunkGeo, canopy].map((geometry, i) => {
       const trees = new T.InstancedMesh(geometry, i ? foliageMat : trunkMat, capacity);
       trees.receiveShadow = trees.castShadow = true;
       parent.add(trees);
@@ -300,9 +307,9 @@ export function buildNestPinePrototype(ctx: WorldBuildContext) {
     return {
       add(x: number, y: number, z: number, size: number, yaw: number) {
         layers.forEach((layer, i) => {
-          const h = i ? 1.42 + (i - 1) * 1.035 : 1.2;
+          const h = i ? 0 : 1.2;
           matrix
-            .makeRotationY(yaw + (i - 1) * 0.45)
+            .makeRotationY(i ? yaw : yaw - 0.45)
             .scale(V(size, size, size))
             .setPosition(x, y + h * size, z);
           layer.setMatrixAt(count, matrix);
@@ -342,23 +349,21 @@ export function createVenueBurst(root: T.Group) {
   pts.frustumCulled = false;
   root.add(pts);
 
+  const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   let age = 99;
   let activeCount = 0;
 
   return {
     burst(pos: T.Vector3, color: number, count = 70) {
-      activeCount = Math.min(maxN, count);
+      activeCount = Math.min(maxN, reduced.matches ? 8 : count);
+      geo.setDrawRange(0, activeCount);
       pts.visible = true;
       pts.position.copy(pos);
       mat.color.set(color);
       age = 0;
-      for (let i = 0; i < maxN; i++) {
-        if (i < activeCount) {
-          vel[i].randomDirection().multiplyScalar(0.8 + Math.random() * 3.6);
-          vel[i].y = Math.abs(vel[i].y) * 0.9 + 0.6;
-        } else {
-          vel[i].set(0, 0, 0);
-        }
+      for (let i = 0; i < activeCount; i++) {
+        vel[i].randomDirection().multiplyScalar(0.8 + Math.random() * 3.6);
+        vel[i].y = Math.abs(vel[i].y) * 0.9 + 0.6;
         xyz[i * 3] = xyz[i * 3 + 1] = xyz[i * 3 + 2] = 0;
       }
       geo.attributes.position.needsUpdate = true;

@@ -260,6 +260,7 @@ async function main(): Promise<void> {
     const dt = Math.min(rawDt, 0.067) * timeScale;
     rig.aspect = camera.aspect;
     const villageRunning = game?.update(dt);
+    stage.setScenePaused(!!game?.staticView);
     if (!villageRunning) {
       renderer.shadowMap.needsUpdate = true;
       return;

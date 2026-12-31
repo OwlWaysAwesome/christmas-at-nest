@@ -110,6 +110,34 @@ Press **F** or tap the nearby prompt to play. Scores for these solo games stay i
 - **Curling Rink** is east of Mirror Lake. At the launch end, aim with A/D, the arrow keys or the slider. Press F or tap Release as the pointer reaches gold. Compensate for a different curl on each of three throws. A center hit scores five points.
 - **Bell Grove** is southeast of camp. Watch the bells and repeat their order with 1, 2 and 3 or the three buttons. Each of five rounds adds a ring.
 
+## Northstar Cup
+
+Tap the **Games** trophy or press **O** in the village. In Northstar Park, use **Cup**. Direct links can open the hub with `?activity=Northstar` or go straight to the rink with `?activity=hockey` or `?activity=rush`.
+
+![The five sports in the Northstar New Year Cup](docs/Northstar-Cup.jpg)
+
+- **Frost Hockey** lasts 60 seconds or until someone scores five goals. Stay on your half and dash into the puck for a smash. Use the side boards to bank shots around your opponent.
+- **Star Rush** gives you 35 seconds to collect stars. Keep a chain going for up to ×5 points per catch. Gold stars triple the reward. A red mine breaks your chain, stuns you and costs three points. Dash through it to score instead.
+- Both games have up to 15 seconds of sudden death. Pick **Solo** for an easy or pro opponent. Drag to skate and tap **Dash**, or use **WASD** or the arrow keys and **Space**. With **Two on one keyboard**, red takes **WASD + Space** and teal takes **Arrows + Enter**.
+- Choose **Quick match** to play the next available rival. To meet a friend, open the same sport on two devices or browser profiles. Both players choose **Friend code** and enter the same four digits. Codes match the first two people who enter them. Both players can accept a rematch to keep the series going.
+- **Online records** shows the ten fastest five-goal wins by match time and highest Star Rush scores on their respective boards. Only completed online games with both players participating can post rink records. Deploy the web build and the updated multiplayer server together.
+
+### New Year Cup 2027
+
+From December 31, 2026 through January 4, 2027 in each player's local time, choose **Watch fireworks** to see the 2027 finale above the lodge. Play the daily challenge for seven extra timber once per day in this browser.
+
+| Day | Challenge |
+| --- | --- |
+| Dec 31 | Score one goal in Frost Hockey |
+| Jan 1 | Collect 40 points in Star Rush |
+| Jan 2 | Ski 250 m in one run |
+| Jan 3 | Score 40 in Archery |
+| Jan 4 | Score 35 in Bowling |
+
+The five games and their star targets stay open year-round. Get three goals, 65 Star Rush points, 55 Bowling points, 85 Archery points or a 450 m ski run to earn a star for that sport. Three stars unlock a gold crown on your rink skater. Cup progress, daily bonuses and ski replays are saved in this browser.
+
+Run `node --test tools/*.test.mjs` with Node 24 for the simulation, calendar, scoring and storage checks. With Vite running on port 5184 and Chrome installed, run `node tools/cup.cjs` to exercise both rink games, an online result, records, rematches, disconnection and return to the village. It starts its own local server on port 3072. Set `NEST_TEST_URL` for a different local Vite development port.
+
 ## Northstar Games and homes
 
 **Pine Meadow** is the house-building district west of West Lane. The numbered signs mark 24 plots across seven streets. See the [street view](docs/Pine-Meadow.jpg) and [west gate](docs/Pine-Meadow-Lanes.jpg) with 24 test homes. Walk through the timber arch or travel by map. Each house snaps to the center of a plot so the lanes stay open. Homes saved before this expansion can be renovated in place. All moves and new homes use the meadow.
@@ -146,7 +174,7 @@ For browser checks, run the development server on port 5181 and use Chrome. Run 
 
 ## Northstar Park
 
-The three summit lodges at Northstar lead into the same snowy park. Each one drops you near its own station. Walk along the stars with **WASD**, run with **Shift**, jump with **Space** and drag to look around. Use the station buttons to travel quickly. Press **F** at a gate to play solo, including offline. Press **Esc** to return to the park, then **Esc** again to return to the village.
+The three summit lodges at Northstar lead into the same snowy park. Each one drops you near its own station. Walk along the stars with **WASD**, run with **Shift**, jump with **Space** and drag to look around. Use the station buttons to travel quickly. Tap the highlighted play button or press **F** to start the selected sport solo, including offline. Press **Esc** to return to the park, then **Esc** again to return to the village.
 
 ![The three Northstar stations under the gondolas](docs/Northstar-Park.jpg)
 
@@ -168,9 +196,9 @@ Run `node --test tools/matches.test.mjs` for the match rules. With Vite on port 
 
 Each completed game earns two to eight timber for building. Play again or switch sports from the results screen.
 
-- **Bowling** offers five frames. Use **1**, **2** or **3** to choose a ball. Slide with the pointer or **A/D** and press **Space** to set your stance. Aim separately and use **Q/E** to curve the throw. Hold **Space** and release in the gold band. On touch, tap to position, drag for hook and tap to start and stop the power meter. The gold headpin is worth 15 extra in frames three and five.
-- **Archery** gives you three arrows at each distance. Pop lanterns at 16 m, track the reindeer or pine cones at 22 m and aim for the ornament above the swinging target at 28 m. Release when the sight turns gold for a 20% bonus. Hits worth at least seven build a multiplier up to ×4.
-- **Skiing** starts with three hearts. Use **A/D** to steer, **W** to tuck and **S** to brake. Weave through gates to charge a 3.5 second boost, then press **Shift** or right-click to smash through logs and rocks. Press **Space** to jump and again in the air to flip, or press **A/D** to spin. Cocoa restores a heart. Distance, stars, gates, close calls and tricks all count toward your score.
+- **Bowling** offers five frames. Use **1**, **2** or **3** to choose a ball. Slide with the pointer or **A/D** and press **Space** to set your stance. Aim separately and use **Q/E** to curve the throw. Follow the dotted guide and adjust for the lane pull. The arrow under the pin diagram turns gold when lined up with the pocket. Press **Backspace** to reset your stance. Hold **Space** and release in the gold band. On touch, tap to position, drag for hook and tap to start and stop the power meter. The gold headpin is worth 15 extra in frames three and five.
+- **Archery** gives you three arrows at each distance. Pop lanterns at 16 m, track the reindeer or pine cones at 22 m and aim for the ornament above the swinging target at 28 m. The hollow diamond predicts where the arrow will land. Lead moving targets. Release when the sight turns gold for a 20% bonus. Hits worth at least seven build a multiplier up to ×4.
+- **Skiing** starts with three hearts. Use **A/D** to steer, **W** to tuck and **S** to brake. Weave through gates to charge a 3.5 second boost, then press **Shift** or right-click to smash through logs and rocks. Press **Space** to jump and again in the air to flip, or press **A/D** to spin. Cocoa restores a heart. Distance, stars, gates, close calls and tricks all count toward your score. Cross 450 m to save a split. A lantern follows your fastest line on later attempts, and the run continues beyond the gate.
 
 All three activities sync personal bests to the shared village leaderboards (with offline local fallback) so friends can compete.
 
@@ -277,7 +305,7 @@ Sending requires the shared server. If sending fails, the form keeps the draft u
 
 Visit **Lookout** and sit on the bench beside Machi to start the fireworks. Everyone outside sees the same 26-second show. The server sends the start time and wish colors to visitors who join partway through. Take an empty seat for the cinematic view. Walking, standing up or dragging the camera gives you control again. The show continues for everyone else. With reduced motion enabled, the sky shows a still view of the finale.
 
-Colors from shared wishes travel across the rooftops. On December 31 and January 1, the Wishing Tree offers a shortcut to the bench. Sitting works year-round, even if the tree is empty or the visitor has never started Lantern Night.
+Colors from shared wishes travel across the rooftops. From December 31 through January 4, the Wishing Tree offers a shortcut to the bench. Sitting works year-round, even if the tree is empty or the visitor has never started Lantern Night.
 
 Run `node tools/wishes.cjs` with Vite on port 5194 and Chrome installed to test two browsers against an isolated temporary server. Set `NEST_TEST_URL` for another local Vite port. Add `--show` or `--show --phone` to capture the sequence at the Lookout. Use `--portraits --phone` to test finding and keeping the five portraits.
 

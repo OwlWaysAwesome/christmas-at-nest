@@ -1,3 +1,4 @@
+import { festival } from './cup/passport';
 import { newYear, holidayShortcut } from './newYear';
 import { wishReader } from './wishReader';
 import {midnight} from './midnight';
@@ -535,7 +536,7 @@ export function runGame(
     if (hasUnlockedAudio) return;
     hasUnlockedAudio = true;
     if (
-      (event.target instanceof Element && event.target.closest('#sound, #gSound')) ||
+      (event.target instanceof Element && event.target.closest('#sound, #gSound, #northstar [data-act=sound]')) ||
       (event instanceof KeyboardEvent && event.code === 'KeyM')
     )
       return;
@@ -965,7 +966,9 @@ export function runGame(
     setActiveWanderer(sess.characterId);
     if (sess.offline) void refreshWishes();
     const directActivity = new URLSearchParams(location.search).get('activity');
-    if (
+    if (directActivity === 'Northstar' || directActivity === 'hockey' || directActivity === 'rush') {
+      void enterCup(directActivity === 'Northstar' ? undefined : directActivity);
+    } else if (
       directActivity === 'Bowling' ||
       directActivity === 'Archery' ||
       directActivity === 'Skiing'
@@ -3294,10 +3297,127 @@ export function runGame(
   };
   let venues:
     Awaited<ReturnType<typeof import('./games/district').createActivityVenues>> | undefined;
+  let cup: ReturnType<typeof import('./cup').openCup> | undefined;
+  let openingCup = false;
+  const cupButton = el('cupBtn');
+  cupButton.toggleAttribute('data-festival', festival() && !hudHidden);
+  cupButton.onclick = () => void enterCup();
+  window.addEventListener('keydown', (e) => {
+    if (
+      e.code !== 'KeyO' ||
+      e.repeat ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement ||
+      venues?.active ||
+      document.querySelector('dialog[open]')
+    )
+      return;
+    void enterCup();
+  });
+  async function enterCup(initial?: 'rush' | 'hockey') {
+    if (cup || openingCup || enteringVenue || document.querySelector('dialog[open]')) return;
+    if (
+      !venues?.active &&
+      (games.active ||
+        cafe.active ||
+        builder.active ||
+        range.busy ||
+        photographing ||
+        fireworks.watching ||
+        shopsView.active ||
+        builder.room)
+    ) {
+      toast('Finish this activity to enter Northstar.');
+      return;
+    }
+    openingCup = true;
+    try {
+      const { openCup } = await import('./cup');
+      if (
+        document.querySelector('dialog[open]') ||
+        enteringVenue ||
+        (venues?.active && !venues.canOpenCup)
+      )
+        return;
+      input.release();
+      velocity.set(0, 0);
+      stopPair();
+      snow.cancel();
+      orbit.enabled = false;
+      if (venues?.active) venues.suspend();
+      else {
+        const { x, y, z } = localActor.root.position;
+        net.sendState(
+          {
+            x,
+            y,
+            z,
+            yaw: localActor.root.rotation.y,
+            vx: 0,
+            vz: 0,
+            action: 'idle',
+            seat: seatedId,
+            inside: inside(),
+            room: playerRoom(),
+            busy: true,
+          },
+          undefined,
+          true,
+        );
+      }
+      cupButton.removeAttribute('data-festival');
+      cup = openCup(
+        {
+          net,
+          audio,
+          grant(n) {
+            builder.spendAndRefund({ timber: n }, true);
+            remember('Ananya', 'You finished a match on Northstar ice.');
+          },
+          exit(next) {
+            cup = undefined;
+            input.release();
+            orbit.enabled = !venues?.active;
+            if (next === 'fireworks') {
+              if (venues?.active) venues.exitToVillage();
+              travel('overlook');
+              const seat = valley.seats.find(
+                (s) =>
+                  s.zone === 'overlook' &&
+                  ![...remoteAvatars.values()].some((v) => v.target.seat === s.id),
+              );
+              if (seat) {
+                seatedId = seat.id;
+                yaw = seat.yaw;
+                localActor.step(0, seat.x, seat.z, yaw, 0, true);
+                fireworks.start(reader.wishes, reduce.matches, seat);
+                framing = 1;
+                focusBias.set(0, 0.52, -6.45);
+                setOrbit(15.6, 1.306, 0, camera.aspect < 1 ? 63 : 49, true);
+              } else toast('The bench is full. Enjoy the show from here.');
+            } else if (next) {
+              if (venues?.active) venues.switchSport(next);
+              else void enterCottageActivity(next);
+            }
+          },
+        },
+        initial,
+      );
+    } catch (error) {
+      orbit.enabled = !venues?.active;
+      console.error(error);
+      toast('Could not open the Cup. Try again.');
+    } finally {
+      openingCup = false;
+    }
+  }
   let enteringVenue = false;
   let doorCooldown = 0;
   async function enterCottageActivity(activity: CottageActivity) {
-    if (enteringVenue || venues?.active) return;
+    if (cup || enteringVenue || venues?.active) return;
     resetPlay();
     stopPair();
     snow.cancel();
@@ -3341,6 +3461,7 @@ export function runGame(
           builder.spendAndRefund({ timber: count }, true);
           remember('Ananya', 'You finished a round at Games Park.');
         },
+        () => void enterCup(),
       );
       input.release();
       if (document.querySelector('dialog[open]')) return;
@@ -4294,6 +4415,10 @@ export function runGame(
 
   const valleySnow = stage.scene.getObjectByName('Valley snowfall');
   function update(dt: number) {
+    if (cup) {
+      cup.update(dt);
+      return false;
+    }
     if (venues?.active) {
       venues.update(dt);
       return false;
@@ -5229,6 +5354,7 @@ export function runGame(
           snapBoom = true;
           setOrbit(indoor ? 3.05 : 6.2, 1.16, angle, 57, false);
         },
+        cup: cup?.status,
         games: venues?.active ? venues.status : null,
         cafe: cafe.status,
         gaze: gestures.status(localActor),
@@ -5338,5 +5464,10 @@ export function runGame(
 
   view(director.getViewMode());
   if (!fixedCamera) travel('cottage');
-  return { update, present, view, toast, initOpenWorld, openCardReader, openWishingModal };
+  return {
+    update, present, view, toast, initOpenWorld, openCardReader, openWishingModal,
+    get staticView() {
+      return !!cup || menu().open || nameDialog.open || !!venues?.paused;
+    },
+  };
 }

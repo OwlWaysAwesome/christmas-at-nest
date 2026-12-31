@@ -180,11 +180,54 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     opacity: 0.42,
     depthWrite: false,
   });
-  for (let i = 1; i <= 23; i++) {
-    const mDot = new T.Mesh(new T.CircleGeometry(0.038, 14).rotateX(-PI / 2), chalkMat);
-    mDot.position.set(0, DECK + 0.008, -i * 0.69);
-    aimGroup.add(mDot);
+  const dots = new T.InstancedMesh(new T.CircleGeometry(0.045, 12).rotateX(-PI / 2), chalkMat, 23);
+  dots.frustumCulled = false;
+  aimGroup.add(dots);
+  const stamp = new T.Matrix4();
+  const rackUI = document.getElementById('vRack')!;
+  const marker = rackUI.querySelector('i')!;
+  const leftPins = rackUI.querySelector('b')!;
+  const discs = PIN_RACK.map(([x, z]) => {
+    const pin = document.createElement('span');
+    pin.style.left = 50 + x * 39 + '%';
+    pin.style.top = 12 + (z - HEAD_PIN_Z + 1.35) * 50 + '%';
+    rackUI.firstElementChild!.append(pin);
+    return pin;
+  });
+  let lastPreview = '';
+  function preview() {
+    const curl = hookStrength();
+    const signature = stanceX + '|' + aimAngle + '|' + curl + '|' + standingBeforeRoll;
+    if (lastPreview === signature) return;
+    lastPreview = signature;
+    const side = Math.tan(aimAngle);
+    const predict = (d: number) => side * d + curl * (Math.max(0, d - 7.3) / 9.1) ** 2;
+    const x = stanceX + predict(FOUL_Z - HEAD_PIN_Z);
+    const danger = Math.abs(x) > LANE_HALF_W;
+    const linedUp = standingBeforeRoll === 10 && pocket(x);
+    marker.classList.toggle('pocket', linedUp);
+    chalkMat.color.setHex(danger ? 0xff6659 : linedUp ? 0xffc12c : 0xb1faff);
+    marker.style.left = 50 + clamp(x, -1.2, 1.2) * 39 + '%';
+    marker.classList.toggle('danger', danger);
+    for (let j = 0; j < dots.count; j++) {
+      const d = (j + 1) * 0.69;
+      dots.setMatrixAt(j, stamp.makeTranslation(predict(d), DECK + 0.015, -d));
+    }
+    dots.instanceMatrix.needsUpdate = true;
+    arrow.position.x = side * 3.2;
+    arrow.rotation.y = -aimAngle;
   }
+  function updatePins() {
+    let count = 0;
+    pins.forEach((p, i) => {
+      const standing = p.standing && p.body.quaternion.vmult(up).y > 0.78;
+      discs[i].classList.toggle('down', !standing);
+      if (standing) count++;
+    });
+    const text = count + ' left';
+    if (leftPins.textContent !== text) leftPins.textContent = text;
+  }
+  const up = new C.Vec3(0, 1, 0);
   const arrow = mesh(
     aimGroup,
     new T.ConeGeometry(0.16, 0.46, 3).rotateX(-PI / 2),
@@ -295,7 +338,12 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     golden = false,
     streak = 0,
     dragStart: number | undefined;
-  const hookStrength = (index = selection) => [0.21, 1.22, 0.55][index] * hook;
+  // Hand-planed maple lanes pull differently on the dry back half.
+  // Identical frame patterns for every competitor, with the net curve
+  // visible on both the lane and the pin map before release.
+  const drift = () => [0, 0.34, -0.46, 0.56, -0.64][roundIdx];
+  const hookStrength = (index = selection) => drift() + [0.21, 1.22, 0.55][index] * hook;
+  const pocket = (x: number) => Math.abs(Math.abs(x) - 0.15) < 0.115;
   const goldRound = () =>
     [2, 4].includes(roundIdx) && bonus < (roundIdx === 2 ? 15 : 30) && !golden;
   function choose(i: number) {
@@ -314,7 +362,9 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         e.body.velocity.z -= 3;
         e.body.angularVelocity.x -= 6;
       }
-      if (perfect || selection === 2)
+      const throughPocket = standingBeforeRoll === 10 && pocket(ballBody.position.x);
+      if (throughPocket) ctx.note('Pocket hit!', 'mint');
+      if ((perfect && throughPocket) || (selection === 2 && Math.abs(ballBody.position.x) < 0.36))
         for (const p of pins)
           if (p.standing && Math.abs(p.body.position.x - ballBody.position.x) < 0.77) {
             p.body.velocity.x += Math.sign(p.x || 0.1) * 1.56;
@@ -588,6 +638,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     dragStart = undefined;
     if (fresh && rollInRound === 0) golden = false;
     pins[0].model.material = goldRound() ? goldPin : pinMat;
+    discs[0].classList.toggle('gold', goldRound());
     firstHit = false;
     tallied = false;
     holding = false;
@@ -613,6 +664,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
       world.addBody(p.body);
     }
     standingBeforeRoll = count;
+    updatePins();
     syncPins();
   }
 
@@ -757,6 +809,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     }
     const { total } = computeBowlingScore(frames);
     mode = 'roam';
+    rackUI.hidden = true;
     ballMesh.visible = ballShade.visible = aimGroup.visible = false;
     ctx.finish(
       total + bonus,
@@ -788,6 +841,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     ctx.player.setVisible(true);
     if (mode === 'roam') return;
     mode = 'roam';
+    rackUI.hidden = true;
     holding = false;
     rollTime = -1;
     ballMesh.visible = ballShade.visible = aimGroup.visible = false;
@@ -802,6 +856,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
 
   function enter() {
     mode = 'roam';
+    rackUI.hidden = true;
     resetRack(true);
     ballMesh.visible = ballShade.visible = aimGroup.visible = false;
     frames = [];
@@ -810,6 +865,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
   }
   function leave() {
     mode = 'roam';
+    rackUI.hidden = true;
     holding = false;
     rollTime = -1;
     aimGroup.visible = false;
@@ -831,6 +887,12 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
     startActivity,
     key(code) {
       if (rollTime >= 0) return;
+      if (code === 'Backspace' && beat > 0) {
+        beat = 0;
+        holding = false;
+        hook = aimAngle = charge = 0;
+        return;
+      }
       if (/^Digit[123]$/.test(code)) choose(Number(code.slice(-1)) - 1);
       if (beat === 1 && (code === 'KeyQ' || code === 'KeyE'))
         hook = clamp(hook + (code === 'KeyQ' ? -0.2 : 0.2), -1, 1);
@@ -976,11 +1038,10 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
       if (match.self?.done) ballMesh.visible = ballShade.visible = false;
       aimGroup.visible = !waiting && rollTime < 0;
       aimGroup.position.set(stanceX, 0, FOUL_Z);
-      aimGroup.rotation.y = -aimAngle;
-      aimGroup.children.forEach(
-        (dot) =>
-          (dot.position.x = hookStrength() * (Math.max(0, -dot.position.z - 7.3) / 9.1) ** 2),
-      );
+      rackUI.hidden = waiting || match.staging;
+      marker.hidden = rollTime >= 0;
+      if (aimGroup.visible) preview();
+      if (impact >= 0) updatePins();
       goldPin.emissiveIntensity = 0.72 + 0.28 * sin(elapsed * 5);
       ballMat.color.setHex(rackColors[selection]);
       ballMat.emissive.setHex(perfect || streak ? 0xa74105 : 0);
@@ -1027,7 +1088,17 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
                 : 'A/D to move · Space to set position'
               : beat === 1
                 ? aimHint + ' · ' + Math.round(hook * 100) + '%'
-                : 'Release in the gold',
+                : power >= 0.85 && power <= 0.95
+                  ? 'Release now!'
+                  : 'Release in the gold',
+        sweet: holding && power >= 0.85 && power <= 0.95,
+        tactics:
+          !waiting && rollTime < 0
+            ? beat === 0 && roundIdx === 0
+              ? 'Choose a ball · 1 fast / 2 curve / 3 heavy'
+              : (drift() ? 'Lane pulls ' + (drift() > 0 ? 'right' : 'left') : 'Straight lane') +
+                (standingBeforeRoll === 10 ? ' · Aim for a gold arrow' : ' · Pick up the spare')
+            : undefined,
         power: rollTime < 0 && holding ? power : undefined,
       });
       if (waiting) return;
@@ -1050,6 +1121,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         score: computeBowlingScore(frames).total + bonus,
         beat,
         hook,
+        drift: drift(),
         stanceX,
         aimAngle,
         selection,
@@ -1057,6 +1129,7 @@ export function createBowlingVenue(ctx: VenueContext): Venue {
         perfect,
         bonus,
         streak,
+        standing: pins.filter((p) => p.standing).length,
         player: ctx.player.root.position.toArray(),
       };
     },

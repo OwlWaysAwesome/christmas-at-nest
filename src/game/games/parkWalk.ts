@@ -357,7 +357,7 @@ export function parkWalk(
     people(dt);
     const near = Math.abs(pos.x - centres[station]) < 9.1 && pos.z < 6.8;
     ctx.hud({
-      prompt: near && !offer ? 'Play ' + station + (touch ? '' : ' · F') : null,
+      prompt: !offer && chat.hidden ? 'Play ' + station + (touch ? '' : ' · F') : null,
       hint:
         near || offer
           ? ''
@@ -388,7 +388,7 @@ export function parkWalk(
       sentPlaying === playing &&
       (playing ||
         (action === sentAction && !lift && Math.hypot(pos.x - sentX, pos.z - sentZ) < 0.002));
-    if (!net.connected || now - last < (still ? 600 : 60)) return;
+    if (!net.connected || (sentPlaying === playing && now - last < (still ? 600 : 60))) return;
     last = now;
     sentX = pos.x;
     sentZ = pos.z;

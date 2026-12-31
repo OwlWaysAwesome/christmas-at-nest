@@ -1,3 +1,4 @@
+import { festival } from './cup/passport';
 import * as T from 'three';
 import { showSeconds } from '../../server/lookout.mjs';
 
@@ -102,9 +103,13 @@ export function score(palette: string[]) {
   shell(18.74, 0, 30, -33, 12, mint);
   shell(19.35, 0, 29, -31, 9, amber, 'star');
   shell(20.62, 0, 34, -39, 18, rose, 'ring');
-  shell(21.05, 0, 29, -33, 15, ice);
-  shell(21.34, 0, 31, -33, 19, amber, 'willow');
-  shell(21.85, 0, 26, -25, 7, amber);
+  if (festival()) {
+    shell(21.32, 0, 46, -33, 9, ice, 'star');
+  } else {
+    shell(21.05, 0, 29, -33, 15, ice);
+    shell(21.34, 0, 31, -33, 19, amber, 'willow');
+    shell(21.85, 0, 26, -25, 7, amber);
+  }
   return shells.sort((a, b) => a.at - b.at);
 }
 
@@ -192,6 +197,71 @@ export function makeDisplay(shells: Shell[], mobile: boolean) {
       }
     }
   }
+  // The same point buffer draws a brief constellation over the lodge. Each
+  // numeral rises out of a separate burst, holds, then falls away as embers.
+  if (festival()) {
+    const two = [
+      [0, 1],
+      [0.6, 0],
+      [3.4, 0],
+      [4, 1],
+      [4, 2.1],
+      [0, 5.2],
+      [0, 6],
+      [4, 6],
+    ];
+    const zero = [
+      [0, 1],
+      [0.8, 0],
+      [3.2, 0],
+      [4, 1],
+      [4, 5],
+      [3.2, 6],
+      [0.8, 6],
+      [0, 5],
+      [0, 1],
+    ];
+    const seven = [
+      [0, 0],
+      [4, 0],
+      [4, 0.7],
+      [1.2, 6],
+    ];
+    [two, zero, two, seven].forEach((points, index) => {
+      for (let j = 1; j < points.length; j++) {
+        const [ax, ay] = points[j - 1],
+          [bx, by] = points[j];
+        const n = Math.ceil(Math.hypot(bx - ax, by - ay) * 3.6);
+        for (let k = 0; k < n; k++) {
+          const x = (ax + ((bx - ax) * k) / n - 2) * 1.44;
+          const y = (3 - ay - ((by - ay) * k) / n) * 1.44;
+          const at = 20.72 + 0.12 * index + rand() * 0.22;
+          const shell: Shell = {
+            x: (index - 1.5) * 8.45,
+            y: 23,
+            z: -19,
+            at,
+            radius: 1,
+            shape: 'star',
+            color: gold,
+          };
+          particle(
+            sparks,
+            shell,
+            x,
+            y,
+            0,
+            rand() < 0.24 ? silver : gold,
+            at,
+            24.9 - at,
+            1.11,
+            6,
+            rand(),
+          );
+        }
+      }
+    });
+  }
   const uniforms = { age: { value: 0 }, aspect: { value: 1 }, height: { value: 1 } };
   const path = `
     uniform float age, aspect, height;
@@ -207,6 +277,12 @@ export function makeDisplay(shells: Shell[], mobile: boolean) {
       center.x *= 1.-.46*narrow;
       // Stack the uppermost shells higher in portrait.
       if(origin.y>40.) center.y+=narrow*17.;
+      if(kind==6.){
+        float settle=smoothstep(.0,.86,dt);
+        float drop=max(dt-life+.95,0.);
+        center.x=origin.x*scale;
+        return center+velocity*scale*settle+vec3((phase-.5)*drop*2.,-3.*drop*drop+.06*sin(phase*52.+dt*3.),0.);
+      }
       if(kind==1.){
         float k=clamp(dt/life,0.,1.);
         vec3 launch=vec3(center.x*.62,4.,-15.);
@@ -237,6 +313,7 @@ export function makeDisplay(shells: Shell[], mobile: boolean) {
       if(kind==3.) power=3.*exp(-5.*u);
       if(kind==5.) power*=glitter*glitter*smoothstep(.18,.52,u);
       if(kind==4.) power*=glitter;
+      if(kind==6.) power=1.55*glitter*smoothstep(.32,.82,t)*(1.-smoothstep(.78,1.,u));
       return true;
     }
   `;
