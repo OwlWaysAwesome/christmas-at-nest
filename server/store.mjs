@@ -1,4 +1,5 @@
 import { openTree, privateArchive } from './wishArchive.mjs';
+import { openVillageState, villageArchive } from './villageArchive.mjs';
 import { migrateBuild } from './plan.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -69,33 +70,41 @@ export async function createStore() {
   }
 
   const archive = process.env.BLOB_READ_WRITE_TOKEN ? privateArchive : null;
+  const vArchive = process.env.BLOB_READ_WRITE_TOKEN ? villageArchive : null;
   if (process.env.RENDER_SERVICE_NAME === 'christmas-at-nest-server' && !archive) {
     throw new Error('Missing private wish archive configuration');
   }
   const addWish = await openTree(state, saveSync, archive);
+  const updateVillage = await openVillageState(state, saveSync, vArchive);
   return {
     archived: !!archive,
+    villageArchived: !!vArchive,
     addWish,
     getClaim(uid) {
       return state.claims[uid] ?? null;
     },
     setClaim(uid, claim) {
-      state.claims[uid] = claim;
-      saveSync();
+      return updateVillage((draft) => {
+        draft.claims[uid] = claim;
+        return { changed: true, value: claim };
+      });
     },
     renamePlayer(uid, displayName) {
-      const claim = state.claims[uid];
-      if (!claim || claim.displayName === displayName) return;
-      claim.displayName = displayName;
-      scheduleSave();
+      return updateVillage((draft) => {
+        const claim = draft.claims[uid];
+        if (!claim || claim.displayName === displayName) {
+          return { changed: false, value: false };
+        }
+        claim.displayName = displayName;
+        return { changed: true, value: true };
+      });
     },
     deleteClaim(uid) {
-      if (state.claims[uid]) {
-        delete state.claims[uid];
-        saveSync();
-        return true;
-      }
-      return false;
+      return updateVillage((draft) => {
+        if (!draft.claims[uid]) return { changed: false, value: false };
+        delete draft.claims[uid];
+        return { changed: true, value: true };
+      });
     },
     getAllClaimsSummary() {
       return Object.entries(state.claims).map(([uid, c]) => ({
@@ -115,45 +124,54 @@ export async function createStore() {
       return state.leaderboards;
     },
     recordScore(sport, entry) {
-      if (!state.leaderboards[sport]) return null;
-      const list = state.leaderboards[sport];
-      const existing = list.find((e) => e.id === entry.id);
-      let isRecord = false;
-      if (existing) {
-        existing.name = entry.name;
-        if (entry.score > existing.score) {
-          existing.score = entry.score;
-          existing.updatedAt = entry.updatedAt;
+      return updateVillage((draft) => {
+        if (!draft.leaderboards[sport]) return { changed: false, value: null };
+        const list = draft.leaderboards[sport];
+        const existing = list.find((e) => e.id === entry.id);
+        let isRecord = false;
+        let changed = false;
+        if (existing) {
+          if (existing.name !== entry.name) {
+            existing.name = entry.name;
+            changed = true;
+          }
+          if (entry.score > existing.score) {
+            existing.score = entry.score;
+            existing.updatedAt = entry.updatedAt;
+            isRecord = true;
+            changed = true;
+          }
+        } else {
+          list.push(entry);
           isRecord = true;
+          changed = true;
         }
-      } else {
-        list.push(entry);
-        isRecord = true;
-      }
-      list.sort((a, b) => b.score - a.score);
-      if (list.length > 25) list.length = 25;
-      saveSync();
-      return { isRecord, list: list.slice(0, 12) };
+        list.sort((a, b) => b.score - a.score);
+        if (list.length > 25) list.length = 25;
+        return { changed, value: { isRecord, list: list.slice(0, 12) } };
+      });
     },
     getBuilds() {
       return state.builds;
     },
     saveBuild(item) {
-      const index = state.builds.findIndex(b => b.id === item.id);
-      if (index === -1) state.builds.push(item);
-      else state.builds[index] = item;
-      saveSync();
-      return item;
+      return updateVillage((draft) => {
+        const index = draft.builds.findIndex((b) => b.id === item.id);
+        if (index === -1) draft.builds.push(item);
+        else draft.builds[index] = item;
+        return { changed: true, value: item };
+      });
     },
     removeBuild(id, ownerId) {
-      const idx = state.builds.findIndex((b) => b.id === id);
-      if (idx < 0) return null;
-      if (!ownerId || state.builds[idx].ownerId !== ownerId) {
-        return { forbidden: true };
-      }
-      const [removed] = state.builds.splice(idx, 1);
-      saveSync();
-      return { removed };
+      return updateVillage((draft) => {
+        const idx = draft.builds.findIndex((b) => b.id === id);
+        if (idx < 0) return { changed: false, value: null };
+        if (!ownerId || draft.builds[idx].ownerId !== ownerId) {
+          return { changed: false, value: { forbidden: true } };
+        }
+        const [removed] = draft.builds.splice(idx, 1);
+        return { changed: true, value: { removed } };
+      });
     },
     flush() {
       if (flushTimer) {
