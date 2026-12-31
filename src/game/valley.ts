@@ -1,7 +1,8 @@
+import { hosts, type Keeper } from './lanternNight';
 import { stations } from '../../server/range.mjs';
 import { createBonfireFlameMesh } from '../world/flame';
 import { firLayer } from '../world/fir';
-import { postSites, streamX } from './layout';
+import { landmarks, postSites, streamX } from './layout';
 import { part, palette, box, bake, lamp, puff, mesh, haze, starShape } from '../world/timber';
 import { createBeveledBoxGeometry, createSculptedRockGeometry } from '../stageblock/geo';
 import * as T from 'three';
@@ -45,6 +46,7 @@ export interface ValleyHandle {
   syncWishes(wishes: WishRecord[]): void;
   addWishOrnament(wish: WishRecord): T.Vector3;
   releaseLantern(x: number, y: number, z: number, colorHex?: string): void;
+  setLanterns(memories: Partial<Record<Keeper, string>>): void;
   ringBell(): void;
   pulseCrown(power: number): void;
   setBonfireWarmth(peopleCount: number): void;
@@ -859,6 +861,37 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
     box(bellArch, m.oak, side * 0.49, 2.78, 0, 1.27, 0.17, 0.26).rotation.z = -side * 0.62;
     box(bellArch, m.snow, side * 0.49, 2.9, 0, 1.31, 0.15, 0.31, 0.067).rotation.z = -side * 0.62;
   }
+  // Three little glass lanterns, visible from either approach to the bell.
+  const brass = part(bellArch);
+  const glass = new T.LatheGeometry(
+    [[0.085, -0.16], [0.15, -0.08], [0.16, 0], [0.15, 0.08], [0.085, 0.16]]
+      .map(([x, y]) => new T.Vector2(x, y)), 12,
+  );
+  const cap = new T.CylinderGeometry(0.04, 0.14, 0.09, 12);
+  const lamps = hosts.map(({ name, color }, i) => {
+    const x = (i - 1) * 0.8, y = i === 1 ? 3.54 : 2.98;
+    box(brass, m.gold, x, y - 0.18, 0, 0.22, 0.07, 0.22);
+    mesh(brass, cap, m.gold, x, y + 0.19, 0);
+    const shade = new T.MeshBasicMaterial();
+    mesh(bellArch, glass, shade, x, y, 0);
+    const halo = haze(bellArch, haloMap, x, y, 0, 1.62);
+    halo.material.color.set(color);
+    // The same glass lights up at home and on the ridge, even on a later visit.
+    const site = name === 'Dori'
+      ? part(group, landmarks.swing.x, terrainHeightAt(landmarks.swing.x, landmarks.swing.z) + 4.19, landmarks.swing.z)
+      : name === 'Chai'
+        ? part(cocoaStand, 0.05, 0.84, 3.02)
+        : part(group, landmarks.pier.x + 2.22, 1.13, landmarks.pier.z - 0.98);
+    site.name = name + '’s lantern';
+    site.scale.setScalar(name === 'Chai' ? 0.91 : 1.34);
+    mesh(site, glass, shade, 0, 0, 0);
+    mesh(site, cap, m.gold, 0, 0.19, 0);
+    box(site, m.gold, 0, -0.18, 0, 0.22, 0.07, 0.22);
+    const glow = haze(site, haloMap, 0, 0, 0, 1.62);
+    glow.material.color.set(color);
+    return { name, color, shade, halo, glow };
+  });
+  bake(brass);
   const bellPivot = new T.Group();
   bellPivot.position.set(0, 2.4, 0);
   const brassMat = new T.MeshStandardMaterial({
@@ -1028,6 +1061,13 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
     },
     addWishOrnament,
     releaseLantern,
+    setLanterns(memories) {
+      for (const { name, color, shade, halo, glow } of lamps) {
+        glow.visible = halo.visible = !!memories[name];
+        shade.color.set(halo.visible ? color : '#45536b');
+        if (halo.visible) shade.color.multiplyScalar(2.1);
+      }
+    },
     ringBell() {
       bellSwing = 1.0;
       bellWaveAge = 0;

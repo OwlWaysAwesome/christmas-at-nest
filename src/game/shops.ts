@@ -10,7 +10,7 @@ import { cottages, cottageDoorPose, type WestShop } from './layout';
 
 type Shop = (typeof cottages)[number];
 type Station = 'left' | 'back' | 'right' | 'door';
-type Action = { label: string; run: () => void };
+type Action = { label: string; run?: () => void };
 type Visit = {
   h: Shop;
   shell: T.Group;
@@ -121,8 +121,8 @@ export function shops(
         return act('Check recipe', () =>
           toast('Bake for five seconds. Take the tray out as soon as the oven bell rings.'),
         );
-      if (station === 'left' && (state.dough === 'empty' || state.dough === 'mixed'))
-        return act(state.dough === 'empty' ? 'Mix cookie dough' : 'Roll out dough', () => {
+      if (station === 'left' && state.dough === 'empty')
+        return act('Mix cookie dough', () => {
           state.dough = 'mixed';
           state.pulse = 1;
           audio.cue('woodStep');
@@ -140,9 +140,7 @@ export function shops(
           toast('Listen for the oven bell.');
         });
       if (state.dough === 'baking')
-        return act('Baking · ' + Math.ceil(5 - oven) + 's', () =>
-          toast('Almost there. Wait for the bell.'),
-        );
+        return { label: 'Baking · ' + Math.ceil(5 - oven) + 's' };
       if (state.dough === 'burnt')
         return act('Clear burnt tray', () => {
           state.dough = 'empty';
@@ -177,7 +175,7 @@ export function shops(
           state.mail = 'empty';
           service.run();
         });
-      if (station === 'left') {
+      if (station === 'left' || state.mail === 'sorted') {
         if (state.mail === 'empty')
           return act('Get a letter to stamp', () => {
             walking = 'back';
@@ -189,7 +187,7 @@ export function shops(
           toast('Stamped and ready for delivery!');
         });
       }
-      return act(state.mail === 'empty' ? 'Sort the letters' : 'Read address', () => {
+      return act('Sort the letters', () => {
         state.mail = 'sorted';
         audio.cue('gift');
         toast(
@@ -203,9 +201,9 @@ export function shops(
         state.pet = 1;
         audio.cue('pet');
       });
+    if (station === 'right' && state.feed > 0) return { label: 'Pip is eating' };
     if (station === 'right')
       return act('Feed Pip', () => {
-        if (state.feed > 0) return;
         state.feed = 1;
         state.carrots = true;
         audio.cue('pet');
@@ -215,30 +213,26 @@ export function shops(
   function choose(v: Visit): Station {
     const { h, stops } = v;
     if (position.distanceTo(stops.door) < 0.82) return 'door';
-    if (
-      position.distanceTo(stops.left) < 0.32 &&
-      h.activity === 'Bakery' &&
-      state.dough === 'mixed'
-    )
-      return 'back';
-    if (
-      position.distanceTo(stops.back) < 0.32 &&
-      h.activity === 'Post Office' &&
-      state.mail === 'sorted'
-    )
-      return 'left';
     if (Math.abs(position.x) > 0.79 && position.y < 1.39) return position.x < 0 ? 'left' : 'right';
     if (position.y < -0.22) return 'back';
     if (h.activity === 'Bakery' && state.dough === 'empty') return 'left';
     if (h.activity === 'Post Office' && state.mail !== 'empty') return 'left';
     return 'back';
   }
+  // The key and direct object taps must lead to the same physical workstation.
+  function nextStation(h: Shop, point: Station): Station {
+    if (h.activity === 'Bakery' && point === 'left' && state.dough === 'mixed') return 'back';
+    if (h.activity === 'Post Office' && point === 'back' && state.mail === 'sorted') return 'left';
+    return point;
+  }
   function option() {
     if (!current) return;
-    const point = walking ?? choose(current);
+    let point = walking ?? choose(current);
+    point = nextStation(current.h, point);
     const use = action(current.h, point);
     return {
       label: use.label,
+      waiting: !use.run,
       run: () => {
         walking = point;
       },
@@ -283,7 +277,7 @@ export function shops(
           : stop === 'right'
             ? Math.PI / 2
             : Math.PI + h.doorSide * 0.64);
-      action(h, stop).run();
+      action(h, stop).run?.();
       reach = 0.52;
     }
     const x = h.x + c * position.x + s * position.y,
@@ -351,7 +345,10 @@ export function shops(
         found = key;
       }
     }
-    if (go && found) walking = found;
+    if (go && found) {
+      const next = nextStation(h, found);
+      if (action(h, next).run) walking = next;
+    }
     return !!found;
   }
   function tick(dt: number, time: number) {

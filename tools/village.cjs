@@ -431,15 +431,12 @@ async function meetFriends(page, snap, go, key, wait) {
   await steer(0.3, -17.07);
   assert.notEqual((await state()).workshop.phase, phase);
   await steer(2.3, -16.22);
-  for (let i = 1; i <= 3; i++) {
-    await key('f');
-    await page.waitForFunction(() => !window.__nest.taskMotion);
-    assert.equal((await state()).workshop.wrapped, i);
-  }
-  await snap('wrapping', 280);
   await key('f');
-  await page.waitForFunction(() => !window.__nest.taskMotion);
-  assert.equal((await state()).workshop.wrapped, 0);
+  await page.waitForFunction(() => window.__nest.activity.delivery && !window.__nest.taskMotion);
+  assert.equal((await state()).workshop.wrapped, 3);
+  await snap('wrapping', 100);
+  await page.waitForFunction(() => !window.__nest.workshop.wrapped);
+  await page.click('#stopActivity');
   await steer(4.58, -17.72);
   await steer(4.9, -21.48);
   await steer(6.59, -21.58);

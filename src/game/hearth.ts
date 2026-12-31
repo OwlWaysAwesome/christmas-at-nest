@@ -110,7 +110,7 @@ export function hearth(
     a.play('Idle', 1, 0.18);
     a.step(0, back.x, back.z, a.root.rotation.y, 0, true, back.y);
   }
-  function action(a: Actor, inside: boolean): Action | undefined {
+  function action(a: Actor, inside: boolean): Action | { label: string; waiting: true } | undefined {
     const p = a.root.position,
       near = (x: number, z: number, r: number) => Math.hypot(p.x - x, p.z - z) < r;
     if (seat) {
@@ -188,9 +188,7 @@ export function hearth(
           ' · ' +
           Math.ceil((recipe === 'cookies' ? 5 : 3) - elapsed) +
           's',
-        run() {
-          toast('Wait for the bell.');
-        },
+        waiting: true,
       };
     if (stage() === 'burnt')
       return {
@@ -271,6 +269,9 @@ export function hearth(
       return carried;
     },
     snack,
+    takeCocoa() {
+      if (!carried) carried = 'chocolate';
+    },
     takeCookies() {
       if (!carried) carried = 'cookies';
     },

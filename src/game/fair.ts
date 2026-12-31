@@ -32,6 +32,7 @@ export function fair(
   open: (dlg: HTMLDialogElement) => void,
   close: (dlg: HTMLDialogElement) => void,
   burst: (x: number, y: number, z: number, count: number) => void,
+  onScore: (game: string) => void,
 ) {
   const dialog = el<HTMLDialogElement>('fair');
   const title = el('fairTitle'),
@@ -101,6 +102,7 @@ export function fair(
     start.textContent = 'Play again';
     announce(message, record ? 'New personal best!' : best ? 'Best · ' + best : '');
     if (score) {
+      onScore(games[game].title);
       audio.cue('win');
       burst(spot.x, spot.y + 2, spot.z + (game === 'curling' ? -5.7 : 1), 36);
     }

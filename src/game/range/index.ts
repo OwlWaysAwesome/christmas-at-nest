@@ -21,7 +21,7 @@ type Hooks = {
   toast: (note: string, ms?: number) => void;
   sound: (cue: 'bell' | 'rush' | 'jump' | 'gift' | 'win' | 'snowLand' | 'snowThrow') => void;
   reward: (timber: number) => void;
-  caught: () => void;
+  challenge: (memory: string) => void;
   burst: (x: number, y: number, z: number, n: number) => void;
 };
 
@@ -160,6 +160,7 @@ export function makeRange(
     if (ev.note) h.toast(ev.note + (ev.timber ? ' · +' + ev.timber : ''), 2600);
     if (ev.timber) {
       h.reward(ev.timber);
+      h.challenge('You played a match at Snow Fort.');
       h.sound('win');
     }
   }
@@ -351,6 +352,7 @@ export function makeRange(
       save();
       const prize = 1 + Math.floor(s.points / 2);
       h.reward(prize);
+      h.challenge('You crossed the finish at Sled Hill.');
       h.burst(x, y + 1, z, 38);
       h.sound('win');
       a.shade.visible = a.penumbra.visible = true;
@@ -400,7 +402,7 @@ export function makeRange(
     records.fish = { ...records.fish, [species]: Math.max(size, records.fish?.[species] || 0) };
     save();
     h.reward(rare ? 5 : 2);
-    h.caught();
+    h.challenge('You landed a ' + size + ' cm ' + species.toLowerCase() + '.');
     h.sound('win');
     art.splashFish(f.index, species, t);
     h.burst(holes[f.index][0], 2.25, holes[f.index][1], 24);

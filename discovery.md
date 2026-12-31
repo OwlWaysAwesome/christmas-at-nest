@@ -136,3 +136,24 @@ Keep the lodge steps clear for arrivals. West Lane links the cottages, café and
 Level the snow across each building and its entrance. Blend the banks into the hills, then use the same height function for walking, terrain and props. Check the routes from overhead and from the player's camera, especially where a sign, tree or roof can cover an interaction on a narrow screen.
 
 The layout tests sample the painted paths, six cottage porches, 24 home sites, rail bed and all map arrivals. Browser walks covered the lodge to Homes, Archery via the Games Park gate, the robin feeder, lakeside cocoa and the snowball toss. The market, curling and bell games were played through and checked for replay and exit.
+
+## Lantern Night
+
+Follow the candles on the painted map and the keeper's lanterns already carried through Nest. Give three residents a memory of something the visitor did, then show their lights together on the brass bell. Keep the map and the Friends journal as the two ways back to the story. A permanent list of chores would compete with the village.
+
+    Friends        brief invitation            Map   Home   Menu
+                   open village
+                   nearby action
+
+Retain Fredoka headings, Nunito 13 to 15px, twilight glass #142941 and parchment #fff2ce. Use rose #ff987d, honey #ffd387 and ice #87e2ed for the three lights. Match with names and written outcomes. Reuse the stage clock, existing mesh, camera and sound helpers. Limit the celebration to the ridge, share materials, release the camera on input, and skip automatic reframing with reduced motion. Keep directions and travel usable by touch. See docs/lantern-night.md for the audit and verification.
+
+### Finding Lantern Night on foot
+
+Let a passing comment about the night draw attention to tiny sparks in the snow. Borrow the brass and cream of Nest’s existing speech bubbles. Place one short line above its speaker, with a tail that follows the head and a named subtitle when the speaker is out of view. Give the swing rider the same voice as the other villagers. Keep the middle of the screen free of quest markers.
+
+    lodge steps      swing       pier
+                        sparks   /
+                   fork   bridge    stump
+                    bell
+
+Follow the paths over the actual bridge deck. Keep sparks low and close to the visitor, with a traveling glint or a still pattern for reduced motion. Change the lead when someone finds a different host first. Silence the trail during other activities and after the flight. Test walking, returning, waving, the early bell, touch and an entire run with the journal closed.

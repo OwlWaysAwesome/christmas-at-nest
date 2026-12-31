@@ -14,6 +14,18 @@ Walk north into the Grand Nest Lodge. The door swings inward when you approach. 
 
 Open the map to visit the shops on West Lane, skate on Mirror Lake, send an anonymous wish at the Wishing Tree, sit at the bonfire, or see the whole valley from Aurora Overlook. The stops are connected on foot. Try crossing the arched bridge and ringing the bell on the ridge.
 
+## Lantern Night
+
+Three friends light the way home for Santa. Walk out by the lodge and watch for a neighbor waving. Little sparks in the snow lead to the swing. Wander away or stop for a while and the sparks fade. They stay off for the rest of your visit unless you wave to a guide like Dori or choose a Lantern Night destination. You can still light lanterns while exploring.
+
+- **Dori** remembers play. Push her swing with **H**, dance with a friend or finish Billu’s snowman.
+- **Chai** remembers a kindness. Bring someone cocoa from the stump by the bonfire, serve a café order or deliver a letter.
+- **Ananya** remembers a challenge. Follow the six stars across the ice, catch a fish or score at the fair.
+
+Look for the matching lights on the bell at the Lookout. Once all three glow, ring it to send up the lanterns. Ring again after the flight to replay it. For a reminder or a travel shortcut, open **Friends** with **Q** or choose **Lantern Night** on the map. The journal keeps your first memory for each friend in this browser. You can visit every part of Nest without starting Lantern Night.
+
+[Experience audit and plan](docs/lantern-night.md) · [Preview the flight](docs/Lantern-Night.jpg)
+
 ## Winter discoveries
 
 Press **F** for the nearby action and **N** for the second action when it appears. On a phone, tap the matching prompts.
@@ -108,7 +120,7 @@ Open the map and select [**West Lane**](docs/West-Lane.jpg). Walk through a shop
 - [**Post Office**](docs/Post-Office.jpg) has a clock set to village time. Sort the envelopes at the back, stamp one at the left desk and take it to Billu, Chai or Billoti. Watch for an envelope above the recipient. At the ribbon table, wrap a gift for the next recipient and take it along with the letter. Each villager has a different gift.
 - [**Bunny Hut**](docs/Bunny-Hut.jpg) has a rabbit above the door. Pet Maple on the left, feed Pip at the carrot bowls and visit his burrow to take him for a walk. Return him at the burrow or the window.
 
-Shop activities and Pip’s walk last for your current session. Santa’s gift route still uses all three doorsteps.
+Shop activities and Pip’s walk last for your current session. Santa’s deliveries stay on the three porches between visits in this browser.
 
 Select **Games Park** on the map to reach Northstar. Walk along the lanterns to the wooden arch and three summit lodges. Walk up to a door to play. When you leave, you return to the porch for that sport.
 
@@ -167,11 +179,11 @@ All three activities sync personal bests to the shared village leaderboards (wit
 - Find the red bird feeder behind nestcafe on West Lane and the striped cocoa stand on the path to the skating pier. Press **F** or tap the prompt to feed the robin or sip cocoa.
 - Cross the arched bridge and follow the path east of the playground to the basket of snowballs. Stand in the gold ring and throw when the moving target lines up with the gold pointer. Light three lamps in as few throws as possible. Your best round stays in this browser.
 - Find Dori on the cedar swing between the lodge and lake. Press H to walk behind her and push. Tap H again to queue the next push. Each timed push adds height up to about 32 degrees.
-- Wind the tabletop train upstairs. At the other desk, wrap three parcels and send them to Santa.
+- Wind the tabletop train upstairs. At the other desk, pack the remaining West Lane gifts in one go.
 - Fish by the red flag on Mirror Lake. Press F to cast, wait for the float to dip, then press F again to reel in a golden sunfish and release it. Moving away cancels the cast.
 - The lake now covers 15 times its former area, with three times the width and five times the depth on the map. The wooden pier still meets the western bank.
-- Look for Santa and three reindeer silhouetted above the chimneys. Each crossing lasts 4.1 seconds. The flight starts a few seconds after the village loads and repeats about every 55 seconds of outdoor play. Ring the bell at Aurora Overlook to call the sleigh between passes.
-- Take the star-marked gifts to the left of the lodge. Visit the three glowing door markers on West Lane in any order, pressing F at each doorstep.
+- Look for Santa and three reindeer silhouetted above the chimneys. A regular crossing lasts about four seconds, with 36 seconds between passes outdoors. Ring the bell at Aurora Overlook to call the sleigh.
+- Start or resume Santa’s deliveries at the upstairs desk or the star to the left of the lodge. Visit the three glowing shop doors on West Lane in any order and press **F** at each doorstep. You can stop for a skating lap along the way.
 - Find the mound next to the snowman and press F to shape a snowball, add a face and scarf, and top it with a hat. Press F again to change its color.
 - Start the skating trail at the wooden pier. The first gold star starts the clock. Skate through all six in order. The best time is saved in this browser.
 

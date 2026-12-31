@@ -98,6 +98,7 @@ export function westLane(
   toast: (text: string, duration?: number) => void,
   cheer: (name: string, clip: string) => void,
   reduced: MediaQueryList,
+  deliveredTo: (name: string, gift: boolean) => void,
 ) {
   const pip = rabbit(root, m, shadow);
   const marker = envelope(root, m);
@@ -164,6 +165,7 @@ export function westLane(
       run() {
         carrying = false;
         delivered++;
+        deliveredTo(to, gift);
         recipient.setSpeechBubble(gift ? thanks : reply, 3.5);
         gift = false;
         cheer(to, 'Cheer');

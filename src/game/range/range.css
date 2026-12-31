@@ -122,7 +122,7 @@
     display: none;
   }
 }
-#hud:has(#rangePanel:not([hidden])) :is(#questTracker, #skipTip) {
+#hud:has(#rangePanel:not([hidden])) #skipTip {
   display: none;
 }
 @media (max-width: 780px), (max-height: 570px) {

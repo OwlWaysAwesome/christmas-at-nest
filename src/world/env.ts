@@ -1028,7 +1028,7 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
   scene.add(root);
 
   let auroraTarget = 0;
-  let auroraCurrent = 0;
+  let auroraCurrent = 0, twilightTarget = 0, twilightMix = 0;
 
   const colors = (...hex: string[]) => hex.map((v) => new THREE.Color(v));
   const skyTints: Record<string, THREE.Color[]> = {
@@ -1071,7 +1071,8 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
         scene.fog.density = inside ? 0.0045 : exteriorFogDensity;
       }
     },
-    setAuroraBoost(boost: number) {
+    setAuroraBoost(boost: number, twilight = 0) {
+      twilightTarget = twilight;
       auroraTarget = Math.max(0, Math.min(1.6, boost));
     },
     update(dt: number, elapsed: number) {
@@ -1079,7 +1080,13 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
 
       const clock = rangeTime();
       const weather = weatherAt(clock);
-      const { day, dusk, storm, phase, height, snow, cloud, aurora } = weather;
+      // A brief wash of moonlight for the bell. Keep the shared clock and weather simulation intact.
+      twilightMix = THREE.MathUtils.damp(twilightMix, twilightTarget, 5, dt);
+      const day = weather.day * (1 - twilightMix);
+      const dusk = weather.dusk * (1 - twilightMix);
+      const storm = weather.storm * (1 - twilightMix);
+      const cloud = weather.cloud * (1 - twilightMix);
+      const { phase, height, snow, aurora } = weather;
       const u = sky.material.uniforms;
       const activeAurora = Math.max(auroraCurrent, aurora);
       u.uAuroraBoost.value = activeAurora;

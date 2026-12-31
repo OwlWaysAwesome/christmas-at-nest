@@ -115,7 +115,7 @@ export interface EnvModule {
   sunDirection: THREE.Vector3;
   heightAt(x: number, z: number): number;
   setInteriorMode?(inside: boolean): void;
-  setAuroraBoost?(boost: number): void;
+  setAuroraBoost?(boost: number, twilight?: number): void;
   update(dt: number, elapsed: number): void;
   dispose(): void;
 }

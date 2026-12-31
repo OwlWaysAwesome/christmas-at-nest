@@ -140,6 +140,3 @@
     top: calc(var(--edge) + 115px);
   }
 }
-#hud[data-cafe] #questTracker {
-  display: none;
-}

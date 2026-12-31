@@ -55,6 +55,8 @@ const fs = require('node:fs');
         await check('dough', 'mixed');
         await press();
         await check('dough', 'baking');
+        await p.waitForSelector('#interactBtn:disabled');
+
         await check('dough', 'ready');
         await press();
         await check('dough', 'empty');
@@ -92,6 +94,7 @@ const fs = require('node:fs');
         await press();
         await check('delivered', 1);
         await check('gift', false);
+        assert.match(await p.evaluate(() => window.__nest.night.memories.Chai), /Billu/);
       }
       console.log(h.activity, 'passed');
     }
@@ -110,6 +113,16 @@ const fs = require('node:fs');
     await press();
     await p.waitForFunction(() => window.__nest.activity.delivery && !window.__nest.taskMotion);
     for (const [i, h] of cottages.entries()) {
+      if (i === 1) {
+        await p.click('#stopActivity');
+        await p.reload();
+        await p.waitForSelector('#hud:visible');
+        assert.equal(await p.evaluate(() => window.__nest.activity.delivered), 1);
+        await p.evaluate(() => window.__nest.place(-6.29, -9.13));
+        await label('Resume Santa’s deliveries');
+        await press();
+        await p.waitForFunction(() => window.__nest.activity.delivery && !window.__nest.taskMotion);
+      }
       await porch(h);
       await label('Leave a gift');
       await press();

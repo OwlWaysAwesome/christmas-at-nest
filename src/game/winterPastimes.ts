@@ -227,6 +227,7 @@ export function winterPastimes(
   audio: AudioModule,
   burst: (x: number, y: number, z: number, n: number) => void,
   toast: (s: string, ms?: number) => void,
+  onWin: () => void,
 ) {
   const root = part(parent);
   root.name = 'Lodge green';
@@ -396,6 +397,7 @@ export function winterPastimes(
                     localStorage.setItem('nest.snow.best', String(best));
                   } catch {}
                   finished = 6;
+                  onWin();
                   toast('All three lit! ' + throws + ' throws · Best ' + best, 2400);
                   audio.cue('win');
                 } else audio.cue('targetHit');

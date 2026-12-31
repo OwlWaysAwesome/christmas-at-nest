@@ -36,6 +36,7 @@ export function createCafe(
     name: (id: string) => string;
     reset: () => void;
     leave: () => void;
+    served: () => void;
     reward: () => void;
   },
 ) {
@@ -167,6 +168,7 @@ export function createCafe(
         audio.cue('gift');
       }
       if (working && next.last.points) {
+        h.served();
         audio.cue('win');
         if (next.served % 3 === 0) h.reward();
       }

@@ -181,10 +181,10 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
   const nearTrain = (p: T.Vector3) =>
     Math.hypot(Math.max(0, Math.abs(p.x + 3.7) - 2.46), Math.max(0, Math.abs(p.z + 17.26) - 1.46)) <
     1.68;
-  function action(p: T.Vector3) {
+  function action(p: T.Vector3, giftsLeft: number) {
     if (nearTrain(p)) return trainTime > 0 ? 'Stop the toy train' : 'Wind the toy train';
-    if (Math.hypot(p.x - 2.25, p.z + 14.4) < 2.58)
-      return wrapped === 3 ? 'Send the gifts' : 'Wrap a present';
+    if (giftsLeft && Math.hypot(p.x - 2.25, p.z + 14.4) < 2.58)
+      return 'Pack West Lane gifts';
     return null;
   }
   return {
@@ -195,18 +195,9 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
       trainTime = trainTime > 0 ? 0 : 28;
       return trainTime ? 'All aboard the Nest Express!' : 'Back at the station.';
     },
-    activate(p: T.Vector3) {
-      if (nearTrain(p)) {
-        trainTime = trainTime > 0 ? 0 : 28;
-        return trainTime ? 'All aboard the Nest Express!' : 'Back at the station.';
-      }
-      wrapped = (wrapped + 1) % 4;
+    pack(count: number) {
+      wrapped = count;
       age = 0;
-      return wrapped === 0
-        ? 'Three gifts sent to Santa’s sleigh!'
-        : wrapped === 3
-          ? 'All wrapped. Send them to Santa!'
-          : wrapped + ' of 3 gifts wrapped';
     },
     get status() {
       return { trainTime, wrapped, phase };
@@ -214,6 +205,7 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
     update(dt: number) {
       attic.update(dt);
       age += dt;
+      if (age > 1.65) wrapped = 0;
       trainTime = Math.max(0, trainTime - dt);
       if (!floor.visible) return;
       phase = (phase + 0.149 * dt * Math.min(1, trainTime * 1.5)) % 1;
@@ -225,7 +217,11 @@ export function makeWorkshop(hall: T.Group, m: Palette, shadow: T.Texture) {
       });
       parcels.forEach((g, i) => {
         g.visible = i < wrapped;
-        g.scale.setScalar(i === wrapped - 1 ? T.MathUtils.smoothstep(age, 0, 0.32) : 1);
+        if (g.visible) {
+          const start = i * 0.18;
+          g.scale.setScalar(T.MathUtils.smoothstep(age, start, start + 0.27) *
+            (1 - T.MathUtils.smoothstep(age, 1.1 + start, 1.29 + start)));
+        }
       });
     },
   };
