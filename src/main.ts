@@ -113,7 +113,7 @@ async function main(): Promise<void> {
   scene.add(cast.group);
   const sleigh = makeSleigh(ctx);
   const activities = createActivities(ctx);
-  const quests = createQuestManager(ctx);
+  const quests = createQuestManager();
   const yard = buildYard(ctx);
   const valley = buildValley(ctx, shadow);
   setBridgeHeightProvider((x, z) => builder.floor(x, z) ?? valley.bridgeDeckHeight(x, z));

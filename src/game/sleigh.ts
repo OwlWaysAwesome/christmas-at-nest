@@ -259,8 +259,8 @@ export function makeSleigh(ctx: WorldBuildContext) {
     span = 0,
     pass = 0,
     speed = 0;
-  // 2x faster sky crossing (was 8.2s)
-  const duration = 8.2 / 2;
+  let duration = 4.1;
+  let festival = false;
   function launch() {
     const camera = ctx.camera;
     camera.getWorldDirection(forward);
@@ -282,7 +282,9 @@ export function makeSleigh(ctx: WorldBuildContext) {
     path.rotation.y = Math.atan2(-forward.x, -forward.z) + (side === 1 ? 0 : Math.PI);
     // Turn Santa toward the valley in both directions.
     santa.rotation.y = side === 1 ? 0.7 : Math.PI - 0.7;
-    const scale = T.MathUtils.clamp(distance / 43, 1.04, 1.66) * (camera.aspect < 1 ? 0.84 : 1);
+    duration = festival ? 5.4 : 4.1;
+    const scale = (festival ? 2.55 : T.MathUtils.clamp(distance / 43, 1.04, 1.66)) *
+      (camera.aspect < 1 ? (festival ? 0.77 : 0.84) : 1);
     path.scale.setScalar(scale);
     span =
       (distance * Math.tan(T.MathUtils.degToRad(camera.fov * 0.5)) * camera.aspect) / scale + 14;
@@ -293,10 +295,13 @@ export function makeSleigh(ctx: WorldBuildContext) {
     side *= -1;
   }
   return {
-    request() {
-      if (!path.visible) {
-        delay = 0.25;
-      }
+    request(special = false) {
+      if (special) {
+        // A passing ambient sleigh must not swallow the bell's answer.
+        festival = true;
+        path.visible = false;
+        delay = 0;
+      } else if (!path.visible) delay = 0.25;
     },
     get status() {
       return {
@@ -304,6 +309,7 @@ export function makeSleigh(ctx: WorldBuildContext) {
         active: path.visible,
         elapsed,
         delay,
+        festival,
         altitude: path.position.y,
         speed,
         duration,
@@ -311,6 +317,7 @@ export function makeSleigh(ctx: WorldBuildContext) {
     },
     update(dt: number, hidden: boolean) {
       if (hidden) {
+        festival = false;
         if (path.visible) {
           path.visible = false;
           delay = 5;
@@ -326,6 +333,7 @@ export function makeSleigh(ctx: WorldBuildContext) {
       elapsed += dt;
       if (elapsed > duration) {
         path.visible = false;
+        festival = false;
         delay = 36;
         return;
       }

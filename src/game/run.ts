@@ -36,7 +36,10 @@ import { Encounter, specials as SPECIAL_ACTIONS, type Interaction } from './enco
 import { actionLight } from './actionLight';
 import type { createFriends } from './friends';
 import type { createActivities } from './activities';
-import type { QuestActionEvent, QuestManagerHandle } from './quests';
+import type { QuestManagerHandle } from './quests';
+import { lanternNight, hosts, renderInvitations, type Keeper } from './lanternNight';
+import { lanternWalk } from './lanternWalk';
+import { makeLanternFlight } from './lanternFlight';
 import type { makeSleigh } from './sleigh';
 import { createCameraBoom } from './followCamera';
 import {
@@ -159,7 +162,10 @@ export function runGame(
   const constrain = createCameraBoom(stage.camera);
   const lights = actionLight(yard.group);
   let encounter: Encounter | null = null;
-  const winter = winterPastimes(builder.group, audio, yard.burst, toast);
+  const night = lanternNight();
+  const flight = makeLanternFlight(valley, sleigh, audio);
+  const winter = winterPastimes(builder.group, audio, yard.burst, toast,
+    () => remember('Ananya', 'You lit all three targets at the snowball toss.'));
   let taskMotion: Handwork | ReturnType<typeof winter.start> | null = null;
   let remotePush = false;
   let snapBoom = true;
@@ -311,6 +317,7 @@ export function runGame(
     // Blend the final camera, including wall clearance and framing changes.
     // Start a fresh blend from the current view if a player changes their mind.
     const screen = stage.camera;
+    flight.frame(screen, manualOrbit || photographing || reduce.matches);
     // Open the view above the crown while the stars cross, then release it.
     if (
       ceremony.age > 3.1 &&
@@ -381,6 +388,12 @@ export function runGame(
       screen.fov = lerp(lastShot.fov, screen.fov, k);
       screen.updateProjectionMatrix();
     }
+    walk.frame(screen, dt, time, localActor.root.position,
+      hudHidden || photographing || interior || !!route || cafe.active || !!shopsView.active ||
+      builder.active || range.busy || !!playground.current || swing >= 0 || seatedId >= 0 ||
+      !!games.active || !!snow.partner || !!encounter || !!taskMotion || activities.status.skating ||
+      ceremony.isActive() || !!document.querySelector('dialog[open]') || !el('toast').hidden,
+      !!cabin.carrying);
     lastShot.position.copy(screen.position);
     lastShot.quaternion.copy(screen.quaternion);
     lastShot.fov = screen.fov;
@@ -393,7 +406,8 @@ export function runGame(
   const areas = districts(worldCtx, shadowTex);
   builder.protectSightline(valley.shelter);
   builder.protectSightline(areas.gate);
-  const fairGames = fair(areas, stage.camera, audio, openModal, closeAnyModal, yard.burst);
+  const fairGames = fair(areas, stage.camera, audio, openModal, closeAnyModal, yard.burst,
+    game => remember('Ananya', 'You scored in ' + game + '.'));
   const timberPalette = palette(worldCtx),
     fun = accessories(timberPalette),
     angelPrint = snowPrints(builder.group);
@@ -488,9 +502,6 @@ export function runGame(
   let allWishes: WishRecord[] = [];
   let selectedWishColor = '#ffd875';
   let hasUnlockedAudio = false;
-  const npcPositions = new Map<string, { pos: T.Vector3; visible: boolean; height: number }>();
-  const doriPos = friends.swing.position;
-
   const remoteAvatars = new Map<string, RemoteAvatar>();
   const controlledIds = new Set<CharacterId>(['girl_pigtails']);
 
@@ -795,7 +806,7 @@ export function runGame(
           toast(
             who + ' served you ' + (ev.kind === 'cookies' ? 'fresh cookies!' : 'hot chocolate!'),
           );
-          if (ev.kind === 'chocolate') cocoa = true;
+          if (ev.kind === 'chocolate') cabin.takeCocoa();
           else cheering = 1.8;
           say(localActor, 'Thank you!');
           audio.cue('cup');
@@ -848,7 +859,7 @@ export function runGame(
       toast,
       sound: (cue) => audio.cue(cue),
       reward: (timber) => builder.spendAndRefund({ timber }, true),
-      caught: () => notifyQuestAction('fish'),
+      challenge: memory => remember('Ananya', memory),
       burst: (x, y, z, n) => yard.burst(x, y, z, n),
       frame(r, phi, theta, dy, dz) {
         yaw = localActor.root.rotation.y;
@@ -893,6 +904,7 @@ export function runGame(
       focusBias.set(0, 2.45, -2.24);
       setOrbit(14.2, 1.35, 0, camera.aspect < 1 ? 60 : 46, true);
     },
+    served: () => remember('Chai', 'You filled a drink order at nestcafe.'),
     reward() {
       builder.spendAndRefund({ timber: 1 }, true);
       toast('Three drinks served · +1 timber');
@@ -1049,8 +1061,11 @@ export function runGame(
       firstTip.hidden = skipTip.hidden = false;
     }
   }
-  function greet(name: string) {
+  function greet(name: string, waved = false) {
     if (learning) finishTips();
+    if (night.status.celebrated && hosts.some(host => host.name === name))
+      partners.get(name)?.setSpeechBubble('I saw our lights over the lodge!', 4);
+    else walk.greet(name, localActor.root.position, !!cabin.carrying, waved);
     if (!quests.markCompleted(name)) return;
     updateQuestHud();
     const { completed, total } = quests.getCounts();
@@ -1066,46 +1081,34 @@ export function runGame(
     const countEl = document.getElementById('questCountText');
     if (countEl) countEl.textContent = `${counts.completed}/${counts.total}`;
 
-    const tracker = document.getElementById('questTracker');
-    const trackerText = document.getElementById('questTrackerText');
-    if (!tracker || !trackerText) return;
-    const tracked = quests.getTrackedQuest();
-    if (!tracked) {
-      tracker.hidden = true;
-      return;
-    }
-    tracker.hidden = false;
-    tracker.classList.toggle('ready', tracked.status === 'ready');
-    if (tracked.status === 'ready') {
-      trackerText.textContent = `${tracked.def.name} · Ready to complete`;
-    } else if (tracked.def.kind === 'deliver' && tracked.def.deliverTo) {
-      trackerText.textContent = `${tracked.def.name} · Deliver ${tracked.def.deliveryItem} to ${tracked.def.deliverTo}`;
-    } else {
-      trackerText.textContent = `${tracked.def.name} · ${tracked.def.questTitle} (${tracked.progress}/${tracked.def.goal})`;
-    }
+    const { memories, count, ready, celebrated } = night.status;
+    valley.setLanterns(memories);
+    el('mapNight').textContent = ready && !celebrated ? 'Visit the Lookout' : 'Lantern Night · ' + count + '/3';
   }
 
-  function notifyQuestAction(event: QuestActionEvent, count = 1) {
-    const { completedAny, updated } = quests.recordAction(event, count);
-    if (updated.length === 0) return;
+  const walk = lanternWalk(valley, npcWorldPos, () => night.status, reduce, (name) => {
+    if (name === 'Dori') friends.swing.greet();
+    else if (!playmates.riding(name)) emoteCharacter(name, 'Wave', 1.6);
+  });
+  function remember(name: Keeper, memory: string) {
+    if (!night.light(name, memory)) return;
     updateQuestHud();
-    if (completedAny) {
-      const readyOne = updated.find((q) => quests.getStatus(q.name) === 'ready');
-      if (readyOne) {
-        quests.completeQuest(readyOne.name);
-        updateQuestHud();
-        audio.cue('win');
-        const p = localActor.root.position;
-        yard.burst(p.x, p.y + 1.3, p.z, 26);
-        toast(`Completed · ${readyOne.questTitle}`, 2600);
-      }
+    walk.progress(name);
+    const pos = localActor.root.position;
+    if (!inside() && !venues?.active && !cafe.active && !shopsView.active && !builder.room) {
+      const color = hosts.find(h => h.name === name)!.color;
+      if (!reduce.matches) valley.releaseLantern(pos.x, pos.y + 0.9, pos.z, color);
     }
   }
 
   const partners = new Map(
     [...cast.npcActors, ...friends.workers].map(({ name, actor }) => [name, actor]),
   );
-  const lane = westLane(yard.group, timberPalette, shadowTex, audio, cabin, partners, toast, emoteCharacter, reduce);
+  const lane = westLane(yard.group, timberPalette, shadowTex, audio, cabin, partners, toast,
+    emoteCharacter, reduce, (name, gift) => {
+      if (quests.markCompleted(name)) updateQuestHud();
+      remember('Chai', 'You brought ' + name + (gift ? ' a gift and a letter.' : ' a letter.'));
+    });
   const shopsView = shops(
     cottage, timberPalette, shadowTex, worldCtx.pbr.warmHaloMap, audio, cabin, lane,
     () => localActor, toast, (h, entering) => {
@@ -1137,7 +1140,8 @@ export function runGame(
     waving = warming = cheering = wishingAnim = moveHoldTime = runBlend = 0;
     const friend = partners.get(name);
     encounter = new Encounter(name, kind, localActor, friend, friends.swing, (point) => {
-      if (kind === 'push') notifyQuestAction('push_dori');
+      if (kind === 'push') remember('Dori', 'You sent Dori soaring on the cedar swing.');
+      if (kind === 'dance' || kind === 'twirl') remember('Dori', 'You danced with ' + name + '.');
       greet(name);
       if (kind === 'pet') {
         cast.petKitten();
@@ -1179,7 +1183,8 @@ export function runGame(
   }
 
   function npcWorldPos(name: string): T.Vector3 {
-    return npcPositions.get(name)?.pos ?? localActor.root.position;
+    if (name === 'Dori') return friends.swing.position;
+    return partners.get(name)?.root.position ?? localActor.root.position;
   }
 
   function faceCharacter(name: string) {
@@ -1206,7 +1211,7 @@ export function runGame(
     audio.cue('wave');
 
     net.sendEvent('wave', { x: pos.x, y: pos.y, z: pos.z });
-    greet(name);
+    greet(name, true);
   }
 
   function doNpcHug(name: string) {
@@ -1274,7 +1279,17 @@ export function runGame(
             ' met. ' +
             (coarse.matches ? 'Tap the hand to wave.' : 'Press F to wave.');
     }
-    body.innerHTML = '';
+    body.replaceChildren();
+    renderInvitations(el('lanternNight'), night.status, (destination, message) => {
+      closeAnyModal(questModal());
+      if (learning) finishTips();
+      travel(destination, undefined, true);
+      if (destination === 'cottage') {
+        message = coarse.matches ? 'Tap the swing icon to give Dori a push.' : 'Press H to push Dori. Press again to go higher.';
+      }
+      if (destination === 'bonfire' && cabin.carrying) message = 'Bring what you’re carrying to a friend by the fire.';
+      toast(message, 4600);
+    });
 
     const groups: Array<{ title: string; items: typeof quests.defs }> = [
       {
@@ -1342,12 +1357,12 @@ export function runGame(
       renderQuestJournal();
       audio.cue('card');
       openModal(questModal());
+      questModal().scrollTop = 0;
     }
   }
 
   function openCardReader() {
     audio.cue('card');
-    notifyQuestAction('card');
     openModal(cardModal());
   }
 
@@ -1377,7 +1392,6 @@ export function runGame(
 
   async function openWishingModal() {
     audio.cue('card');
-    notifyQuestAction('wish_visit');
     allWishes = await net.fetchWishes();
     valley.syncWishes(allWishes);
     updateWishCountBadge();
@@ -1409,6 +1423,11 @@ export function runGame(
     }
   });
   updateQuestHud();
+  el('mapNight').onclick = () => {
+    closeAnyModal(mapModal());
+    if (night.status.ready && !night.status.celebrated) travel('overlook', undefined, true);
+    else toggleQuestJournal();
+  };
   document.getElementById('closeCard')?.addEventListener('click', () => closeAnyModal(cardModal()));
   cardModal().oncancel = (e) => {
     e.preventDefault();
@@ -1521,6 +1540,7 @@ export function runGame(
       | 'photo';
     label: string;
     run?: () => void;
+    waiting?: boolean;
     alt?: { label: string; run: () => void };
     npcName?: string;
     peer?: RemoteAvatar;
@@ -1840,6 +1860,7 @@ export function runGame(
     a.step(0, msg.a.x, msg.a.z, msg.a.yaw, 0, true);
     b.step(0, msg.b.x, msg.b.z, msg.b.yaw, 0, true);
     encounter = new Encounter('peer:' + peer.id, msg.kind, a, b, friends.swing, (point) => {
+      if (msg.kind === 'dance' || msg.kind === 'twirl') remember('Dori', 'You danced with a friend.');
       audio.cue(msg.kind === 'five' ? 'cheer' : 'gift');
       lights.show(msg.kind === 'hug' ? 'heart' : msg.kind === 'five' ? 'glint' : 'dance', point);
     });
@@ -1894,9 +1915,13 @@ export function runGame(
       if (!inside() && !builder.room) {
         const letter = lane.delivery(p);
         if (letter) return { kind: 'cottageDoor', ...letter };
+        // At the parcels or a marked doorstep a passing villager must not intercept F.
+        if (activities.giftTarget(p)) {
+          const label = activities.label(p);
+          if (label) return { kind: 'activity', label };
+        }
         const shop = shopAt(p);
         if (shop) {
-          if (activities.giftTarget(p)) return { kind: 'activity', label: 'Leave a gift' };
           const enter = { label: 'Enter ' + shop.name, run: () => shopsView.enter(shop) };
           const service = lane.shop(shop.activity, shop.doorLabel);
           const u = (p.x - shop.x) * Math.cos(shop.angle) - (p.z - shop.z) * Math.sin(shop.angle);
@@ -1920,9 +1945,12 @@ export function runGame(
               else if (npc) {
                 const guest = npcList.find((n) => n.name === npc.name);
                 if (guest)
-                  say(guest.actor, dish === 'cookies' ? 'Still warm!' : 'Just what I needed!');
+                  guest.actor.setSpeechBubble(dish === 'cookies' ? 'Still warm!' : 'Just what I needed!', 1.7);
                 emoteCharacter(npc.name, 'Cheer', 1.9);
               }
+              if (!peer && quests.markCompleted(name)) updateQuestHud();
+              remember('Chai', 'You shared ' + (dish === 'cookies' ? 'cookies' : 'hot chocolate') +
+                ' with ' + (peer ? 'a friend' : name) + '.');
               cabin.serve();
               warming = 1;
               toast('Served ' + name + ' ' + (dish === 'cookies' ? 'cookies' : 'hot chocolate'));
@@ -1990,7 +2018,8 @@ export function runGame(
       return { kind: 'wish', label: 'Wishing Tree' };
 
     if (inside()) {
-      const action = localActor.upstairs && cottage.workshop.action(p);
+      const action = localActor.upstairs && cottage.workshop.action(p,
+        activities.status.delivery ? 0 : 3 - activities.status.delivered);
       if (action) return { kind: 'workshop', label: action };
       if (nearNpc) {
         return { kind: 'npc', npcName: nearNpc.name, label: nearNpc.name };
@@ -2042,7 +2071,8 @@ export function runGame(
       return { kind: 'card', label: 'Read Holiday Card' };
     }
     if (Math.hypot(p.x - VALLEY_LANDMARKS.bell.x, p.z - VALLEY_LANDMARKS.bell.z) < 2.25) {
-      return { kind: 'bell', label: 'Ring Holiday Bell' };
+      if (flight.age >= 0) return null;
+      return { kind: 'bell', label: night.status.ready ? 'Ring in Lantern Night' : 'Ring Holiday Bell' };
     }
     if (Math.hypot(p.x - VALLEY_LANDMARKS.basket.x, p.z - VALLEY_LANDMARKS.basket.z) < 1.87) {
       return { kind: 'lantern', label: 'Release Sky Lantern' };
@@ -2139,7 +2169,7 @@ export function runGame(
         const result = activities.buildSnowman();
         audio.cue(result.win ? 'win' : 'gift');
         lights.show('frost', point);
-        notifyQuestAction('snowman');
+        if (result.win) remember('Dori', 'You finished Billu’s snowman by the lodge.');
         finishWith(name);
         toast(result.message, 2000);
       },
@@ -2159,10 +2189,14 @@ export function runGame(
       localActor,
       (point) => {
         const workshop = cottage.workshop;
-        toast(train ? workshop.windTrain() : workshop.activate(p), 2100);
+        if (train) toast(workshop.windTrain(), 2100);
+        else {
+          workshop.pack(3 - activities.status.delivered);
+          activities.startDelivery();
+          toast('Packed! Take the gifts to the starred doors on West Lane.', 4100);
+        }
         audio.cue('gift');
         lights.show('glint', point);
-        notifyQuestAction('workshop');
         finishWith(name);
       },
       station,
@@ -2170,17 +2204,27 @@ export function runGame(
     );
   }
   function ring(name?: string) {
+    if (flight.age >= 0) return;
+    if (night.status.ready) manualOrbit = false;
     working();
     taskMotion = new Handwork(
       'bell',
       localActor,
       (point) => {
         valley.ringBell();
-        sleigh.request();
         audio.cue('bell');
         lights.show('glint', point);
         net.sendEvent('bell', { ...landmarks.bell, y: point.y });
-        notifyQuestAction('bell');
+        if (night.ring()) {
+          walk.finish();
+          updateQuestHud();
+          flight.start(reduce.matches);
+          if (reduce.matches || manualOrbit) toast('Your lanterns are guiding Santa home!', 1800);
+          else el('toast').hidden = true;
+        } else {
+          sleigh.request();
+          walk.progress('early');
+        }
         finishWith(name);
       },
       landmarks.bell,
@@ -2204,7 +2248,6 @@ export function runGame(
       audio.cue('lantern');
       net.sendEvent('lantern', { x, y, z }, color);
       if (name) greet(name);
-      notifyQuestAction('lantern');
     });
   }
 
@@ -2224,7 +2267,7 @@ export function runGame(
     if (pair) return acceptPair();
     if (taskMotion || jumping) return;
     const opt = findNearbyInteract();
-    if (!opt) return;
+    if (!opt || opt.waiting) return;
     const p = localActor.root.position;
     if (opt.run) {
       working();
@@ -2294,7 +2337,7 @@ export function runGame(
           const result = friends.interact();
           toast(result.message, 2100);
           audio.cue(result.win ? 'win' : 'gift');
-          if (result.win) notifyQuestAction('fish');
+          if (result.win) remember('Ananya', 'You caught a golden sunfish at Skating Lake.');
         },
         landmarks.fishing,
       );
@@ -2318,7 +2361,7 @@ export function runGame(
             if (delivering !== activities.status.delivery) return;
             const result = activities.interact(from);
             lights.show('glint', point);
-            if (delivering) notifyQuestAction('gift_delivery');
+            if (result.win) remember('Chai', 'You brought gifts to all three shops on West Lane.');
             audio.cue(result.win ? 'win' : 'gift');
             toast(result.message, 2600);
           },
@@ -2366,11 +2409,10 @@ export function runGame(
         framing = 1;
         focusBias.set(0, 0.52, -6.45);
         setOrbit(15.6, 1.306, 0, camera.aspect < 1 ? 63 : 49, true);
-      } else if (seat.zone === 'bonfire') {
-        notifyQuestAction('bonfire_warm');
       }
       audio.cue('sit');
-      toast(seat.zone === 'bonfire' ? 'R warm · Space stand' : 'L lantern · Space stand', 2400);
+      toast(seat.zone === 'bonfire' ? 'Roast a marshmallow. Eat it when it turns gold.'
+        : coarse.matches ? 'Tap jump to stand.' : 'L lantern · Space stand', 3000);
       return;
     }
     if (opt.kind === 'door') visit();
@@ -2396,7 +2438,7 @@ export function runGame(
     }
   }
 
-  function travel(zone: string, plot?: { x: number; z: number }) {
+  function travel(zone: string, plot?: { x: number; z: number }, invitation = false) {
     cafe.leave(true);
     games.cancel();
     stopPair();
@@ -2429,6 +2471,14 @@ export function runGame(
         phi = 1.12;
       }
     }
+    if (invitation) walk.requestTrail();
+    // A friend's invitation brings you within reach. The map keeps its wide establishing views.
+    if (invitation && zone === 'cottage')
+      [x, z, dx, dy, dz, r, phi, theta, fov] = [6.45, -3.1, 0.85, 1.5, -0.4, 7, 1.32, -0.44, 46];
+    if (invitation && zone === 'bonfire')
+      [x, z, dx, dy, dz, r, phi, theta, fov] = [26, 29.35, 0, 1.18, -1.65, 8.6, 1.05, -1.18, 50];
+    if (invitation && zone === 'overlook')
+      [x, z, dx, dy, dz, r, phi, theta, fov] = [3.7, 35, 0, 2.2, -2.2, 8, 1.43, 0, 55];
     input.release();
     builder.grove.cancel();
     if (builder.active) setBuildMode(false);
@@ -2460,7 +2510,7 @@ export function runGame(
     orbit.update();
     orbit.enableDamping = damping;
     // The slide and carousel sit on opposite edges of the camp.
-    if (zone === 'bonfire') {
+    if (zone === 'bonfire' && !invitation) {
       if (narrow) fov = 65;
       r = Math.max(r, 10.8 / (camera.aspect * Math.tan(T.MathUtils.degToRad(fov / 2))));
     } else if (narrow) {
@@ -2709,7 +2759,6 @@ export function runGame(
     pumpUntil = 0,
     lastPump = -1,
     roasting = 0,
-    cocoa = false,
     angelHold = 0,
     angel = 0,
     spin = 0;
@@ -2864,7 +2913,9 @@ export function runGame(
     if (!mine) field.focus();
   }
   function takeMug() {
-    cocoa = !cocoa;
+    if (cabin.carrying) return toast('Your hands are full. Share your treat first.');
+    cabin.takeCocoa();
+    toast('Take the mug to someone by the fire.', 3200);
     audio.cue('cup');
   }
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -2900,7 +2951,7 @@ export function runGame(
         run: () => {
           if (roasting) {
             localActor.setSpeechBubble(
-              roasting > 6 ? 'Crunch…' : roasting >= 4 ? 'Perfect!' : 'Fluffy!',
+              roasting >= 6.2 ? 'Crunch…' : roasting >= 4 ? 'Perfect!' : 'Fluffy!',
               2,
             );
             roasting = 0;
@@ -2924,7 +2975,7 @@ export function runGame(
         },
       };
     if (Math.hypot(p.x - 26, p.z - 28.25) < 1.44)
-      return { label: cocoa ? 'Return cocoa' : 'Take hot cocoa', run: takeMug };
+      return cabin.snack() ?? { label: 'Take hot cocoa', run: takeMug };
     const ride = playground.nearby(p, remoteAvatars);
     if (ride)
       return {
@@ -3038,7 +3089,6 @@ export function runGame(
       waving = cheering = warming = 0;
       flash('jump');
       audio.cue('jump');
-      if (cast.isKittenFollowing()) notifyQuestAction('pet_jump');
     },
     wave() {
       if (games.active || cafe.active || shopsView.active) return;
@@ -3054,7 +3104,6 @@ export function runGame(
       net.sendEvent('wave', { x: p.x, y: p.y, z: p.z });
       const friend = nearbyPlayers()[0];
       if (friend) net.sendSocial({ phase: 'offer', kind: 'wave', to: friend.id });
-      if (isOnFrozenPond(p.x, p.z)) notifyQuestAction('lake_emote');
     },
     interact: triggerInteract,
     alternate: () => {
@@ -3098,15 +3147,12 @@ export function runGame(
         audio.cue('cheer');
         net.sendEvent('cocoa', { x: p.x, y: p.y, z: p.z });
         toast('Warming hands by the glowing bonfire 🔥', 2200);
-        notifyQuestAction('bonfire_warm');
       } else {
         cheering = 1.55;
         waving = warming = 0;
         audio.cue('cheer');
         yard.burst(p.x, p.y + 1.5, p.z, 28);
         net.sendEvent('cheer', { x: p.x, y: p.y, z: p.z });
-        notifyQuestAction('cheer');
-        if (isOnFrozenPond(p.x, p.z)) notifyQuestAction('lake_emote');
       }
     },
     lantern() {
@@ -3263,7 +3309,10 @@ export function runGame(
           });
           snapBoom = true;
         },
-        (count) => builder.spendAndRefund({ timber: count }, true),
+        (count) => {
+          builder.spendAndRefund({ timber: count }, true);
+          remember('Ananya', 'You finished a round at Games Park.');
+        },
       );
       input.release();
       if (document.querySelector('dialog[open]')) return;
@@ -4230,6 +4279,7 @@ export function runGame(
     doorCooldown = Math.max(0, doorCooldown - dt);
 
     const ceremonyAurora = ceremony.update(dt, time);
+    flight.update(dt, localActor.root.position, direction.lengthSq() > 0.01, reduce.matches);
     const p = localActor.root.position;
     range.tick(dt);
     secrets.tick(dt, time, p, !inside() && !builder.room && !cafe.active && !shopsView.active);
@@ -4239,7 +4289,8 @@ export function runGame(
       Math.hypot(p.x - VALLEY_LANDMARKS.overlook.x, p.z - VALLEY_LANDMARKS.overlook.z) < 12.0
         ? 0.36
         : 0;
-    env.setAuroraBoost?.(Math.max(ceremonyAurora, overlookBonus));
+    env.setAuroraBoost?.(Math.max(ceremonyAurora, overlookBonus, flight.glow), flight.glow / 1.45);
+    el('hud').toggleAttribute('data-flight', flight.age >= 0);
 
     if (!net.connected) mischief = heat(offline);
     else {
@@ -4258,7 +4309,6 @@ export function runGame(
       } else if (!input.held('KeyR') && !coarse.matches) {
         angelHold = 0;
         cheering = 1.55;
-        notifyQuestAction('cheer');
       }
     }
     const pump = direction.y < -0.18,
@@ -4375,7 +4425,7 @@ export function runGame(
       if (roasting) {
         roasting += dt;
         if (roasting >= 4 && roasting - dt < 4) {
-          toast('Golden! Press F for a bite.');
+          toast(coarse.matches ? 'Golden! Tap Eat marshmallow.' : 'Golden! Press F for a bite.');
           audio.cue('win');
           lights.show('glint', new T.Vector3(26, 1.39, 25));
         }
@@ -4756,7 +4806,7 @@ export function runGame(
         audio.cue(win ? 'win' : 'gift');
         if (win) {
           toast(win, 3400);
-          notifyQuestAction('skate_trail');
+          remember('Ananya', 'You skated all six stars on the lake.');
         }
       },
     );
@@ -4798,7 +4848,7 @@ export function runGame(
     );
 
     // Update contextual Interact button or 1-click Character Action Bar (Wave / Hug / Special)
-    const interactPrompt = el('interactBtn');
+    const interactPrompt = el<HTMLButtonElement>('interactBtn');
     const npcBar = el('npcActions');
     const nearby = findNearbyInteract();
     updateTip(nearby, p);
@@ -4887,6 +4937,7 @@ export function runGame(
       }
     } else if (showControls) {
       npcBar.hidden = true;
+      if (interactPrompt.disabled !== !!nearby.waiting) interactPrompt.disabled = !!nearby.waiting;
       interactPrompt.hidden = false;
       el('interactLabel').textContent = nearby.label;
     } else {
@@ -4954,7 +5005,7 @@ export function runGame(
       localActor,
       time,
       mischief,
-      (cabin.carrying === 'chocolate' || (cocoa && !cabin.carrying)) &&
+      cabin.carrying === 'chocolate' &&
         !cabin.resting && !cafe.active && !playground.current && !games.active,
       actionName === 'idle',
       roasting,
@@ -5002,7 +5053,7 @@ export function runGame(
       const free = a === localActor ? !cabin.resting && !procedural && !games.active && !range.busy &&
         !playground.current && swing < 0 && !slip && !spin : a.canLook;
       gestures.update(a, nearActors, dt, free && !cafe.holds(a) && !cafe.working &&
-        (a !== localActor || (!cocoa && actionName === 'idle')), free);
+        (a !== localActor || (!cabin.carrying && actionName === 'idle')), free);
       if (a === localActor || cafe.active) continue;
       if (a.pose.arms && a.resting && (!company || q.distanceToSquared(p) < company.distanceToSquared(p))) company = q;
       if (inside() || builder.room || a.isFlying || q.distanceToSquared(p) > 64) continue;
@@ -5035,7 +5086,7 @@ export function runGame(
         action: actionName === 'wish' ? 'idle' : actionName,
         seat: seatedId,
         ride: playground.current,
-        cocoa: cabin.carrying === 'chocolate' || (cocoa && !cabin.carrying && !cabin.resting),
+        cocoa: cabin.carrying === 'chocolate' && !cabin.resting,
         swing: swing >= 0 ? swing : undefined,
         swingAngle: swings.bays[swing]?.a,
         swingVelocity: swings.bays[swing]?.v,
@@ -5051,7 +5102,6 @@ export function runGame(
       lights.show('glint', localActor.pose.palm(-1));
     if (actionName === 'warm' && Math.floor(warming) !== Math.floor(warming + dt))
       lights.show('warmth', localActor.pose.palm(1));
-    doriPos.copy(friends.swing.position);
 
     for (const actor of cast.actors) {
       const isPlayerModel = actor === cast.girl || actor === cast.boy;
@@ -5063,34 +5113,7 @@ export function runGame(
       actor.showName(p, stage.camera);
     }
 
-    // Feed live NPC positions into the Christmas quest system for 3D collectibles & overhead beacons
-    npcPositions.clear();
-    for (const w of friends.workers) {
-      w.actor.updateShadow(p);
-      npcPositions.set(w.name, {
-        pos: w.actor.root.position,
-        visible: w.actor.root.visible,
-        height: w.actor.scale + 0.55,
-      });
-    }
-    for (const n of cast.npcActors) {
-      npcPositions.set(n.name, {
-        pos: n.actor.root.position,
-        visible: n.actor.root.visible,
-        height:
-          n.actor.id === 'owl'
-            ? 1.75
-            : n.actor.scale + 0.55 + Math.max(0, n.actor.model.position.y - n.actor.scale * 0.5),
-      });
-    }
-    npcPositions.set('Dori', { pos: doriPos, visible: !inside(), height: 2.35 });
-
-    quests.update(dt, time, p, inside(), npcPositions, (pickupPos, message, ready) => {
-      yard.burst(pickupPos.x, pickupPos.y, pickupPos.z, ready ? 40 : 22);
-      audio.cue(ready ? 'win' : 'gift');
-      toast(message, ready ? 3200 : 2200);
-      updateQuestHud();
-    });
+    for (const w of friends.workers) w.actor.updateShadow(p);
 
     const dBonfire = Math.hypot(p.x - VALLEY_LANDMARKS.bonfire.x, p.z - VALLEY_LANDMARKS.bonfire.z);
     const dWish = Math.hypot(
@@ -5189,6 +5212,7 @@ export function runGame(
             : 0,
         friends: friends.status,
         quests: quests.status,
+        night: { ...night.status, flight: flight.age, lead: walk.target, trailOpacity: walk.opacity },
         nearby: cast.actors.filter((a) => a.nameShown).map((a) => a.name),
         interactLabel: findNearbyInteract()?.label ?? null,
         activity: activities.status,
@@ -5214,7 +5238,7 @@ export function runGame(
         onIce: isOnFrozenPond(localActor.root.position.x, localActor.root.position.z),
         seat: seatedId,
         ride: playground.current,
-        cocoa,
+        cocoa: cabin.carrying === 'chocolate',
         swing: swing >= 0 ? swing : undefined,
         swingAngle: swings.bays[swing]?.a,
         swingVelocity: swings.bays[swing]?.v,

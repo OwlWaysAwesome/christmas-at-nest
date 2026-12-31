@@ -183,10 +183,9 @@
       <button id="skipTip" hidden aria-label="Dismiss movement tip" aria-describedby="firstTip">
         <span id="firstTip" hidden></span><svg><use href="#close"/></svg>
       </button>
-      <button id="questTracker" class="quest-tracker" hidden title="Open Christmas Quests">
-        <span class="quest-tracker-star">✦</span>
-        <span id="questTrackerText"></span>
-      </button>
+      <div id="lanternVoice" role="status" aria-atomic="true" hidden>
+        <strong></strong> <span></span>
+      </div>
       <div id="play">
         <div id="stick" role="group" aria-label="Move with joystick or WASD">
           <div id="thumb"></div>
@@ -444,6 +443,7 @@
         <div class="map-title">
           <h2>Village</h2>
         </div>
+        <button id="mapNight">Lantern Night</button>
         <button id="rangeSheet">East Valley →</button>
         <button id="closeMap" class="modal-close" aria-label="Close map">
           <svg><use href="#close" /></svg>
@@ -591,12 +591,13 @@
       <button id="savePrint" type="button">Keep in Memories</button>
     </dialog>
 
-    <!-- Quests Journal -->
+    <!-- Friends and Lantern Night -->
     <dialog id="questModal" class="glass-modal quest-modal" aria-labelledby="questModalTitle">
-      <button id="closeQuests" class="modal-close" aria-label="Close quests">
+      <button id="closeQuests" class="modal-close" aria-label="Close Friends">
         <svg><use href="#close" /></svg>
       </button>
       <h2 id="questModalTitle">Friends</h2>
+      <section id="lanternNight" aria-label="Lantern Night"></section>
       <p id="questModalSub" class="modal-sub">Wave to meet</p>
       <div id="questJournalBody" class="quest-journal-body"></div>
     </dialog>

@@ -144,7 +144,6 @@ export function controls(commands: Commands) {
     ['pause', commands.pause],
     ['mapBtn', commands.map],
     ['questJournalBtn', commands.quests],
-    ['questTracker', commands.quests],
   ];
   for (const [id, fn] of buttonBindings) {
     const button = document.getElementById(id);

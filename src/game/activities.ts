@@ -156,6 +156,11 @@ export function createActivities(ctx: WorldBuildContext) {
     const atDoor = porch.localToWorld(new T.Vector3(x, 0, z + 0.92));
     return { gift, landing, marker, atDoor, name: c.name, delivered: false };
   });
+  const porchKey = 'nest.westLane.gifts.v1';
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(porchKey) || '[]');
+    if (Array.isArray(saved)) for (const h of houses) h.delivered = saved.includes(h.name);
+  } catch { /* Session only. */ }
   const trail = [
     [19.84, 1.4],
     [21.7, -2.28],
@@ -185,7 +190,8 @@ export function createActivities(ctx: WorldBuildContext) {
     best = Number(localStorage.getItem('nest.ice.best')) || 0;
   } catch {}
   function stop() {
-    delivery = skating = false;
+    if (skating) skating = false;
+    else delivery = false;
     prompt.hidden = true;
     last = '';
   }
@@ -193,51 +199,42 @@ export function createActivities(ctx: WorldBuildContext) {
   const remaining = () => houses.filter((h) => !h.delivered);
   function giftTarget(p: Spot) {
     if (delivery) return houses.find((h) => !h.delivered && distance(h.atDoor, p) < 2.42)?.landing;
-    if (distance(gifts, p) < 2.4 && distance(p, gifts) < distance(p, friend)) return gifts;
+    if (distance(gifts, p) < 2.4 && remaining().length && distance(p, gifts) < distance(p, friend)) return gifts;
   }
   function label(p: Spot) {
     if (skating) return null;
-    if (giftTarget(p)) return delivery ? 'Leave a gift' : 'Deliver Santa’s gifts';
+    if (giftTarget(p))
+      return delivery ? 'Leave a gift' : remaining().length < houses.length
+        ? 'Resume Santa’s deliveries' : 'Deliver Santa’s gifts';
     if (distance(friend, p) < 2.33)
       return (
         ['Roll a snowball', 'Add a face and scarf', 'Finish with a hat'][step] ??
         'Change the snowman’s hat'
       );
-    if (!delivery && distance({ x: 14.72, z: 2.5 }, p) < 3.15)
+    if (distance({ x: 14.72, z: 2.5 }, p) < 3.15)
       return best ? 'Skate again · Best ' + best.toFixed(1) + 's' : 'Skate the star trail';
     return null;
   }
-  function interact(p: Spot) {
+  function startDelivery() {
+    delivery = remaining().length > 0;
+    return { message: 'Follow the stars to the shop doors on West Lane.' };
+  }
+  function interact(p: Spot): { message: string; win?: boolean } {
     if (delivery) {
       const house = houses.find((h) => !h.delivered && distance(h.atDoor, p) < 2.42);
       if (house) {
         house.delivered = true;
+        try {
+          localStorage.setItem(porchKey, JSON.stringify(houses.filter(h => h.delivered).map(h => h.name)));
+        } catch { /* Keep the gifts on the porches for this visit. */ }
         if (!remaining().length) {
           stop();
           return { message: 'All three shops have their gifts!', win: true };
         }
-        return { message: 'Gift delivered to ' + house.name };
+        return { message: 'A gift for the ' + house.name + ' · ' + remaining().length + ' left' };
       }
     }
-    if (distance(friend, p) < 2.33 && distance(friend, p) <= distance(gifts, p)) {
-      step++;
-      bounce = 0;
-      return {
-        message:
-          [
-            '',
-            'A little snowball needs a face.',
-            'One last touch. Add a hat!',
-            'A new friend for the lodge!',
-          ][step] ?? '',
-        win: step === 3,
-      };
-    }
-    if (distance(gifts, p) < 2.4) {
-      for (const h of houses) h.delivered = false;
-      delivery = true;
-      return { message: 'Follow the stars to the three doors on West Lane.' };
-    }
+    if (!delivery && giftTarget(p)) return startDelivery();
     skating = true;
     lap = next = 0;
     return { message: 'Skate through the gold stars. The first starts the clock.' };
@@ -253,7 +250,7 @@ export function createActivities(ctx: WorldBuildContext) {
     bounce = Math.min(1, bounce + dt * 3.4);
     companion.update(step, 1 - 0.86 * Math.cos(4.85 * bounce) * (1 - bounce) ** 2);
     const brightness = 1 - T.MathUtils.smoothstep(distance(gifts, p), 7, 10);
-    pickup.visible = !delivery && brightness > 0;
+    pickup.visible = !delivery && brightness > 0 && houses.some(h => !h.delivered);
     pickup.scale.setScalar(0.5 * brightness);
     pickup.position.y = 1.18 + 0.11 * Math.sin(time * 2);
     pickup.quaternion.copy(ctx.camera.quaternion);
@@ -267,12 +264,13 @@ export function createActivities(ctx: WorldBuildContext) {
         h.marker.quaternion.copy(ctx.camera.quaternion);
       }
     }
-    if (delivery) {
+    // Save porch state, but let the delivery hint yield to other parts of the valley.
+    if (delivery && !skating && p.x < 10 && p.z < 15 && p.z > -29 && p.x > -43) {
       const left = remaining().sort((a, b) => distance(a.atDoor, p) - distance(b.atDoor, p));
       notice = 'Gifts ' + (3 - left.length) + '/3  ·  ' + left[0].name;
     }
     if (skating) {
-      if (distance(p, landmarks.pier) > 20 || inside) stop();
+      if (distance(p, landmarks.pier) > 20 || inside) skating = false;
       else {
         if (next > 0) lap += dt;
         const goal = trail[next].point.position;
@@ -290,7 +288,7 @@ export function createActivities(ctx: WorldBuildContext) {
               lap.toFixed(1) +
               's' +
               (record ? ' · New best!' : ' · Best ' + best.toFixed(1) + 's');
-            stop();
+            skating = false;
           }
           onStar(goal, win);
         }
@@ -311,6 +309,7 @@ export function createActivities(ctx: WorldBuildContext) {
     if (last !== notice) summary.textContent = last = notice;
   }
   return {
+    startDelivery,
     interact,
     label,
     update,
@@ -332,10 +331,10 @@ export function createActivities(ctx: WorldBuildContext) {
       };
     },
     leaveIce() {
-      if (skating) stop();
+      skating = false;
     },
     get status() {
-      return { delivery, delivered: 3 - remaining().length, skating, next, best, step };
+      return { delivery, delivered: houses.length - remaining().length, skating, next, best, step };
     },
   };
 }
