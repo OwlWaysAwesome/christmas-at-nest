@@ -623,8 +623,12 @@ const server = http.createServer(async (req, res) => {
         sendJson(req, res, 409, { ok: false, error: 'ALREADY_WISHED', message: 'Your wish is already on the tree.' });
         return;
       }
-    } catch {
-      console.error('[wishes] Failed to confirm storage.');
+    } catch (err) {
+      console.error('[wishes] Failed to confirm storage:', {
+        name: err?.name,
+        code: err?.code,
+        message: err?.message,
+      });
       sendJson(req, res, 503, { ok: false, message: 'Could not confirm delivery. Try sending again.' });
       return;
     }
