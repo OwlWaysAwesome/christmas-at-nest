@@ -1,3 +1,4 @@
+import { festival } from '../cup/passport';
 import * as T from 'three';
 import { centres } from '../../../server/park.mjs';
 import {
@@ -255,7 +256,15 @@ export function buildPark(ctx: VenueContext) {
       .scale.setScalar(1.18);
     box(gate, m.oak, 0, 5.61, 0, width + 0.36, 0.46, 0.72);
     box(gate, m.snow, 0, 5.94, 0, width + 0.62, 0.26, 0.89, 0.1);
-    sign(gate, sport, 'N O R T H S T A R', color, 7.2, 5.65, 0.5);
+    sign(
+      gate,
+      sport,
+      festival() ? 'NEW YEAR CUP   ★   2027' : 'N O R T H S T A R',
+      color,
+      7.2,
+      5.65,
+      0.5,
+    );
     mesh(gate, star, m.light, 0, 7.1, 0.54).scale.setScalar(0.59);
     haze(gate, halo, 0, 7.1, 0.63, 3.1);
     bake(gate);

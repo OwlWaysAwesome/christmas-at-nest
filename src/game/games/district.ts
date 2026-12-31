@@ -1,3 +1,4 @@
+import { record, dailyReward } from '../cup/passport';
 import { centres, lane } from '../../../server/park.mjs';
 import { parkWalk } from './parkWalk';
 import type { Swing } from '../swing';
@@ -22,10 +23,15 @@ export async function createActivityVenues(
   swing: Swing,
   onExit: (sport: Sport) => void,
   grant: (amount: number) => void,
+  openCup: () => void,
 ) {
   const { scene, camera } = world;
   const ui = createVenueHud();
-  const el = <E extends HTMLElement = HTMLElement>(q: string) => ui.querySelector<E>(q)!;
+  const nodes = new Map<string, HTMLElement>();
+  const el = <E extends HTMLElement = HTMLElement>(q: string) => {
+    if (!nodes.has(q)) nodes.set(q, ui.querySelector<HTMLElement>(q)!);
+    return nodes.get(q) as E;
+  };
 
   const setText = (q: string, value: string) => {
     const node = el(q);
@@ -57,6 +63,7 @@ export async function createActivityVenues(
   const venues: Partial<Record<Sport, Venue>> = {};
   const bursts: Partial<Record<Sport, ReturnType<typeof createVenueBurst>>> = {};
 
+  const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   const touch = matchMedia('(pointer:coarse)').matches;
   const keys = new Set<string>();
   const analog = new T.Vector2();
@@ -70,13 +77,17 @@ export async function createActivityVenues(
   const clickRay = new T.Raycaster();
   const clickNdc = new T.Vector2();
 
-  function reward(sport: Sport, score: number) {
+  function reward(sport: Sport, score: number, progress = score) {
     const amount = Math.min(
       8,
       2 + Math.floor(score / { Bowling: 18, Archery: 36, Skiing: 110 }[sport]),
     );
-    grant(amount);
-    return ' +' + amount + ' timber';
+    const extra = dailyReward(sport, progress);
+    grant(amount + extra);
+    const award = record(sport, progress);
+    return (
+      ' +' + amount + ' timber' + (extra ? ' · Daily bonus +7' : '') + (award ? ' · ' + award : '')
+    );
   }
   const matches = createMatches(ui, net, {
     venue: () => activeVenue,
@@ -115,7 +126,7 @@ export async function createActivityVenues(
       el('#vStepBack').hidden = !playing;
       el('#vBalls').hidden = !playing || activeVenue?.sport !== 'Bowling' || !matches.ready;
       el('#vBoost').hidden = !playing || activeVenue?.sport !== 'Skiing' || !matches.ready;
-      ui.dataset.game = activeVenue?.sport;
+      if (ui.dataset.game !== activeVenue?.sport) ui.dataset.game = activeVenue?.sport;
       ui.classList.toggle('overdrive', !!opts.rushing);
       if (opts.boost !== undefined) {
         el('#vBoost').classList.toggle('charged', opts.boost >= 1);
@@ -154,7 +165,10 @@ export async function createActivityVenues(
       promptBtn.hidden = !canStart;
       if (opts.prompt) setText('#vPrompt', opts.prompt);
 
-      const showHelp = Boolean(opts.hint) || opts.power !== undefined;
+      const showHelp = Boolean(opts.hint || opts.tactics) || opts.power !== undefined;
+      el('#vTactics').hidden = !opts.tactics;
+      if (opts.tactics) setText('#vTactics', opts.tactics);
+      el('#vPower').classList.toggle('sweet', !!opts.sweet);
       el('#vHelp').hidden = !showHelp;
       if (showHelp) {
         setText('#vHintText', opts.hint ?? '');
@@ -169,18 +183,35 @@ export async function createActivityVenues(
       n.textContent = label;
       n.className = accent;
       n.hidden = false;
+      if (!reduced.matches) {
+        for (const motion of n.getAnimations()) motion.cancel();
+        n.animate(
+          [
+            { transform: 'translateY(7px) scale(.84)', opacity: 0.3 },
+            { transform: 'translateY(-2px) scale(1.08)', offset: 0.58 },
+            { transform: 'none', opacity: 1 },
+          ],
+          { duration: 215, easing: 'ease-out' },
+        );
+      }
       noticeTimer = 1.45;
     },
     burst(pos, color, count = 65) {
       if (!activeVenue) return;
       bursts[activeVenue.sport]?.burst(pos, color, count);
     },
-    finish(score, headline, detail) {
+    checkpoint(sport, progress) {
+      const bonus = dailyReward(sport, progress);
+      if (!bonus) return;
+      grant(bonus);
+      ctx.note('Daily bonus · +7 timber', 'gold');
+    },
+    finish(score, headline, detail, progress) {
       if (!activeVenue || matches.locked) return;
       const sport = activeVenue.sport;
       clearInput();
       audio.cue('win');
-      const summary = detail + ' ·' + reward(sport, score);
+      const summary = detail + ' ·' + reward(sport, score, progress);
       openModal(sport, headline, summary, true);
       const played = activeVenue;
       void net.submitScore(sport, score).then((res) => {
@@ -206,7 +237,8 @@ export async function createActivityVenues(
 
   const walk = parkWalk(ctx, net, ui, cast, swing, clearInput, select);
   const { park } = walk;
-  const shortcuts = ui.querySelectorAll<HTMLButtonElement>('#vStations button');
+  el('#vCup').onclick = openCup;
+  const shortcuts = ui.querySelectorAll<HTMLButtonElement>('#vStations [data-sport]');
   shortcuts.forEach(
     (button) => (button.onclick = () => switchSport(button.dataset.sport as Sport)),
   );
@@ -384,14 +416,16 @@ export async function createActivityVenues(
 
   el('#vBoardBtn').onclick = () => {
     if (!activeVenue) return;
+    const current = activeVenue;
+    openModal(current.sport, current.title + ' Board', 'Village personal bests & friends', false);
     void net.fetchLeaderboards().then((lb) => {
       leaderboards = lb;
-      if (activeVenue && !matches.locked) {
-        openModal(
-          activeVenue.sport,
-          `${activeVenue.title} Board`,
-          'Village personal bests & friends',
-          false,
+      if (activeVenue === current && modalOpen && !finishedModal && !matches.locked) {
+        renderLeaderboardRows(
+          el('#vLeaderboard'),
+          current.sport,
+          lb[current.sport] || [],
+          nameInput.value,
         );
       }
     });
@@ -478,14 +512,15 @@ export async function createActivityVenues(
   // Keyboard, Pointer & Touch Input
   // -------------------------------------------------------------------------
   function onKey(e: KeyboardEvent) {
+    if (document.getElementById('northstar')) return;
     if (!active || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!modalOpen && walk.key(e)) return;
     if (modalOpen) {
-      if (document.activeElement === nameInput) return;
+      if (document.activeElement === nameInput && e.code !== 'Escape') return;
       if (e.code === 'Escape' && e.type === 'keydown' && !e.repeat) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        closeModal();
+        el('#vWalkDoor').click();
       }
       return;
     }
@@ -693,11 +728,11 @@ export async function createActivityVenues(
     };
     if (!playing) walk.update(dt, input, activeVenue.sport);
     else if (matches.staging) activeVenue.update(0, elapsed, input);
-    else if (matches.playing && activeVenue.sport === 'Skiing') {
+    else if (activeVenue.sport === 'Skiing') {
       // Keep collision steps small even when the render thread skips a frame.
-      let remaining = matches.raceStep();
-      while (remaining > 0.00001) {
-        const step = Math.min(remaining, 1 / 60);
+      let remaining = matches.playing ? matches.raceStep() : dt;
+      while (remaining > 0.00001 && activeVenue.isPlaying()) {
+        const step = remaining < 0.018 ? remaining : Math.min(remaining, 1 / 60);
         activeVenue.update(step, elapsed, input);
         remaining -= step;
       }
@@ -721,6 +756,17 @@ export async function createActivityVenues(
       return active;
     },
     enter,
+    switchSport,
+    suspend() {
+      clearInput();
+      walk.publish(true);
+    },
+    get canOpenCup() {
+      return !matches.locked && !activeVenue?.isPlaying() && !modalOpen;
+    },
+    get paused() {
+      return active && (modalOpen || matches.table?.phase === 'result');
+    },
     exitToVillage,
     update,
     get status() {

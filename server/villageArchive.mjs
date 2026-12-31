@@ -2,16 +2,12 @@ import { createPrivateArchive, isWeakEtag, sleep } from './wishArchive.mjs';
 import { migrateBuild } from './plan.mjs';
 
 const VILLAGE_PATH = 'village-state/v1.json';
-const SPORTS = ['Bowling', 'Archery', 'Skiing'];
+const SPORTS = ['Bowling', 'Archery', 'Skiing', 'hockey', 'rush'];
 
 export const emptyVillage = () => ({
   claims: {},
   builds: [],
-  leaderboards: {
-    Bowling: [],
-    Archery: [],
-    Skiing: [],
-  },
+  leaderboards: normalizeBoards(),
 });
 
 export const villageArchive = createPrivateArchive(undefined, VILLAGE_PATH, emptyVillage);
@@ -34,16 +30,19 @@ function checkVillage(data) {
   }
 }
 
-function normalizeVillage(data) {
-  const lb = data.leaderboards ?? {};
+export function normalizeBoards(lb = {}) {
   const leaderboards = {};
   for (const sport of SPORTS) {
     leaderboards[sport] = Array.isArray(lb[sport]) ? structuredClone(lb[sport]) : [];
   }
+  return leaderboards;
+}
+
+function normalizeVillage(data) {
   return {
     claims: data.claims ? structuredClone(data.claims) : {},
     builds: Array.isArray(data.builds) ? data.builds.map((b) => migrateBuild(structuredClone(b))) : [],
-    leaderboards,
+    leaderboards: normalizeBoards(data.leaderboards),
   };
 }
 

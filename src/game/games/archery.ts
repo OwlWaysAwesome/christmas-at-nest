@@ -359,6 +359,51 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
   sightGroup.add(new T.Mesh(new T.CircleGeometry(0.025, 16), brassSightMat));
   sightGroup.visible = false;
   root.add(sightGroup);
+  // A second, hollow sight follows the trajectory. It predicts where the arrow
+  // will cross the board plane, leaving moving targets for the player to lead.
+  const landing = part(sightGroup);
+  const pip = new T.MeshBasicMaterial({
+    color: 0x42ffeb,
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+  });
+  const rim = new T.MeshBasicMaterial({
+    color: 0x0e3042,
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+  });
+  const outer = new T.Mesh(new T.RingGeometry(0.044, 0.099, 4), rim);
+  const inner = new T.Mesh(new T.RingGeometry(0.054, 0.085, 4), pip);
+  outer.renderOrder = 11;
+  inner.renderOrder = 12;
+  landing.add(outer, inner);
+  const previewVelocity = V();
+  const reduced = matchMedia('(prefers-reduced-motion:reduce)');
+  const ledger: string[] = [];
+  const sweetSpot = () => drawPower >= 0.85 && holdDuration <= 1;
+  function launchVelocity(out: T.Vector3) {
+    const ideal = sweetSpot();
+    const speed = ideal ? 50 : lerp(24, 44, smooth(drawPower, 0.08, 1));
+    const time = ROUNDS[roundIdx].distance / (ideal ? 50 : 44);
+    out.copy(sightGroup.position).sub(bow.position);
+    out.y += 0.5 * (ideal ? 6.2 : 9.81) * time * time * (ideal ? 1 : 0.82);
+    return out.normalize().multiplyScalar(speed);
+  }
+  function predictShot() {
+    landing.visible = holding && drawPower > 0.16;
+    if (!landing.visible) return;
+    const v = launchVelocity(previewVelocity);
+    const time = (targetAnchor.position.z - bow.position.z) / v.z;
+    const half = 0.5 * time * time;
+    landing.position.copy(bow.position).addScaledVector(v, time).sub(sightGroup.position);
+    landing.position.x += wind * 0.95 * half;
+    landing.position.y -= (sweetSpot() ? 6.2 : 9.81) * half;
+    landing.position.z = 0;
+    landing.position.divideScalar(sightGroup.scale.x);
+    pip.color.setHex(sweetSpot() ? 0xffda45 : 0x42ffeb);
+  }
 
   // -------------------------------------------------------------------------
   // 5. State & Real Ballistic Arrow Flight (Gravity + Crosswind!)
@@ -561,23 +606,10 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     flightTime = 0;
 
     const activeArrow = arrows[totalArrowsShot];
-    const cfg = ROUNDS[roundIdx];
-    const dist = cfg.distance;
-    perfect = drawPower >= 0.85 && holdDuration <= 1;
-    const speed = perfect ? 50 : lerp(24, 44, smooth(drawPower, 0.08, 1.0));
-
-    // Launch from nock/bow position aimed directly toward the player's aim point
-    // (real gravity drop means player naturally aims slightly higher at 22m & 28m, or draws fuller!)
-    const startPos = bow.position.clone();
-    const toAim = sightGroup.position.clone().sub(startPos);
-    // Subtle calibrated sight compensation for 16m zeroing so aiming center at full draw hits near center at 16m
-    const zeroFlightT = dist / (perfect ? 50 : 44);
-    const naturalGravityDrop = 0.5 * (perfect ? 6.2 : 9.81) * zeroFlightT * zeroFlightT;
-    toAim.y += naturalGravityDrop * (perfect ? 1 : 0.82);
-    toAim.normalize();
-
-    arrowPos.copy(startPos);
-    arrowVel.copy(toAim).multiplyScalar(speed);
+    perfect = sweetSpot();
+    arrowPos.copy(bow.position);
+    launchVelocity(arrowVel);
+    landing.visible = false;
     activeArrow.position.copy(arrowPos);
     activeArrow.visible = true;
     ctx.audio.cue('bowshot');
@@ -592,6 +624,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     ribbon.visible = false;
     if (missedGround) {
       combo = 0;
+      ledger.push('×');
       if (match.playing) match.report({ x: 2, y: 2 });
       ctx.note('Short · Snowbank', 'rose');
       ctx.audio.cue('step');
@@ -614,6 +647,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     combo = base >= 7 ? Math.min(4, combo + 1) : 0;
     const pts = Math.round(base * Math.max(1, combo) * (perfect ? 1.2 : 1));
     score += pts;
+    ledger.push(!pts ? '×' : extra ? '★' : String(base));
     if (match.playing) {
       const local = targetBoard.worldToLocal(hitPos.clone());
       match.report({
@@ -652,6 +686,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
     zoom = 0;
     layout(match.slot);
     score = combo = 0;
+    ledger.length = 0;
     perfect = shatter = ribbon.visible = false;
     totalArrowsShot = 0;
     holding = false;
@@ -801,7 +836,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
             ? 1
             : 0;
       zoom = T.MathUtils.damp(zoom, blend, blend > zoom ? 15 : 10, dt);
-      const zoomBlend = zoom;
+      const zoomBlend = reduced.matches ? 0 : zoom;
       const restEye = V(lerp(0.82, row.x, line), lerp(1.92, row.y, line), lerp(3.45, row.z, line));
       const restFocus = V(row.x * line, 1.78, lerp(targetZ, -8, line));
       const hitEye = V(
@@ -849,8 +884,9 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
           ray.setFromCamera(input.pointer, ctx.camera);
           ray.ray.intersectPlane(aimPlane, aim);
         }
-        aim.x = clamp(aim.x + input.axes.x * dt * 3.8, -3.4, 3.4);
-        aim.y = clamp(aim.y - input.axes.y * dt * 3.2, 0.35, 4.4);
+        const finesse = holding ? lerp(1, 0.38, drawPower) : 1;
+        aim.x = clamp(aim.x + input.axes.x * dt * 3.8 * finesse, -3.4, 3.4);
+        aim.y = clamp(aim.y - input.axes.y * dt * 3.2 * finesse, 0.35, 4.4);
         aim.z = targetZ;
 
         // Subtle organic breath/muscle sway (steadies near full draw, gently trembles if over-held > 1s)
@@ -870,6 +906,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
       const drawAmt =
         !flying && postHitTimer < 0 ? drawPower : drawPower * (1 - smooth(flightTime, 0, 0.12));
       const tail = stance(a, dt, 0, aim, drawAmt, bow, strings);
+      predictShot();
       const shaftDir = bow.position.clone().sub(tail).normalize();
       const activeArrow = arrows[totalArrowsShot];
       if (!flying && postHitTimer < 0 && activeArrow) {
@@ -951,7 +988,13 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
       ctx.hud({
         badge: `Round ${roundIdx + 1}/3 · Arrow ${arrowInRound + 1}/${ARROWS_PER_ROUND}`,
         primary: `${score} pts`,
-        secondary: cfg.name,
+        secondary: combo > 1 ? 'Combo ×' + combo : cfg.name,
+        tactics: holding
+          ? '◇ Landing point · Lead moving targets'
+          : ledger.length
+            ? ledger.join('  ·  ') + (combo > 0 ? '   ×' + combo : '')
+            : 'Hit 7 or higher to chain shots',
+        sweet: holding && sweetSpot(),
         wind: { speed: Math.abs(wind), dir: wind >= 0 ? 1 : -1 },
         hint:
           flying || postHitTimer >= 0
@@ -974,6 +1017,7 @@ export function createArcheryVenue(ctx: VenueContext): Venue {
         perfect,
         round: roundIdx + 1,
         arrow: arrowInRound + 1,
+        ledger,
         canShoot: !flying && postHitTimer < 0,
         drawPower,
         score,

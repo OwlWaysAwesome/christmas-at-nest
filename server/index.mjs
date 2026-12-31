@@ -1,3 +1,4 @@
+import { rinkHub } from './rinkHub.mjs';
 import { lookoutShow } from './lookout.mjs';
 import { cafeService, inCafe } from './cafe.mjs';
 import {createAdventures} from './adventures.mjs';
@@ -75,6 +76,15 @@ function remember(p) {
     expires: Date.now() + 140000,
   });
 }
+// Unlike solo sports, these boards only receive scores from the live simulation.
+const rink = rinkHub((sport, player, score) => {
+  void store.recordScore(sport, {
+    id: player.id,
+    name: player.displayName,
+    score,
+    updatedAt: new Date().toISOString(),
+  }).catch((err) => logStorageError('leaderboards', err));
+});
 const games = createMatchHub(livePlayers, broadcast, computeBonfireCount);
 const social = createSocialHub(livePlayers, broadcast);
 const cafe = cafeService((state) => {
@@ -790,6 +800,7 @@ wss.on('connection', (ws) => {
         }
         remember(prev);
         adventures.leave(prev);
+        rink.leave(prev);
         games.exit(prev);
         social.leave(prev);
         cafe.leave(prev.id, Date.now());
@@ -884,6 +895,8 @@ wss.on('connection', (ws) => {
       broadcast({ type: 'player:name', id: player.id, displayName }, authedUid);
       return;
     }
+    if (msg.type === 'rink') return rink.receive(player, msg);
+    if (player.rink) return;
     if (msg.type === 'sport') {
       if (msg.phase === 'watch') {social.leave(player);adventures.leave(player);}
       games.receive(player, msg);
@@ -1137,6 +1150,7 @@ wss.on('connection', (ws) => {
     if (current && current.ws === ws) {
       remember(current);
       adventures.leave(current);
+      rink.leave(current);
       games.exit(current);
       social.leave(current);
       cafe.leave(current.id, Date.now());

@@ -201,3 +201,20 @@ test('private village archive resolves weak ETags on missing-blob boot and large
   assert.deepEqual(putIfMatches, [null, strongEtag]);
   assert.equal(state.builds.length, 2);
 });
+
+test('old village saves accept rink boards and keep them after a restart', async () => {
+  const old = { claims: {}, builds: [], leaderboards: { Archery: [{ id: 'a', score: 80 }] } };
+  const archive = storage(old);
+  const village = emptyVillage();
+  const update = await openVillageState(village, save, archive);
+  await update((draft) => {
+    draft.leaderboards.rush.push({ id: 'a', score: 124 });
+    draft.leaderboards.hockey.push({ id: 'b', score: 2140 });
+    return { changed: true };
+  });
+  const next = emptyVillage();
+  await openVillageState(next, save, archive);
+  assert.equal(next.leaderboards.Archery[0].score, 80);
+  assert.equal(next.leaderboards.rush[0].score, 124);
+  assert.equal(next.leaderboards.hockey[0].score, 2140);
+});

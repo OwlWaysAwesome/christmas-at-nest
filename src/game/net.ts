@@ -1,3 +1,4 @@
+import type { Packet, Command, Game } from '../../server/rink.mjs';
 import type { CafeCommand, CafeState } from '../../server/cafe.mjs';
 import type { SnowGameKind, SnowRound } from '../../server/snowGames.mjs';
 import type {AdventureEvent,AdventureCommand} from '../../server/adventures.mjs';
@@ -305,7 +306,8 @@ export interface LeaderboardEntry {
   updatedAt: string;
 }
 
-export type LeaderboardsMap = Record<ActivitySport, LeaderboardEntry[]>;
+export type LeaderboardsMap = Record<ActivitySport, LeaderboardEntry[]> &
+  Partial<Record<Game, LeaderboardEntry[]>>;
 
 function emptyLeaderboards(): LeaderboardsMap {
   return { Bowling: [], Archery: [], Skiing: [] };
@@ -410,6 +412,7 @@ export function createNestNetwork(cb: NetCallbacks) {
   let ws: WebSocket | null = null;
   let reconnectTimer: number | null = null;
   let lastSentAt = 0;
+  let lastIdlePacket = '';
   let onlineCount = 1;
   let selfId = '';
   let disposed = false;
@@ -419,6 +422,7 @@ export function createNestNetwork(cb: NetCallbacks) {
   let lastPos = { x: 0, y: 0, z: 0, yaw: 0 };
   let onRange: ((msg: AdventureEvent | null) => void) | undefined;
   let onCafe: ((state: CafeState | null) => void) | undefined;
+  let onRink: ((msg: Packet | null) => void) | undefined;
   let onSport: ((msg: SportMessage) => void) | undefined;
 
   async function autoJoin(initialPos: {
@@ -514,6 +518,7 @@ export function createNestNetwork(cb: NetCallbacks) {
         connected = true;
         if (msg.heat) cb.onPlay({ type: 'heat', ...(msg.heat as HeatState) });
         if (msg.displayName !== session.displayName) sendName();
+        lastIdlePacket = '';
         onSport?.({ phase: 'connection', online: true });
         const players = (msg.players as RemotePlayerRecord[]) || [];
         const wishes = (msg.wishes as WishRecord[]) || [];
@@ -555,6 +560,8 @@ export function createNestNetwork(cb: NetCallbacks) {
       } else if (type === 'range') {
         lastRange = msg as AdventureEvent;
         onRange?.(lastRange);
+      } else if (type === 'rink') {
+        onRink?.(msg as unknown as Packet);
       } else if (type === 'sport') {
         onSport?.(msg as unknown as SportMessage);
       } else if (type === 'social') {
@@ -570,6 +577,7 @@ export function createNestNetwork(cb: NetCallbacks) {
       lastRange = null;
       onRange?.(null);
       onCafe?.(null);
+      onRink?.(null);
       onSport?.({ phase: 'connection', online: false });
       cb.onStatus(false, 1);
       if (disposed || ev.code === 4001 || ev.code === 4003) return;
@@ -580,15 +588,20 @@ export function createNestNetwork(cb: NetCallbacks) {
     };
   }
 
-  function sendState(state: PlayerNetState, snapshot?: () => number[] | undefined) {
+  function sendState(state: PlayerNetState, snapshot?: () => number[] | undefined, force = false) {
     lastPos = { x: state.x, y: state.y, z: state.z, yaw: state.yaw };
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     const now = performance.now();
-    if (now - lastSentAt < 50) return;
+    if (!force && now - lastSentAt < 50) return;
+    const packet = JSON.stringify({ type: 'state', ...state, pose: snapshot?.() });
+    // Sleeping players still announce presence. Movement, poses and changes
+    // to seats, busy state or inventory always use the responsive path.
+    const idle = state.action === 'idle' && !snapshot && !state.ride && state.swing === undefined;
+    if (!force && idle && packet === lastIdlePacket && now - lastSentAt < 600) return;
     lastSentAt = now;
-    ws.send(JSON.stringify({ type: 'state', ...state, pose: snapshot?.() }));
+    lastIdlePacket = idle ? packet : '';
+    ws.send(packet);
   }
-
   function sendEvent(
     kind: WorldNetEvent['kind'],
     pos: { x: number; y: number; z: number },
@@ -878,6 +891,13 @@ export function createNestNetwork(cb: NetCallbacks) {
     getSession: () => session,
     get selfId() {
       return selfId;
+    },
+    watchRink(fn?: (msg: Packet | null) => void) {
+      onRink = fn;
+    },
+    sendRink(request: Command) {
+      if (connected && ws?.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'rink', ...request }));
     },
     watchSports(fn: (msg: SportMessage) => void) {
       onSport = fn;

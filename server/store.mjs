@@ -1,5 +1,5 @@
 import { openTree, privateArchive } from './wishArchive.mjs';
-import { openVillageState, villageArchive } from './villageArchive.mjs';
+import { normalizeBoards, openVillageState, villageArchive } from './villageArchive.mjs';
 import { migrateBuild } from './plan.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,11 +14,7 @@ const DEFAULT_STATE = {
   claims: {},
   wishes: [],
   wishedHashes: [],
-  leaderboards: {
-    Bowling: [],
-    Archery: [],
-    Skiing: [],
-  },
+  leaderboards: normalizeBoards(),
   builds: [],
 };
 
@@ -38,11 +34,7 @@ export async function createStore() {
         claims: parsed.claims && typeof parsed.claims === 'object' ? parsed.claims : {},
         wishes: Array.isArray(parsed.wishes) ? parsed.wishes : [],
         wishedHashes: Array.isArray(parsed.wishedHashes) ? parsed.wishedHashes : [],
-        leaderboards: {
-          Bowling: Array.isArray(lb.Bowling) ? lb.Bowling : [],
-          Archery: Array.isArray(lb.Archery) ? lb.Archery : [],
-          Skiing: Array.isArray(lb.Skiing) ? lb.Skiing : [],
-        },
+        leaderboards: normalizeBoards(lb),
         builds: Array.isArray(parsed.builds) ? parsed.builds.map(migrateBuild) : [],
       };
     } catch (err) {

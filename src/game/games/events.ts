@@ -27,6 +27,8 @@ export interface VenueContext {
     secondary?: string;
     hint?: string;
     power?: number;
+    sweet?: boolean;
+    tactics?: string;
     wind?: { speed: number; dir: number } | null;
     prompt?: string | null;
     showJump?: boolean;
@@ -35,7 +37,8 @@ export interface VenueContext {
   }): void;
   note(label: string, accent?: 'gold' | 'mint' | 'rose'): void;
   burst(position: T.Vector3, color: number, count?: number): void;
-  finish(score: number, headline: string, detail: string): void;
+  checkpoint(sport: Sport, progress: number): void;
+  finish(score: number, headline: string, detail: string, progress?: number): void;
   getLeaderboards(): LeaderboardsMap;
   getPlayerName(): string;
 }

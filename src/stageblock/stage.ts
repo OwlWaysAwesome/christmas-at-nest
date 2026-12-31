@@ -126,6 +126,8 @@ export interface StageHandle {
   renderHero(target?: THREE.WebGLRenderTarget | null, width?: number, height?: number): void;
   /** Deterministically step simulation & render a single frame at exact `timeSec` (pauses live `rAF` cleanly for headless cinema capture). */
   renderFrame(timeSec: number): void;
+  /** Keep the last presented frame while a static overlay owns the screen. */
+  setScenePaused(paused: boolean): void;
   /** Register per-frame update callback; returns unsubscribe function. */
   onTick(fn: (dt: number, elapsed: number) => void): () => void;
   /** Override the main render hook (used by lens.ts when ?lens=sheet/clay/ortho is active). Pass null to restore default renderHero(). */
@@ -2073,6 +2075,7 @@ export function createStage(opts: StageOptions = {}): StageHandle {
   }
 
   // --- Loop & rolling FPS telemetry ---
+  let scenePaused = false, needsFrame = true;
   const tickCallbacks = new Set<(dt: number, elapsed: number) => void>();
   let renderOverride: ((dt: number, elapsed: number) => void) | null = null;
   let rafId: number | null = null;
@@ -2152,7 +2155,7 @@ export function createStage(opts: StageOptions = {}): StageHandle {
 
     const rawMs = now - lastTimestamp;
     lastTimestamp = now;
-    recordFrameTiming(rawMs);
+    if (!scenePaused) recordFrameTiming(rawMs);
 
     const dt = Math.min(Math.max(rawMs / 1000, 0), 0.1);
     const elapsed = (now - startTimestamp) / 1000;
@@ -2164,6 +2167,8 @@ export function createStage(opts: StageOptions = {}): StageHandle {
     for (const fn of tickCallbacks) {
       fn(dt, elapsed);
     }
+    if (scenePaused && !renderOverride && !needsFrame) return;
+    needsFrame = false;
     applyCameraOverrideIfActive();
 
     heroFlushedThisFrame = false;
@@ -2191,6 +2196,7 @@ export function createStage(opts: StageOptions = {}): StageHandle {
     ) {
       return;
     }
+    needsFrame = true;
     viewportWidth = next.width;
     viewportHeight = next.height;
     currentDpr = nextDpr;
@@ -2459,6 +2465,9 @@ export function createStage(opts: StageOptions = {}): StageHandle {
     renderHero,
     renderFrame,
     onTick,
+    setScenePaused(paused) {
+      scenePaused = paused;
+    },
     setRenderOverride,
     setCameraOverride,
     start,

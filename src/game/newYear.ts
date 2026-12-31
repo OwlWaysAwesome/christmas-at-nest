@@ -7,7 +7,7 @@ import { duration, finale, makeDisplay, score, type Shell } from './fireworks';
 export function holidayShortcut(date = new Date()) {
   return (
     (date.getMonth() === 11 && date.getDate() === 31) ||
-    (date.getMonth() === 0 && date.getDate() === 1)
+    (date.getMonth() === 0 && date.getDate() <= 4)
   );
 }
 

@@ -824,3 +824,180 @@
 #vStations button[data-waiting='4/4']::after {
   background: #cbd9eb;
 }
+#venueHud #vCup {
+  color: #ffda85;
+}
+@media (max-width: 460px) {
+  #venueHud #vStations button {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  #vStations svg {
+    width: 16px;
+  }
+}
+@media (max-width: 370px) {
+  #vStations button svg {
+    display: none;
+  }
+}
+@media (min-width: 781px) and (max-width: 1040px) {
+  #venueHud #vPlace {
+    display: none;
+  }
+}
+#venueHud.roaming:has(#vPrompt:not([hidden])) #vHelp {
+  bottom: calc(var(--bottom) + 56px);
+}
+#vTactics {
+  font:
+    900 14px Nunito,
+    sans-serif;
+  padding: 5px 12px;
+  background: #102644e8;
+  color: #ffdd90;
+  border-radius: 16px;
+  font-variant-numeric: tabular-nums;
+}
+#vPower {
+  height: 12px;
+  width: clamp(175px, 36vw, 310px);
+  background: #081936cf;
+  box-shadow: 0 0 0 2px #0b203e90;
+}
+#vPower.sweet {
+  box-shadow:
+    0 0 12px #ffca4f,
+    0 0 0 2px #fff3ad;
+}
+#vPower.sweet i {
+  background: #ffd465;
+}
+#vRack {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(var(--bottom) + 116px);
+  width: 118px;
+  padding: 10px 10px 7px;
+  background: var(--glass);
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px #fff3;
+  pointer-events: none;
+  text-align: center;
+}
+#vPins {
+  position: relative;
+  height: 70px;
+}
+#vPins span {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  background: #fff9ee;
+  box-shadow: 0 2px 0 #eb7272;
+}
+#vPins .gold {
+  background: #ffdc5d;
+  box-shadow: 0 0 10px #fcbd52;
+}
+#vPins .down {
+  opacity: 0.14;
+  box-shadow: none;
+}
+#vRack b {
+  color: #d7f6ff;
+  font: 900 13px Nunito;
+}
+#vRack i {
+  position: absolute;
+  top: 75px;
+  translate: -50% 0;
+  border: 6px solid transparent;
+  border-top: none;
+  border-bottom: 8px solid #76ffe8;
+}
+#vRack i.danger {
+  border-bottom-color: #ff7070;
+}
+#venueHud:not(.playing) #vRack,
+#venueHud:has(#vTable:not([hidden])) #vRack {
+  display: none;
+}
+#vNote {
+  text-shadow:
+    0 2px 3px #08172b,
+    0 0 12px #08172b;
+  background: #081c38ad;
+  border-radius: 20px;
+  padding-inline: 16px;
+}
+@media (max-width: 1100px) {
+  #venueHud.roaming:has(#vPrompt:not([hidden])) #vHelp {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  #venueHud #vScorePill {
+    gap: 7px;
+    font-size: 12px;
+    max-width: 95vw;
+  }
+  #vScorePill span,
+  #vScorePill small {
+    font-size: 11px;
+  }
+  #vScorePill strong {
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  #venueHud.playing #vTouchStick {
+    bottom: calc(var(--bottom) + 114px);
+    width: 88px;
+    height: 88px;
+  }
+  #venueHud.playing #vBalls {
+    bottom: calc(var(--bottom) + 111px);
+  }
+  #vRack {
+    bottom: calc(var(--bottom) + 162px);
+    transform: scale(0.82);
+    transform-origin: bottom right;
+  }
+  #vTactics,
+  #vHintText {
+    font-size: 12px;
+  }
+  #venueHud.playing #vNote {
+    font-size: 16px;
+    max-width: 94vw;
+    white-space: normal;
+    text-align: center;
+  }
+}
+@media (max-height: 540px) {
+  #vRack {
+    display: none;
+  }
+  #vTactics {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #venueHud.skiing.overdrive #vField::after {
+    display: none;
+  }
+}
+
+#vRack i.pocket {
+  border-bottom-color: #ffd343;
+  filter: drop-shadow(0 0 4px #ffbf40);
+}
+@media (max-height: 540px) {
+  #venueHud.playing #vRack {
+    display: block;
+    transform: scale(0.68);
+    transform-origin: bottom right;
+  }
+}

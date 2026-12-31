@@ -1,3 +1,4 @@
+import { record } from '../cup/passport';
 import { mountains } from './park';
 import * as T from 'three';
 import { at, bake, box, haze, lamp, mesh, palette, part, puff } from '../../world/timber';
@@ -22,7 +23,7 @@ import {
 const SLOPE = 0.245;
 const SLOPE_ANGLE = Math.atan(SLOPE);
 const CHUNK_LEN = 24;
-const NUM_CHUNKS = 14; // 336m visible ahead at all times!
+const NUM_CHUNKS = 11; // 264 m including the apron behind the camera.
 
 function trailCenter(d: number): number {
   if (d <= 22) return 0;
@@ -83,6 +84,7 @@ interface Chunk {
   terrain: T.Mesh;
   hazards: Hazard[];
   obstacleMeshes: T.Group;
+  release?: () => void;
   forest: ReturnType<ReturnType<typeof buildNestPinePrototype>>;
 }
 
@@ -91,7 +93,11 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   root.name = 'EndlessAlpineSkiRun';
   const m = palette(ctx.world);
   const halo = ctx.world.pbr.warmHaloMap;
-  mountains(root);
+  const ridge = part(root);
+  // Sink the mountain skirt beneath the falling trail and clear the horizon.
+  ridge.scale.set(1.63, 1.3, 1.63);
+  ridge.position.y = -39;
+  mountains(ridge);
   const atmo = createNestVenueAtmosphere(root, false);
   const pines = buildNestPinePrototype(ctx.world);
 
@@ -208,6 +214,8 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   });
   const logGeo = new T.CylinderGeometry(0.24, 0.28, 3.4, 10).rotateZ(PI / 2);
 
+  const glow = new T.MeshBasicMaterial({ color: 0xffcf62 });
+  const red = new T.MeshStandardMaterial({ color: 0xc92d27, emissive: 0x581409 });
   // Ramp wedge geometry
   const rampShape = new T.Shape();
   rampShape.moveTo(0, 0);
@@ -215,8 +223,24 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   rampShape.lineTo(3.6, 0.78);
   rampShape.quadraticCurveTo(1.8, 0.12, 0, 0);
   const rampGeo = new T.ExtrudeGeometry(rampShape, { depth: 3.1, bevelEnabled: false });
-  rampGeo.rotateY(-PI / 2);
-  rampGeo.translate(1.55, 0, 1.8);
+  // The ramp lip must face downhill, at the collision plane.
+  rampGeo.rotateY(PI / 2);
+  rampGeo.translate(-1.55, 0, 1.8);
+  const ramp = new T.Group();
+  mesh(ramp, rampGeo, rampMat, 0, 0, 0);
+  for (const side of [-1, 1]) {
+    box(ramp, red, side * 1.47, 0.48, -1.78, 0.13, 0.87, 0.12);
+    for (const z of [0.4, -0.53]) {
+      const strip = box(ramp, glow, side * 0.43, z > 0 ? 0.24 : 0.43, z, 1.08, 0.042, 0.23, 0);
+      strip.rotation.set(0.22, -side * 0.5, 0);
+    }
+  }
+  bake(ramp);
+  function launchRamp(parent: T.Group, x: number, y: number, d: number) {
+    const wedge = at(parent, ramp.clone(), x, y, -d);
+    wedge.rotation.x = -SLOPE_ANGLE;
+    return wedge;
+  }
 
   // -------------------------------------------------------------------------
   // 3. Infinite Ring-Buffered Mountain Chunk Builder
@@ -224,16 +248,17 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   const chunksGroup = part(root);
   const chunks: Chunk[] = [];
 
-  function buildChunkGeometry(startD: number): T.BufferGeometry {
+  function buildChunkGeometry(startD: number, existing: T.BufferGeometry): T.BufferGeometry {
     const segX = 24;
     const segZ = 10;
     const width = 76;
-    const geo = new T.PlaneGeometry(width, CHUNK_LEN, segX, segZ).rotateX(-PI / 2);
+    const geo = existing.attributes.position
+      ? existing
+      : new T.PlaneGeometry(width, CHUNK_LEN, segX, segZ).rotateX(-PI / 2);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
-      const localX = pos.getX(i);
-      const localZ = pos.getZ(i); // -CHUNK_LEN/2 .. +CHUNK_LEN/2
-      const d = startD + (CHUNK_LEN * 0.5 - localZ);
+      const localX = width * ((i % (segX + 1)) / segX - 0.5);
+      const d = startD + CHUNK_LEN * (1 - Math.floor(i / (segX + 1)) / segZ);
       const cx = trailCenter(d);
       const hw = trailHalfWidth(d);
       const worldX = cx + localX;
@@ -244,14 +269,14 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       const slopeY = -d * SLOPE + rollerHeight(d) + bank;
       pos.setXYZ(i, worldX, slopeY, -d);
     }
+    pos.needsUpdate = true;
     geo.computeVertexNormals();
+    geo.computeBoundingSphere();
     return geo;
   }
 
   // Share the baked gate and pickup geometry across the recycled mountain strips.
   const gate = new T.Group();
-  const glow = new T.MeshBasicMaterial({ color: 0xffcf62 });
-  const red = new T.MeshStandardMaterial({ color: 0xc92d27, emissive: 0x581409 });
   for (const side of [-1, 1]) {
     const x = side * 2.84;
     box(gate, red, x, 1.35, 0, 0.116, 2.78, 0.116);
@@ -295,21 +320,28 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   const snowball = mesh(root, new T.SphereGeometry(0.18, 10, 8), m.snow, 0, 0, 0);
   snowball.visible = false;
 
+  const plaqueGeo = new T.PlaneGeometry(1.4, 0.54);
+  const trailLamp = new T.Group();
+  lamp(trailLamp, m, 0, 0, 0);
+  bake(trailLamp);
+  const haloPost = new T.Group();
+  haze(haloPost, halo, 0, 0, 0, 2.6, 2.6, 0.62);
+  function postLight(group: T.Group, x: number, y: number) {
+    at(group, trailLamp.clone(), x, y, 0);
+    at(group, haloPost.clone(), x, y, 0);
+  }
   function populateChunk(chunk: Chunk, chunkIndex: number, finish = Infinity) {
     chunk.index = chunkIndex;
     const startD = chunkIndex * CHUNK_LEN;
     chunk.startD = startD;
     chunk.hazards = [];
 
-    // Rebuild terrain strip geometry for this segment
-    chunk.terrain.geometry.dispose();
-    chunk.terrain.geometry = buildChunkGeometry(startD);
-
-    // Clear previous chunk obstacles
-    while (chunk.obstacleMeshes.children.length > 0) {
-      chunk.obstacleMeshes.remove(chunk.obstacleMeshes.children[0]);
-    }
-
+    // Only the distance plaque owns unique GPU resources. Terrain buffers,
+    // lamps, obstacles and pickup materials survive chunk recycling.
+    chunk.release?.();
+    chunk.release = undefined;
+    chunk.terrain.geometry = buildChunkGeometry(startD, chunk.terrain.geometry);
+    chunk.obstacleMeshes.clear();
     const g = chunk.obstacleMeshes;
     const midD = startD + CHUNK_LEN * 0.5;
     const hw = trailHalfWidth(midD);
@@ -341,8 +373,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         const lp = part(g, cx + s * lhw, ly, -ld);
         box(lp, m.trim, 0, 1.35, 0, 0.16, 2.7, 0.16);
         box(lp, m.oak, -s * 0.3, 2.45, 0, 0.76, 0.12, 0.14);
-        lamp(lp, m, -s * 0.56, 2.02, 0, 0.85);
-        haze(lp, halo, -s * 0.56, 2.02, 0, 2.6, 2.6, 0.62);
+        postLight(lp, -s * 0.56, 2.02);
       }
     }
     if (chunkIndex > 0 && chunkIndex % 4 === 0) {
@@ -355,8 +386,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       for (const s of [-1, 1]) {
         box(arch, m.trim, s * mhw, 1.9, 0, 0.24, 3.8, 0.24);
         box(arch, m.oak, s * (mhw - 0.45), 3.35, 0, 1.1, 0.14, 0.16);
-        lamp(arch, m, s * (mhw - 0.85), 2.85, 0, 0.95);
-        haze(arch, halo, s * (mhw - 0.85), 2.85, 0, 3.4, 3.4, 0.72);
+        postLight(arch, s * (mhw - 0.85), 2.85);
       }
       // Small wooden distance plaque on the right post
       const { tex } = makeCanvasTexture(256, 96, (c) => {
@@ -371,14 +401,12 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         c.font = '700 44px Fredoka, sans-serif';
         c.fillText(`${milestoneMeters}m`, 128, 50);
       });
-      mesh(
-        arch,
-        new T.PlaneGeometry(1.4, 0.54),
-        new T.MeshStandardMaterial({ map: tex, roughness: 0.72 }),
-        mhw - 0.9,
-        1.85,
-        0.16,
-      );
+      const plaque = new T.MeshStandardMaterial({ map: tex, roughness: 0.72 });
+      chunk.release = () => {
+        plaque.dispose();
+        tex.dispose();
+      };
+      mesh(arch, plaqueGeo, plaque, mhw - 0.9, 1.85, 0.16);
     }
 
     // Clear the launch and the finish apron. Keep the trees on the banks.
@@ -397,8 +425,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     if (jumpChunk) {
       const d = startD + 12,
         x = trailCenter(d) + lane;
-      const wedge = mesh(g, rampGeo, rampMat, x, -d * SLOPE + rollerHeight(d), -d);
-      wedge.rotation.x = SLOPE_ANGLE;
+      const wedge = launchRamp(g, x, -d * SLOPE + rollerHeight(d), d);
       wedge.scale.x = 1.44;
       chunk.hazards.push({ kind: 'ramp', x, d, radius: 2.24, halfWidth: 2.24 });
     }
@@ -449,8 +476,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         chunk.hazards.push({ kind: 'ice', x: wx, d, radius: 2.4 });
       } else if (d > 85 && roll >= 0.14 && roll < 0.27) {
         // Natural snow mogul ramp (launches you cleanly into airtime!)
-        const ramp = mesh(g, rampGeo, rampMat, wx, wy - 0.04, -d);
-        ramp.rotation.x = SLOPE_ANGLE;
+        launchRamp(g, wx, wy, d);
         chunk.hazards.push({ kind: 'ramp', x: wx, d, radius: 1.85, halfWidth: 1.55 });
       } else if (d > 160 && roll >= 0.27 && roll < 0.43) {
         // Fallen snow-covered pine log (jumpable with Space!)
@@ -656,6 +682,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     const airLeft = (jumpVy + Math.sqrt(jumpVy ** 2 + 43 * jumpY)) / 21.5;
     if (airLeft < 0.34) return;
     trick = code;
+    landed = false;
     trickDuration = Math.min(0.72, airLeft * 0.92);
     trickTime = 0;
     ctx.audio.cue('rush');
@@ -673,6 +700,86 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     if (hz.cap) hz.cap.visible = false;
     ctx.audio.cue('pinHit');
     ctx.burst(V(skiX, 0.8, 0), 0xbffbff, 82);
+  }
+  // Time the first 450 m of each endless run, including falls. A lantern
+  // repeats the fastest line at 10 Hz, interpolated on the render clock.
+  const paceKey = 'nest_ski_450_v1';
+  type Trace = { time: number; line: number[][] };
+  let best: Trace | undefined;
+  try {
+    const saved = JSON.parse(localStorage.getItem(paceKey) || 'null');
+    if (
+      Number.isFinite(saved?.time) &&
+      Array.isArray(saved.line) &&
+      saved.line.length > 1 &&
+      saved.line.every(
+        (p: unknown) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite),
+      )
+    )
+      best = saved;
+  } catch {}
+  const pacer = part(chunksGroup);
+  lamp(pacer, m, 0, 0, 0, 1.2);
+  haze(pacer, halo, 0, 0, 0, 2.6, 2.6, 0.92);
+  const sign = makeCanvasTexture(256, 64, (c) => {
+    c.fillStyle = '#10324b';
+    c.beginPath();
+    c.roundRect(2, 2, 252, 60, 30);
+    c.fill();
+    c.fillStyle = '#ffdb72';
+    c.font = '600 36px Fredoka';
+    c.textAlign = 'center';
+    c.fillText('Best pace', 128, 44);
+  });
+  mesh(
+    pacer,
+    new T.PlaneGeometry(2.2, 0.55),
+    new T.MeshBasicMaterial({ map: sign.tex, transparent: true }),
+    0,
+    0.94,
+    0,
+  );
+  const reduced = matchMedia('(prefers-reduced-motion:reduce)');
+  let split = 0,
+    runTime = 0,
+    delta = 0,
+    samples: number[][] = [],
+    landed = false;
+  function pace() {
+    if (match.playing || split) return;
+    if (runTime * 10 >= samples.length) samples.push([skiX, distance, jumpY]);
+    if (best) {
+      const f = Math.min(runTime * 10, best.line.length - 1),
+        i = Math.floor(f);
+      const a = best.line[i],
+        b = best.line[Math.min(i + 1, best.line.length - 1)];
+      const d = lerp(a[1], b[1], f - i);
+      delta = distance - d;
+      pacer.visible = delta < -1.5 && delta > -95 && !reduced.matches;
+      pacer.position.set(
+        lerp(a[0], b[0], f - i),
+        -d * SLOPE + rollerHeight(d) + 1.1 + lerp(a[2], b[2], f - i),
+        -d,
+      );
+    }
+    if (distance < 450) return;
+    split = runTime - (distance - 450) / skiSpeed;
+    pacer.visible = false;
+    const award = record('Skiing', 450);
+    const faster = !best || split < best.time;
+    if (faster) {
+      samples.push([skiX, 450, jumpY]);
+      best = { time: split, line: samples };
+      try {
+        localStorage.setItem(paceKey, JSON.stringify(best));
+      } catch {}
+    }
+    ctx.note(
+      (faster ? 'New best! ' : '450 m · ') + split.toFixed(2) + ' s' + (award ? ' · ★' : ''),
+      'gold',
+    );
+    ctx.audio.cue('win');
+    ctx.burst(V(skiX, 1, 0), 0xffd065, 66);
   }
   let crossed = false;
   function hideRace() {
@@ -783,6 +890,9 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
 
   function resetWorldToSummit() {
     hideRace();
+    runTime = split = delta = 0;
+    samples = [];
+    pacer.visible = landed = false;
     grace = flow = charge = boost = bonus = spin = flip = tossTime = 0;
     hearts = 3;
     trick = '';
@@ -826,6 +936,11 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
     poles.forEach((pl) => (pl.visible = true));
     trackLineL.visible = trackLineR.visible = true;
     if (!match.staging) ctx.audio.cue('bell');
+    if (!match.playing) {
+      finishGate.visible = true;
+      finishGate.position.set(trailCenter(450), -450 * SLOPE + rollerHeight(450), -450);
+      ctx.note(best ? 'Chase your lantern!' : 'First split at 450 m', 'gold');
+    }
     if (match.playing) {
       const table = match.table!;
       skiX = grid(table.entries.indexOf(match.self!));
@@ -877,7 +992,11 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
   }
 
   function triggerJump() {
-    if (jumpY > 0.05) return startTrick('Space');
+    if (jumpY > 0.05) {
+      if (trick && jumpVy < 0 && jumpY < 1.35) landed = true;
+      else startTrick('Space');
+      return;
+    }
     if (mode !== 'ski') return;
     jumpVy = 6.9;
     ctx.audio.cue('jump');
@@ -941,6 +1060,10 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       summitAnchor.position.set(0, shiftY, distance);
       chunksGroup.position.set(0, shiftY, distance);
       summitAnchor.visible = distance < 75;
+      if (!match.playing) {
+        runTime += dt;
+        finishGate.visible = distance > 240 && distance < 466;
+      }
 
       if (match.playing) {
         showRacers(dt);
@@ -1008,7 +1131,14 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
           ctx.finish(
             finalDist + bonus,
             (finalDist + bonus).toLocaleString() + ' points',
-            zoneName(finalDist) + ' · ' + finalDist + ' m · +' + bonus + ' bonus',
+            zoneName(finalDist) +
+              ' · ' +
+              finalDist +
+              ' m · +' +
+              bonus +
+              ' bonus' +
+              (split ? ' · 450 m in ' + split.toFixed(2) + ' s' : ''),
+            Math.floor(distance),
           );
         }
         return;
@@ -1020,7 +1150,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       const rawSteer = input.pointer
         ? clamp(input.pointer.x * 1.85, -1, 1)
         : clamp(input.axes.x, -1, 1);
-      const rawAccel = input.pointer ? clamp(-input.pointer.y, -1, 1) : clamp(-input.axes.y, -1, 1);
+      const rawAccel = input.pointer ? clamp(input.pointer.y, -1, 1) : clamp(-input.axes.y, -1, 1);
       const isTuck = tucking || rawAccel > 0.32;
       const isBrake = !isTuck && rawAccel < -0.32;
 
@@ -1047,7 +1177,10 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       skiVx += (targetVx - skiVx) * (1 - Math.exp(-dt * grip));
 
       skiX += skiVx * dt;
+      const beforeStep = distance;
       distance += skiSpeed * dt;
+      if (!match.playing && beforeStep < 250 && distance >= 250) ctx.checkpoint('Skiing', 250);
+      pace();
       if (match.playing && distance >= match.table!.length) {
         crossed = true;
         distance = match.table!.length;
@@ -1068,9 +1201,15 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
           jumpY = 0;
           jumpVy = 0;
           if (trick && trickTime + dt >= trickDuration) {
-            bonus += 250;
-            skiSpeed = Math.min(46, skiSpeed + 7);
-            ctx.note((trick === 'Space' ? 'Alpine backflip!' : '360 spin!') + ' +250', 'gold');
+            bonus += landed ? 400 : 250;
+            skiSpeed = Math.min(46, skiSpeed + (landed ? 11 : 7));
+            if (landed) charge = Math.min(1, charge + 0.34);
+            ctx.note(
+              landed
+                ? 'Clean landing! +400'
+                : (trick === 'Space' ? 'Alpine backflip!' : '360 spin!') + ' +250',
+              'gold',
+            );
             ctx.audio.cue('cheer');
           }
           trick = '';
@@ -1106,10 +1245,13 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
 
       // 4. Hazard Collisions, Ice Patches, Mogul Ramps & Near-Miss Thrill!
       onIce = false;
+      let rampLift = 0;
       for (const ch of chunks) {
         if (ch.startD > distance + 8 || ch.startD + CHUNK_LEN < distance - 8) continue;
         for (const hz of ch.hazards) {
           const dz = hz.d - distance;
+          // Lower the flags behind the skier so they never cross the chase camera.
+          if (hz.kind === 'gate' && dz <= 0) hz.object!.scale.y = Math.max(0.001, 1 + dz / 2.5);
           if (hz.used) continue;
           if (hz.kind === 'star' || hz.kind === 'cocoa')
             hz.object!.rotation.y = 0.64 * sin(elapsed * 4 + hz.d);
@@ -1145,10 +1287,14 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
           if (hz.kind === 'ice') {
             if (Math.hypot(dx, dz) < hz.radius) onIce = true;
           } else if (hz.kind === 'ramp') {
-            if (Math.abs(dx) < (hz.halfWidth ?? 1.55) && Math.abs(dz) < 1.5 && jumpY < 0.35) {
+            if (Math.abs(dx) < (hz.halfWidth ?? 1.55) && dz < 1.8 && dz > -1.1 && !airborne) {
+              const f = (1.8 - dz) / 3.6;
+              rampLift = 0.24 * f + 0.54 * f * f;
+            }
+            if (Math.abs(dx) < (hz.halfWidth ?? 1.55) && dz <= -1.1 && dz >= -2.7 && jumpY < 0.35) {
               hz.used = true;
               jumpVy = 11.65 + skiSpeed * 0.052;
-              jumpY = 0.08;
+              jumpY = 0.66;
               ctx.audio.cue('jump');
               ctx.note('Big Air!', 'mint');
               ctx.burst(V(skiX, 0.1, 0), 0xffffff, 30);
@@ -1223,7 +1369,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         if (trick === 'Space') flip = rot;
         else spin = rot * (trick === 'KeyA' ? 1 : -1);
       }
-      const lift = 0.68 * (1 - cos(flip));
+      const lift = 0.68 * (1 - cos(flip)) + rampLift;
       const skiYaw = PI - steerSmoothed * 0.44 + spin;
       const bankRoll = -steerSmoothed * (airborne ? 0.14 : 0.34);
 
@@ -1313,7 +1459,7 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
       const focus = V(skiX * (1 - lineup) + steerSmoothed * 1.15, -1.35 + jumpY * 0.67, -9.5);
       const fov = narrow ? 68 : 52 + clamp((skiSpeed - 14) * 0.55, 0, 14);
       ctx.view(eye, focus, fov + Math.min(1, boost * 3) * 7);
-      ctx.camera.rotation.z += camRoll;
+      if (!reduced.matches) ctx.camera.rotation.z += camRoll;
 
       const kmh = Math.round(skiSpeed * 3.6);
       ctx.hud({
@@ -1324,6 +1470,24 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
             kmh +
             ' km/h',
         primary: match.staging ? '450 m' : `${Math.round(distance).toLocaleString()} m`,
+        tactics: trick
+          ? landed
+            ? 'Locked in'
+            : jumpVy < 0 && jumpY < 1.35
+              ? 'Land now!'
+              : 'Tap jump near the snow for +400'
+          : match.playing
+            ? undefined
+            : split
+              ? distance < 540
+                ? '450 m · ' + split.toFixed(2) + ' s'
+                : undefined
+              : '450 m · ' +
+                runTime.toFixed(1) +
+                ' s' +
+                (best
+                  ? ' · ' + Math.round(Math.abs(delta)) + ' m ' + (delta >= 0 ? 'ahead' : 'behind')
+                  : ''),
         boost: charge,
         rushing: boost > 0,
         secondary: drafting
@@ -1355,6 +1519,9 @@ export function createSkiingVenue(ctx: VenueContext): Venue {
         sport: 'Skiing',
         mode,
         hearts,
+        split,
+        paceBest: best?.time,
+        delta,
         grace,
         flow,
         boost,

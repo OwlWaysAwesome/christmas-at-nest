@@ -165,3 +165,20 @@ Make the first thing people see another visitor’s wish. Give each one the colo
 Start when a visitor sits beside Machi. Take the first shot from beneath the pavilion lights. Fly past the posts, follow the visitors’ colors across the roofs and pull back to frame a gold finale above the lodge. Leave the other players’ cameras alone. Allow anyone to stand up or look around. Keep the show independent of Lantern Night.
 
 Use the existing Three.js stage and bloom. Draw curved trails and embers in two GPU draw calls, with fewer sparks and shorter strips on phones. Release geometry and materials when the last embers fall. Stack the highest bursts above the lodge on narrow screens. Keep the sky free of lettering. Share the start time and wish colors so arriving visitors see the same finale. Keep a static view of the finale for reduced motion. Test the seat trigger, a second visitor joining, camera release, touch and the end of the show.
+
+## Northstar Cup
+
+Players arriving alone or with a friend should reach a match from the village or park in two selections. Nest's existing park has a strong sense of place, but three separate entrances hide the choice of sports. The village map shows why a direct shortcut works. A rink scoreboard keeps both opponents and the time visible. Use a single illustrated title screen with five named choices in place of another row of floating world prompts. On phones keep both skaters upright and rotate the long axis of the playing field.
+
+    Village trophy / Park cup > Northstar > game > opponent > faceoff > rematch
+    [red score]       [clock]       [teal score]
+    [goal]            [star]             [goal]
+                      [dash]
+
+Keep Fredoka 600 for scores and 32–76px display type, Nunito 800 for 14–16px controls, midnight #102644, ice #d7f6ff, gold #ffd16b, cranberry #f34c64 and turquoise #14d2ca. The signature is a pair of knitted-hat rivals that skate onto the ice. Keep play readable at full speed with a fixed camera and short trails. Reduce motion removes shake, snow and celebration particles. Use the existing stage clock, lazy-loaded canvas rink with cached artwork, fixed-step simulation and a responsive DOM scoreboard. Target 60 Hz, no WebGL passes behind the rink and no new large downloads on village arrival.
+
+### Implementation and play checks
+
+The still illustration in `public/assets/northstar.webp` was generated for this project. The skaters, pitch, motion, collision feedback and scoring are drawn independently in code. The fireworks form the digits during the New Year Cup using the existing particle buffer. The Cup and ski pace records are local to a browser. Online rink records come from completed server simulations.
+
+In local Chrome at 1280 × 760, the rink ran at about 60 frames per second and the background renderer submitted no additional WebGL frames over 70 display frames. Repeated the check with the village paused. Across 12 simulated matches per sport, the average serialized snapshot went from 606 to 212 bytes in hockey and 1,151 to 377 bytes in Star Rush, excluding the WebSocket envelope. Test with remote players on mobile connections before drawing conclusions about network latency.
