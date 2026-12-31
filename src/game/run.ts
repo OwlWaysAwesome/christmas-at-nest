@@ -1,3 +1,5 @@
+import { newYear, holidayShortcut } from './newYear';
+import { wishReader } from './wishReader';
 import {midnight} from './midnight';
 import { shops } from './shops';
 import { westLane } from './westLane';
@@ -164,6 +166,7 @@ export function runGame(
   let encounter: Encounter | null = null;
   const night = lanternNight();
   const flight = makeLanternFlight(valley, sleigh, audio);
+  const fireworks = newYear(stage.scene, renderer, env, audio);
   const winter = winterPastimes(builder.group, audio, yard.burst, toast,
     () => remember('Ananya', 'You lit all three targets at the snowball toss.'));
   let taskMotion: Handwork | ReturnType<typeof winter.start> | null = null;
@@ -388,11 +391,12 @@ export function runGame(
       screen.fov = lerp(lastShot.fov, screen.fov, k);
       screen.updateProjectionMatrix();
     }
+    fireworks.frame(screen, manualOrbit || photographing || interior);
     walk.frame(screen, dt, time, localActor.root.position,
       hudHidden || photographing || interior || !!route || cafe.active || !!shopsView.active ||
       builder.active || range.busy || !!playground.current || swing >= 0 || seatedId >= 0 ||
       !!games.active || !!snow.partner || !!encounter || !!taskMotion || activities.status.skating ||
-      ceremony.isActive() || !!document.querySelector('dialog[open]') || !el('toast').hidden,
+      fireworks.watching || ceremony.isActive() || !!document.querySelector('dialog[open]') || !el('toast').hidden,
       !!cabin.carrying);
     lastShot.position.copy(screen.position);
     lastShot.quaternion.copy(screen.quaternion);
@@ -499,7 +503,6 @@ export function runGame(
   let lastSkateSound = 0;
   let lanternCooldown = 0;
   let serverBonfireFriends = 0;
-  let allWishes: WishRecord[] = [];
   let selectedWishColor = '#ffd875';
   let hasUnlockedAudio = false;
   const remoteAvatars = new Map<string, RemoteAvatar>();
@@ -555,49 +558,21 @@ export function runGame(
     toastTimer = window.setTimeout(() => (t.hidden = true), durationMs);
   }
 
-  function updateWishCountBadge() {
-    const countEl = document.getElementById('wishCount');
-    if (countEl) countEl.textContent = String(allWishes.length);
-    el('wishNoun').textContent = allWishes.length === 1 ? 'Wish' : 'Wishes';
+  function renderWishList() {
+    const { hasWished, offline } = net.getSession();
+    const already = hasWished && !offline;
+    reader.render(!already);
+    el('wishAudience').textContent = offline
+      ? 'Offline. Sending will try to reconnect and share with everyone in Nest.'
+      : 'Everyone in Nest can read your wish.';
+    el('wishFormWrap').hidden = already;
+    el('wishDoneNote').hidden = !already;
   }
 
-  function renderWishList() {
-    const list = document.getElementById('wishList');
-    const formWrap = document.getElementById('wishFormWrap');
-    const doneNote = document.getElementById('wishDoneNote');
-    if (!list) return;
-
-    const gallery = el<HTMLDetailsElement>('wishGallery');
-    gallery.hidden = !allWishes.length;
-    el('wishGalleryLabel').textContent =
-      allWishes.length === 1 ? 'Read 1 wish' : `Read ${allWishes.length} wishes`;
-    list.replaceChildren();
-    for (const w of [...allWishes].reverse()) {
-      const card = document.createElement('article');
-      card.className = 'wish-card';
-      card.style.setProperty('--star', w.color || '#ffd875');
-      const star = document.createElement('span');
-      star.className = 'wish-star';
-      star.textContent = '✦';
-      const body = document.createElement('p');
-      if (w.recipient) {
-        const recipient = document.createElement('strong');
-        recipient.textContent =
-          w.recipient === 'Myself' ? 'A wish for myself' : 'For ' + w.recipient;
-        body.append(recipient);
-      }
-      body.append(w.text);
-      card.append(star, body);
-      list.append(card);
-    }
-
-    const already = net.getSession().hasWished;
-    if (already) gallery.open = true;
-    el('wishAudience').textContent = net.getSession().offline
-      ? 'Saved on this device only.'
-      : 'Everyone in Nest can read it.';
-    if (formWrap) formWrap.hidden = already;
-    if (doneNote) doneNote.hidden = !already;
+  function receiveWishes(wishes: WishRecord[]) {
+    reader.add(wishes);
+    valley.syncWishes(wishes);
+    if (wishModal().open) renderWishList();
   }
 
   function startWishCeremonyVisual(
@@ -605,9 +580,8 @@ export function runGame(
     origin: { x: number; y: number; z: number },
     own = false,
   ) {
-    if (!allWishes.some((w) => w.id === wish.id)) allWishes.push(wish);
-    updateWishCountBadge();
-    renderWishList();
+    reader.add([wish]);
+    if (wishModal().open) renderWishList();
 
     const targetPos = valley.addWishOrnament(wish);
     audio.cue('wishStart');
@@ -745,10 +719,7 @@ export function runGame(
       }
     },
     onSnapshot(players, wishes, bonfireCount, builds) {
-      allWishes = [...wishes];
-      valley.syncWishes(allWishes);
-      updateWishCountBadge();
-      renderWishList();
+      receiveWishes(wishes);
       if (builds) builder.syncAll(builds);
       serverBonfireFriends = bonfireCount;
       const entry = localActor.root.position;
@@ -790,9 +761,16 @@ export function runGame(
     onPlayerState(id, st, bonfireCount) {
       serverBonfireFriends = bonfireCount;
       const r = remoteAvatars.get(id);
+      // During a rolling update older servers only relay player state.
+      if (!net.sharedFireworks && r && st.seat !== r.target.seat && valley.seats[st.seat]?.zone === 'overlook') {
+        fireworks.start(reader.wishes, reduce.matches);
+      }
       if (st.action === 'roast' && r?.target.action !== 'roast') roastStarts.set(id, time);
       if (r) r.target = st;
       else for (const rec of loadingPlayers) if (rec.id === id) rec.state = st;
+    },
+    onFireworks(elapsedMs, colors) {
+      fireworks.sync(elapsedMs, colors, reduce.matches);
     },
     onWishCeremony(wish, origin) {
       startWishCeremonyVisual(wish, origin);
@@ -985,6 +963,7 @@ export function runGame(
     const sess = await net.autoJoin({ x: cast.start.x, y: 0, z: cast.start.y, yaw });
     builder.setOwner(sess.offline ? sess.uid : (sess.ownerId ?? sess.uid));
     setActiveWanderer(sess.characterId);
+    if (sess.offline) void refreshWishes();
     const directActivity = new URLSearchParams(location.search).get('activity');
     if (
       directActivity === 'Bowling' ||
@@ -1390,13 +1369,48 @@ export function runGame(
     openModal(photoModal());
   }
 
-  async function openWishingModal() {
+  const reader = wishReader(el('wishList'), net.deviceWishes(), (wish) => {
+    const input = el<HTMLTextAreaElement>('wishInput');
+    if (input.value && input.value !== wish.text) {
+      el('wishError').textContent = 'Clear your current draft to review this wish.';
+    } else {
+      const name = wish.recipient || '';
+      recipient.value = [...recipient.options].some((o) => o.value === name && !o.disabled)
+        ? name : name ? 'other' : '';
+      other.value = recipient.value === 'other' ? name : '';
+      recipient.dispatchEvent(new Event('change'));
+      input.value = wish.text;
+      for (const gem of document.querySelectorAll<HTMLButtonElement>('.wish-gem')) {
+        if (gem.dataset.color === wish.color) gem.click();
+      }
+    }
+    input.focus();
+    input.scrollIntoView({ block: 'center' });
+  });
+
+  let refreshId = 0;
+  async function refreshWishes() {
+    const request = ++refreshId;
+    reader.pending(true);
+    const wishes = await net.fetchWishes();
+    if (wishes) receiveWishes(wishes);
+    if (request === refreshId) reader.pending(false, !wishes);
+  }
+  el('retryWishes').onclick = refreshWishes;
+
+  el('newYear').onclick = () => {
+    closeAnyModal(wishModal());
+    travel('overlook');
+  };
+
+  function openWishingModal(wishId?: string) {
+    el('newYear').hidden = !holidayShortcut();
     audio.cue('card');
-    allWishes = await net.fetchWishes();
-    valley.syncWishes(allWishes);
-    updateWishCountBadge();
+    reader.select(wishId);
     renderWishList();
     openModal(wishModal());
+    wishModal().scrollTop = 0;
+    void refreshWishes();
   }
 
   el('resume').onclick = el('x').onclick = () => closeAnyModal(menu());
@@ -1490,11 +1504,23 @@ export function runGame(
         return;
       }
       submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending…';
+      const color = selectedWishColor;
       const p = localActor.root.position;
-      const result = await net.submitWish(to, text, selectedWishColor);
+      if (net.getSession().offline) {
+        const sess = await net.autoJoin({ x: p.x, y: p.y, z: p.z, yaw }, AbortSignal.timeout(15000));
+        if (!sess.offline) {
+          builder.setOwner(sess.ownerId ?? sess.uid);
+          if (localActor.id !== sess.characterId) setActiveWanderer(sess.characterId);
+        }
+      }
+      const result = await net.submitWish(to, text, color);
       submitBtn.disabled = false;
+      submitBtn.textContent = 'Send wish';
       if (!result.ok) {
         errEl.textContent = result.message;
+        renderWishList();
+        void refreshWishes();
         return;
       }
       inputEl.value = '';
@@ -1506,9 +1532,7 @@ export function runGame(
       working();
       wishingAnim = 3.2;
       yaw = Math.atan2(VALLEY_LANDMARKS.wishingTree.x - p.x, VALLEY_LANDMARKS.wishingTree.z - p.z);
-      if (!allWishes.some((w) => w.id === result.wish.id)) {
-        startWishCeremonyVisual(result.wish, { x: p.x, y: p.y, z: p.z }, true);
-      }
+      startWishCeremonyVisual(result.wish, { x: p.x, y: p.y, z: p.z }, true);
     };
   }
 
@@ -1973,7 +1997,9 @@ export function runGame(
     if (chosenTarget === 'world' && option && peers.length) return option;
     const peer = peers.find((r) => r.id === chosenTarget) ?? peers[0];
     if (chosenTarget !== peer?.id) chosenTarget = undefined;
-    if (!peer) return option;
+    // A friend standing at the tree shouldn't hide its prompt. Players can still cycle to them.
+    const atBench = option?.kind === 'seat' && valley.seats[option.seatId!]?.zone === 'overlook';
+    if (!peer || ((option?.kind === 'wish' || atBench) && !chosenTarget)) return option;
     return { kind: 'player', peer, label: peer.displayName };
   }
   el('nextTarget').onclick = () => {
@@ -2015,7 +2041,7 @@ export function runGame(
     const nearNpc = findClosestNpc(p);
     const treeDistance = Math.hypot(p.x - landmarks.wishingTree.x, p.z - landmarks.wishingTree.z);
     if (!inside() && treeDistance < 6.4 && (!nearNpc || nearNpc.dist > 2.2))
-      return { kind: 'wish', label: 'Wishing Tree' };
+      return { kind: 'wish', label: 'Read wishes' };
 
     if (inside()) {
       const action = localActor.upstairs && cottage.workshop.action(p,
@@ -2092,6 +2118,7 @@ export function runGame(
     let bestSeat: { id: number; zone: 'bonfire' | 'overlook'; dist: number } | null = null;
     for (const s of valley.seats) {
       const d = Math.hypot(p.x - s.x, p.z - s.z);
+      if (s.zone === 'overlook' && d < 1.7 && [...remoteAvatars.values()].some(v => v.target.seat === s.id)) continue;
       if (d < (s.zone === 'bonfire' ? 2.15 : 1.7) && (!bestSeat || d < bestSeat.dist)) {
         bestSeat = { id: s.id, zone: s.zone, dist: d };
       }
@@ -2103,7 +2130,7 @@ export function runGame(
     if (bestSeat) {
       return {
         kind: 'seat',
-        label: bestSeat.zone === 'bonfire' ? 'Sit by the Bonfire' : 'Sit and stargaze',
+        label: bestSeat.zone === 'bonfire' ? 'Sit by the Bonfire' : 'Sit for fireworks',
         seatId: bestSeat.id,
       };
     }
@@ -2406,13 +2433,14 @@ export function runGame(
       manualOrbit = false;
       yaw = seat.yaw;
       if (seat.zone === 'overlook') {
+        fireworks.start(reader.wishes, reduce.matches, seat);
         framing = 1;
         focusBias.set(0, 0.52, -6.45);
         setOrbit(15.6, 1.306, 0, camera.aspect < 1 ? 63 : 49, true);
       }
       audio.cue('sit');
-      toast(seat.zone === 'bonfire' ? 'Roast a marshmallow. Eat it when it turns gold.'
-        : coarse.matches ? 'Tap jump to stand.' : 'L lantern · Space stand', 3000);
+      if (seat.zone === 'bonfire') toast('Roast a marshmallow. Eat it when it turns gold.', 3000);
+      else el('toast').hidden = true;
       return;
     }
     if (opt.kind === 'door') visit();
@@ -4132,6 +4160,7 @@ export function runGame(
       | 'photo';
     activity?: CottageUse;
     photo?: CottagePhotoFrame;
+    wishId?: string;
   } | null {
     aimAt(e.clientX, e.clientY);
     if (inside()) {
@@ -4146,9 +4175,12 @@ export function runGame(
     if (print) return { kind:'photo', photo:print };
     if (ray.intersectObject(valley.cocoaStump, true).length) return { kind: 'cocoa' };
     if (trail.hit(ray)) return { kind: 'trail' };
-    if (ray.intersectObject(cast.owl.root, true).length) return { kind: 'owl' };
+    // Owl's screen-sized label and speech sprites overlap the branches.
+    const treeHit = ray.intersectObject(valley.wishingTreeRoot, true)[0];
+    const owlHit = ray.intersectObject(cast.owl.model, true)[0];
+    if (owlHit && (!treeHit || owlHit.distance < treeHit.distance)) return { kind: 'owl' };
     if (ray.intersectObject(valley.card.interactive, true).length > 0) return { kind: 'card' };
-    if (ray.intersectObject(valley.wishingTreeRoot, true).length > 0) return { kind: 'wish' };
+    if (treeHit) return { kind: 'wish', wishId: treeHit.object.userData.wishId };
     if (ray.intersectObject(valley.bellInteractive, true).length > 0) return { kind: 'bell' };
     if (ray.intersectObject(valley.lanternBasketInteractive, true).length > 0)
       return { kind: 'lantern' };
@@ -4251,7 +4283,7 @@ export function runGame(
         else if (!busyForPlayers() && !pair) shopsView.enter(shop);
       }
     } else if (hit.kind === 'card') openCardReader();
-    else if (hit.kind === 'wish') void openWishingModal();
+    else if (hit.kind === 'wish') openWishingModal(hit.wishId);
     else if (hit.kind === 'bell') {
       const spot = localActor.root.position;
       if (taskMotion || jumping || encounter || seatedId >= 0) return;
@@ -4278,6 +4310,15 @@ export function runGame(
     lanternCooldown = Math.max(0, lanternCooldown - dt);
     doorCooldown = Math.max(0, doorCooldown - dt);
 
+    if (fireworks.age >= 0) {
+      fireworks.update(
+        valley.seats[seatedId]?.zone !== 'overlook' ||
+          direction.lengthSq() > 0.001 || !!document.querySelector('dialog[open]'),
+        reduce.matches,
+        !inside() && !builder.room && !cafe.active && !shopsView.active,
+        localActor.root.position,
+      );
+    }
     const ceremonyAurora = ceremony.update(dt, time);
     flight.update(dt, localActor.root.position, direction.lengthSq() > 0.01, reduce.matches);
     const p = localActor.root.position;
@@ -4289,8 +4330,13 @@ export function runGame(
       Math.hypot(p.x - VALLEY_LANDMARKS.overlook.x, p.z - VALLEY_LANDMARKS.overlook.z) < 12.0
         ? 0.36
         : 0;
-    env.setAuroraBoost?.(Math.max(ceremonyAurora, overlookBonus, flight.glow), flight.glow / 1.45);
-    el('hud').toggleAttribute('data-flight', flight.age >= 0);
+    env.setAuroraBoost?.(
+      Math.max(ceremonyAurora, overlookBonus, flight.glow, fireworks.twilight * 0.6),
+      Math.max(flight.glow / 1.45, fireworks.twilight),
+      fireworks.twilight,
+    );
+    el('hud').toggleAttribute('data-flight', flight.age >= 0 || fireworks.watching);
+    el('hud').toggleAttribute('data-fireworks', fireworks.watching);
 
     if (!net.connected) mischief = heat(offline);
     else {
@@ -5246,7 +5292,14 @@ export function runGame(
           f.mesh.getWorldPosition(new T.Vector3()).project(stage.camera).toArray(),
         ),
         character: localActor.id,
-        wishes: allWishes.length,
+        wishStar(id: string) {
+          const star = valley.wishingTreeRoot.getObjectByName('WishStarOrnaments')
+            ?.children.find((obj) => obj.userData.wishId === id);
+          return star?.getWorldPosition(new T.Vector3()).project(stage.camera).toArray();
+        },
+        wishes: reader.wishes.length,
+        fireworks: fireworks.age,
+        watching: fireworks.watching,
         mischief,
         roasting,
         angel,

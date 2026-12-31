@@ -1,3 +1,4 @@
+import { lookoutSeats } from '../../server/lookout.mjs';
 import { hosts, type Keeper } from './lanternNight';
 import { stations } from '../../server/range.mjs';
 import { createBonfireFlameMesh } from '../world/flame';
@@ -426,7 +427,9 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
   // Dynamic glowing star ornaments for every anonymous wish
   const wishOrnamentsGroup = new T.Group();
   wishOrnamentsGroup.name = 'WishStarOrnaments';
-  group.add(wishOrnamentsGroup);
+  // Keep the world-space ceremony targets while making the stars part of the clickable tree.
+  wishOrnamentsGroup.position.copy(wishingTreeRoot.position).negate();
+  wishingTreeRoot.add(wishOrnamentsGroup);
   const renderedWishIds = new Set<string>();
   const ornamentStars: Array<{ mesh: T.Mesh; halo: T.Sprite; phase: number; baseY: number }> = [];
   const ornamentStarGeo = new T.OctahedronGeometry(0.18, 0);
@@ -456,6 +459,7 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
     );
     starHalo.position.copy(pos);
     starHalo.scale.setScalar(1.45);
+    starMesh.userData.wishId = starHalo.userData.wishId = wish.id;
     wishOrnamentsGroup.add(starHalo);
     ornamentStars.push({ mesh: starMesh, halo: starHalo, phase: wish.slot * 1.17, baseY: pos.y });
     return pos;
@@ -810,11 +814,9 @@ export function buildValley(ctx: WorldBuildContext, shadow: T.Texture): ValleyHa
   overlookGroup.add(benchGroup);
   for (let i = -3; i <= 3; i++) colliders.push([ox - 2.35 + i * 0.66, oz + 0.5, 0.55]);
 
-  for (const sxOff of [-1.6, -0.54, 0.54, 1.6]) {
-    const sx = ox - 2.35 + sxOff;
-    const sz = oz + 0.46;
+  for (const { id, x: sx, z: sz } of lookoutSeats) {
     seats.push({
-      id: seats.length,
+      id,
       zone: 'overlook',
       x: sx,
       y: terrainHeightAt(sx, sz) + 0.56,

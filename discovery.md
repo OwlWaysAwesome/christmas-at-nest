@@ -157,3 +157,11 @@ Let a passing comment about the night draw attention to tiny sparks in the snow.
                     bell
 
 Follow the paths over the actual bridge deck. Keep sparks low and close to the visitor, with a traveling glint or a still pattern for reduced motion. Change the lead when someone finds a different host first. Silence the trail during other activities and after the flight. Test walking, returning, waving, the early bell, touch and an entire run with the journal closed.
+
+### Wishes and Machi’s fireworks
+
+Make the first thing people see another visitor’s wish. Give each one the color of its star and leave the writing form below the reader. A visible star can open its own message. Give old device copies a way into the public tree with the author’s permission.
+
+Start when a visitor sits beside Machi. Take the first shot from beneath the pavilion lights. Fly past the posts, follow the visitors’ colors across the roofs and pull back to frame a gold finale above the lodge. Leave the other players’ cameras alone. Allow anyone to stand up or look around. Keep the show independent of Lantern Night.
+
+Use the existing Three.js stage and bloom. Draw curved trails and embers in two GPU draw calls, with fewer sparks and shorter strips on phones. Release geometry and materials when the last embers fall. Stack the highest bursts above the lodge on narrow screens. Keep the sky free of lettering. Share the start time and wish colors so arriving visitors see the same finale. Keep a static view of the finale for reduced motion. Test the seat trigger, a second visitor joining, camera release, touch and the end of the show.

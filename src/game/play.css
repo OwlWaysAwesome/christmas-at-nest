@@ -905,15 +905,53 @@ button.wide {
   font-size: 14px;
 }
 #wishGallery {
-  margin-top: 20px;
   color: #cfdfed;
   font-size: 14px;
 }
-#wishGallery summary {
-  cursor: pointer;
+#wishGalleryLabel {
+  margin: 0 0 12px;
+  font-size: 15px;
 }
-#wishGallery[open] summary {
-  margin-bottom: 12px;
+#wishGallery p[role=status] {
+  margin: 0;
+}
+#wishGallery button {
+  display: inline-flex;
+  border: none;
+  height: 34px;
+  padding: 4px 8px;
+  color: var(--gold);
+  background: none;
+  box-shadow: none;
+  font-size: 14px;
+  text-decoration: underline;
+}
+.wish-card small {
+  display: block;
+  color: #cfdfed;
+  font-size: 13px;
+}
+#newYear svg {
+  width: 21px;
+  height: 21px;
+}
+#newYear {
+  white-space: normal;
+  border: none;
+  margin: 16px auto 0;
+  background: linear-gradient(110deg, #41395f, #253f67);
+  color: #ffe7ac;
+  box-shadow: inset 0 0 0 1px #ffdf9c59;
+  font-size: 15px;
+  min-height: 44px;
+  width: 100%;
+}
+#wishFormWrap {
+  margin-top: 18px;
+  border-top: 1px solid #c2d9ff29;
+}
+#wishFormWrap .modal-sub {
+  margin: 14px 0 10px;
 }
 .wish-card strong {
   display: block;
@@ -922,14 +960,16 @@ button.wide {
 }
 .wish-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  max-height: 270px;
+  max-height: min(32dvh, 270px);
+  overscroll-behavior: contain;
   overflow-y: auto;
   text-align: left;
   padding-right: 4px;
 }
 .wish-card {
+  background: #08162977;
   border-left: 3.5px solid var(--star, #ffd875);
   border-radius: 14px;
   padding: 11px 13px;
@@ -945,7 +985,8 @@ button.wide {
 }
 .wish-card p {
   margin: 0;
-  font-size: 13.8px;
+  min-width: 0;
+  font-size: 15.5px;
   line-height: 1.45;
   color: #f6eedb;
   font-weight: 600;
@@ -2241,6 +2282,29 @@ body:has(#chatLine:focus) :is(.npc-actions, #interactGroup, .buttons, #snowballB
   #mapModal #mapNight { order: 1; flex-basis: 100%; height: 34px; }
   #lanternNight .night-entry { grid-template-columns: 32px 1fr; row-gap: 4px; }
   .night-place { grid-column: 2; }
+}
+#hud[data-fireworks] {
+  background: none;
+}
+#hud[data-fireworks] :is(.top, #skipTip, #snowballBtn, #toast, #nextTarget, #moreActions, #extraActions, #chatToggle, #jump) {
+  visibility: hidden;
+}
+#hud[data-fireworks] #stick:not(:active) {
+  opacity: 0.18;
+}
+#hud[data-fireworks] #interactGroup {
+  bottom: max(12px, env(safe-area-inset-bottom));
+  opacity: 0.55;
+  transition: opacity 0.6s;
+}
+#hud[data-fireworks] #interactGroup:has(:focus-visible) {
+  opacity: 1;
+}
+#hud[data-fireworks] #interactBtn {
+  background: transparent;
+  color: var(--cream);
+  text-shadow: var(--ink-shadow);
+  font-size: 15px;
 }
 #hud[data-flight] #rangeClock,
 #interactBtn:disabled kbd { display: none; }

@@ -37,6 +37,7 @@ const winterSky = /* glsl */ `
       uniform vec3 uSunDir;
       uniform float uTime;
       uniform float uAuroraBoost;
+      uniform float uFireworks;
       uniform float uNight;
       uniform float uCloud;
 
@@ -131,7 +132,9 @@ const winterSky = /* glsl */ `
         }
 
 
-        return col;
+        // Indigo above the skyline gives the trails contrast in both sky and ice.
+        vec3 deep = col*vec3(.062,.054,.126) + vec3(.003,.002,.012);
+        return mix(col,deep,uFireworks*smoothstep(-.04,.18,h));
       }
 `;
 
@@ -153,6 +156,7 @@ function createSkyDome(sunDirection: THREE.Vector3): {
       uSunDir: { value: sunDirection.clone().normalize() },
       uTime: { value: 0 },
       uAuroraBoost: { value: 0 },
+      uFireworks: { value: 0 },
       uNight:{value:1},uCloud:{value:.4},
     },
     vertexShader: /* glsl */ `
@@ -1071,7 +1075,8 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
         scene.fog.density = inside ? 0.0045 : exteriorFogDensity;
       }
     },
-    setAuroraBoost(boost: number, twilight = 0) {
+    setAuroraBoost(boost: number, twilight = 0, fireworks = 0) {
+      sky.material.uniforms.uFireworks.value = fireworks;
       twilightTarget = twilight;
       auroraTarget = Math.max(0, Math.min(1.6, boost));
     },
@@ -1103,6 +1108,9 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
           .lerp(noon, day)
           .lerp(sunset, dusk * 0.92)
           .lerp(overcast, storm * (0.28 + 0.62 * day));
+      const show = u.uFireworks.value;
+      u.uMist.value.multiplyScalar(1 - .67*show);
+      u.uHorizon.value.multiplyScalar(1 - .52*show);
       sunLight.color.copy(moon).lerp(daylight, day).lerp(amber, dusk).lerp(cloudy, storm);
       sunLight.intensity = (1.08 + day * 1.24) * (1 - 0.56 * storm);
       hemiLight.color
@@ -1117,6 +1125,8 @@ export async function createWinterEnvironment(ctx: WorldBuildContext): Promise<E
         .lerp(hemiGroundDusk, dusk * 0.75)
         .lerp(hemiGroundStorm, storm * 0.65);
       hemiLight.intensity = 1.12 + day * 0.42 + activeAurora * 0.12 * (1 - day);
+      hemiLight.intensity *= 1 - .34 * show;
+      sunLight.intensity *= 1 - .46 * show;
       keyOffset.copy(dir).multiplyScalar(55);
       keyOffset.y += 24;
       if (scene.fog instanceof THREE.FogExp2) {

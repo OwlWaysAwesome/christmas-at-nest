@@ -324,6 +324,34 @@ export function createWinterAudio(): AudioModule {
     crunch(x, z) {
       if (!muted) space?.crunch(x, z);
     },
+    firework(pan, strength, launch) {
+      if (!ctx || muted || disposed || !whiteBuf || !masterGain || !reverbBus) return;
+      const now = ctx.currentTime;
+      const stereo = ctx.createStereoPanner();
+      stereo.pan.value = pan;
+      stereo.connect(masterGain);
+      stereo.connect(reverbBus);
+      // Filtered air for the lift, a sharp crack and a low rolling echo for the burst.
+      const layers = launch
+        ? [[0, 420, 3100, 0.86, 0.056]]
+        : [[0, 3800, 480, 0.14, 0.16], [0.012, 230, 65, 1.38, 0.86], [0.24, 175, 58, 1.5, 0.36]];
+      for (const [delay, from, to, length, level] of layers) {
+        const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain(), start = now + delay;
+        src.buffer = whiteBuf;
+        src.loop = true;
+        filter.type = launch ? 'bandpass' : 'lowpass';
+        filter.Q.value = launch ? 5 : 0.95;
+        filter.frequency.setValueAtTime(from, start);
+        filter.frequency.exponentialRampToValueAtTime(to, start + length);
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(level * strength, start + (launch ? 0.35 : 0.008));
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+        src.connect(filter).connect(gain).connect(stereo);
+        src.start(start, Math.random() * 0.9);
+        src.stop(start + length);
+      }
+    },
     cue(name: AudioCueName) {
       if (!ctx || !masterGain || !reverbBus || muted || disposed) return;
       const now = ctx.currentTime;

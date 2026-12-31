@@ -8,9 +8,10 @@
     "invites": "node invites.mjs"
   },
   "dependencies": {
+    "@vercel/blob": "^3.0.1",
     "ws": "^8.18.1"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }

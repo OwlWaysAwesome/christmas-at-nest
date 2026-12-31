@@ -223,7 +223,7 @@ export function lanternWalk(
       return 'Start at the pier. Skate all six stars to light my lantern!';
     if (name === 'Kai' && target === 'Chai')
       return 'Across the bridge! Chai left cocoa by the fire.';
-    if (name === 'Machi') return 'Three lanterns guide Santa home. ' + directions[target];
+    if (name === 'Machi') return 'Best seats in Nest! Take a seat and watch the sky.';
     return trail.quiet ? '' : 'Follow the sparks! ' + directions[target];
   }
   function speak(name: string, text: string, p: T.Vector3) {

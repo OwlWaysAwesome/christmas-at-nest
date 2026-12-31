@@ -185,6 +185,41 @@ export function midnight(
       -4.92,
       0.44,
     ],
+    [
+      'lemon',
+      'Lemon’s last star',
+      'Lemon polished the last star until she could see the whole village in it.',
+      'Wishing Tree',
+      -29.1, 25.65, 0.86,
+    ],
+    [
+      'maples',
+      'A bow for the lodge',
+      'Maples tied the bow three times. The first two were too neat.',
+      'Lodge porch',
+      -5.62, -9.98, 0.31,
+    ],
+    [
+      'owl',
+      'Stars in Owl’s eyes',
+      'Owl counted the stars twice. The two extra ones were in the reflection.',
+      'Wishing Tree',
+      -18.67, 26.04, -0.72,
+    ],
+    [
+      'red',
+      'Red’s first light',
+      'One spark for the lantern. One more for the walk home.',
+      'Lantern path',
+      -8.54, 11.52, 0.61,
+    ],
+    [
+      'dori',
+      'One more push',
+      '“Just one more,” Dori said, for the seventh time.',
+      'Cedar swing',
+      10.78, -2.41, -0.62,
+    ],
   ] as const) {
     const print = part(root, x, terrainHeightAt(x, z) + 0.266, z, yaw);
     const url = './assets/memory-' + id + '.webp';

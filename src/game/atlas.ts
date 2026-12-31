@@ -81,7 +81,7 @@ export const destinations: Stop[] = [
   {
     id: 'wishing',
     name: 'Wishing Tree',
-    tip: 'Make a wish',
+    tip: 'Read or make a wish',
     group: 'places',
     pin: [29.5, 91.5],
     pose: [-23.8, 29.16, -0.2, 4.85, -4.9, 23.8, 1.315, 0.065, 46],
@@ -97,10 +97,10 @@ export const destinations: Stop[] = [
   {
     id: 'overlook',
     name: 'Lookout',
-    tip: 'Lanterns & bell',
+    tip: 'Fireworks & lanterns',
     group: 'places',
     pin: [52, 92.5],
-    pose: [0, 32.4, 0, -0.94, -10, 34, 1.125, 0, 61],
+    pose: [-1.81, 33.24, 0, 1.45, 0.36, 9.8, 1.19, -2.72, 49],
   },
   {
     id: 'cafe',
