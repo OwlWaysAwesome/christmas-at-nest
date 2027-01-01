@@ -13,7 +13,8 @@ import {
   type Packet,
   type Control,
 } from '../../../server/rink.mjs';
-import type { AudioModule } from '../../world/types';
+import type { StageHandle } from '../../stageblock/stage';
+import type { AudioModule, WorldBuildContext } from '../../world/types';
 import type { createNestNetwork } from '../net';
 import type { Sport } from '../games/events';
 import { book, daily, dailyReward, festival, games, record, targets } from './passport';
@@ -24,6 +25,8 @@ type Mode = 'solo' | 'couch' | 'online';
 type Screen =
   'home' | 'rules' | 'friend' | 'records' | 'queue' | 'play' | 'paused' | 'result' | 'error';
 type Options = {
+  stage: StageHandle;
+  worldCtx: WorldBuildContext;
   net: ReturnType<typeof createNestNetwork>;
   audio: AudioModule;
   exit: (sport?: Sport | 'fireworks') => void;
@@ -47,7 +50,7 @@ const glyphs = {
 const icon = (id: keyof typeof glyphs) =>
   '<svg viewBox="0 0 24 24" aria-hidden="true">' + glyphs[id] + '</svg>';
 const idle = (): Control => ({ x: 0, y: 0, dash: false });
-export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
+export function openCup({ stage, worldCtx, net, audio, exit, grant }: Options, initial?: Game) {
   const root = document.createElement('dialog');
   root.id = 'northstar';
   root.setAttribute('aria-label', 'Northstar Games');
@@ -56,19 +59,20 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
  <div class="cup-tools"><button data-act="back" aria-label="Back">${icon('back')}<span>Back</span></button><button data-act="sound" aria-label="Sound"></button></div>
  <div class="cup-field" hidden>
  <div class="cup-score"><span><b></b><strong>0</strong></span><time></time><span><strong>0</strong><b></b></span></div>
- <canvas aria-label="Northstar ice rink"></canvas>
- <div class="cup-foot"><small></small><button data-act="dash">Dash</button></div>
+ <div class="cup-input" role="application" aria-label="Northstar ice rink"></div>
+ <div class="cup-foot"><button data-act="view" aria-label="Switch camera, current view Wide" title="Switch camera (V)">Wide</button><small></small><button data-act="dash">Dash</button></div>
  </div>
  <main></main>`;
   document.body.append(root);
   const el = <T extends HTMLElement = HTMLElement>(q: string) => root.querySelector<T>(q)!;
   const main = el('main'),
     field = el('.cup-field'),
-    canvas = el<HTMLCanvasElement>('canvas'),
+    inputSurface = el('.cup-input'),
+    view = el('button[data-act=view]'),
     dash = el<HTMLButtonElement>('[data-act=dash]'),
     back = el('[data-act=back]'),
     sound = el('[data-act=sound]');
-  const rink = ice(canvas, audio);
+  const rink = ice(stage, worldCtx, root, field, audio);
   const keys = new Set<string>();
   const abort = new AbortController(),
     opts = { signal: abort.signal };
@@ -113,6 +117,7 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
     leave();
     abort.abort();
     net.watchRink();
+    rink.dispose();
     root.close();
     root.remove();
     exit(sport);
@@ -131,8 +136,8 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
     back.setAttribute('aria-label', back.textContent!);
     if (next === 'play') {
       rink.resize();
-      canvas.tabIndex = -1;
-      canvas.focus({ preventScroll: true });
+      inputSurface.tabIndex = -1;
+      inputSurface.focus({ preventScroll: true });
     } else (main.querySelector('button') || back).focus({ preventScroll: true });
     main.scrollTop = 0;
   }
@@ -172,7 +177,7 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
       `<section class="cup-panel">
    ${icon(game)}<h2>${games[game]}</h2>
    <p>${hockey ? 'Defend your half. Knock the puck into the other net. First to 5 or most goals in 60 seconds wins.' : 'Grab stars for 35 seconds. Chain up to ×5. Gold triples your catch. Dash through red mines or lose 3 points.'}</p>
-   <p class="cup-controls">${touch ? 'Drag to skate · Tap Dash' : 'WASD or arrows · Space to dash'}<br>${hockey ? 'Dash into the puck for a smash.' : 'Keep collecting before the chain runs out.'}</p>
+   <p class="cup-controls">${touch ? 'Drag to skate · Tap Dash' : 'WASD or arrows · Space to dash'}<br>${hockey ? 'Dash to lift a shot or block a high puck.' : 'Dash to jump for purple stars worth triple.'}</p>
    <div class="cup-options"><button data-act="solo">Solo · Easy</button><button data-act="hard">Solo · Pro</button></div>
    <div class="cup-options"><button data-act="online" ${net.connected ? '' : 'disabled'}>${net.connected ? 'Quick match' : 'Offline'}</button>
    <button data-act="friend" ${net.connected ? '' : 'disabled'}>Friend code</button></div>
@@ -346,6 +351,13 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
   root.onclick = (e) => {
     const act = (e.target as Element).closest('button')?.dataset.act;
     if (!act) return;
+    if (act === 'view' && screen === 'play') {
+      view.textContent = rink.toggle();
+      view.setAttribute('aria-label', 'Switch camera, current view ' + view.textContent);
+      target = undefined;
+      paint(0);
+      inputSurface.focus({ preventScroll: true });
+    }
     if (act === 'back') goBack();
     if (act === 'sound') {
       document.getElementById('sound')?.click();
@@ -422,7 +434,8 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
   window.addEventListener(
     'resize',
     () => {
-      if (screen === 'play') rink.resize();
+      rink.resize();
+      if (screen === 'paused') paint(0);
     },
     opts,
   );
@@ -442,6 +455,12 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
         return;
       }
       if (screen !== 'play') return;
+      if (e.code === 'KeyV' && !e.repeat) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        view.click();
+        return;
+      }
       if (
         ![
           'Space',
@@ -467,18 +486,21 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
     { ...opts, capture: true },
   );
   window.addEventListener('keyup', (e) => keys.delete(e.code), opts);
-  canvas.onpointerdown = (e) => {
-    if (target || mode === 'couch') return;
-    canvas.setPointerCapture(e.pointerId);
+  inputSurface.onpointerdown = (e) => {
+    if (target || mode === 'couch' || screen !== 'play') return;
+    inputSurface.setPointerCapture(e.pointerId);
     target = { ...rink.point(e.clientX, e.clientY), id: e.pointerId };
   };
-  canvas.onpointermove = (e) => {
+  inputSurface.onpointermove = (e) => {
     if (target?.id === e.pointerId)
       target = { ...rink.point(e.clientX, e.clientY), id: e.pointerId };
   };
-  canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
-    if (target?.id === e.pointerId) target = undefined;
-  };
+  inputSurface.onpointerup =
+    inputSurface.onlostpointercapture =
+    inputSurface.onpointercancel =
+      (e) => {
+        if (target?.id === e.pointerId) target = undefined;
+      };
   dash.onpointerdown = (e) => {
     e.preventDefault();
     dashes[seat] = true;
@@ -494,8 +516,8 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
       );
     const dx = pressed('D', 'Right') - pressed('A', 'Left'),
       dy = pressed('S', 'Down') - pressed('W', 'Up');
-    let x = rink.portrait ? -dy : dx,
-      y = rink.portrait ? dx : dy;
+    let x = rink.end ? -dy * rink.end : dx,
+      y = rink.end ? dx * rink.end : dy;
     if (target && i === seat) {
       const p = state.players[i];
       x = target.x - p.x;
@@ -536,7 +558,10 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
         btn.textContent = net.connected ? 'Quick match' : 'Offline';
       }
     }
-    if (screen !== 'play') return;
+    if (screen !== 'play') {
+      if (screen !== 'paused') rink.lobby(dt, game === 'hockey');
+      return;
+    }
     if (online) {
       if (now - lastSend >= 32 || dashes[seat]) {
         const input = control(seat);
@@ -557,7 +582,16 @@ export function openCup({ net, audio, exit, grant }: Options, initial?: Game) {
       const base = state;
       if (!base.ready && ahead > 0) {
         state = { ...base, players: base.players.map((p) => ({ ...p })), puck: { ...base.puck } };
+        state.players.forEach((p) => {
+          p.cool = Math.max(0, p.cool - ahead);
+          p.dash = Math.max(0, p.dash - ahead);
+        });
         for (const p of [...state.players, ...(game === 'hockey' ? [state.puck] : [])]) {
+          if (p === state.puck)
+            state.puck.height = Math.max(
+              0,
+              (base.puck.height || 0) + (base.puck.lift || 0) * ahead - 1200 * ahead * ahead,
+            );
           const r = p === state.puck ? PUCK : R;
           const min = game === 'hockey' && p === state.players[1] ? W / 2 + r : r;
           const max = game === 'hockey' && p === state.players[0] ? W / 2 - r : W - r;

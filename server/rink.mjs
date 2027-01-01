@@ -5,6 +5,7 @@ export const W = 900,
   R = 33,
   PUCK = 16,
   GOAL = 107,
+  CROSSBAR = 68,
   COOLDOWN = 1.65;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 function random(s) {
@@ -32,7 +33,7 @@ export function createRink(game, seed = Date.now()) {
     game,
     seed: seed >>> 0,
     players: [skater(0), skater(1)],
-    puck: { x: 450, y: 270, vx: 0, vy: 0 },
+    puck: { x: 450, y: 270, vx: 0, vy: 0, height: 0, lift: 0 },
     tick: 0,
     ready: 288,
     left: game === 'hockey' ? 7200 : 4200,
@@ -74,8 +75,14 @@ function move(s, i, input) {
     p.cool = COOLDOWN;
     p.dash = 0.145;
     const len = Math.hypot(x, y);
-    p.vx = (len ? x / len : i ? -1 : 1) * 890;
-    p.vy = (len ? y / len : 0) * 890;
+    // Allow a standing jump directly below a comet, including a stationary
+    // touch target. Otherwise an idle dash travels toward the opposite end.
+    const standing =
+      s.game === 'rush' &&
+      len < 0.16 &&
+      s.drops.some((d) => d.kind === 'comet' && Math.hypot(p.x - d.x, p.y - d.y) < 49);
+    p.vx = standing ? 0 : (len ? x / len : i ? -1 : 1) * 890;
+    p.vy = standing ? 0 : (len ? y / len : 0) * 890;
     fx(s, 'dash', i, p.x, p.y);
   }
   if (p.dash > 0) p.dash = Math.max(0, p.dash - STEP);
@@ -88,15 +95,34 @@ function move(s, i, input) {
   p.x = clamp(p.x + p.vx * STEP, split && i ? W / 2 + R : R, split && !i ? W / 2 - R : W - R);
   p.y = clamp(p.y + p.vy * STEP, R, H - R);
 }
+// A rush dash launches a short hop. Derive height from the authoritative
+// cooldown so a late snapshot never needs an extra jump timer.
+export function vault(cool) {
+  const t = clamp((COOLDOWN - cool) / 0.3, 0, 1);
+  return 4 * t * (1 - t) * 62;
+}
+function strike(b, power) {
+  b.lift = power ? 650 : 0;
+  if (!power) b.height = 0;
+}
 function hockey(s) {
   const b = s.puck;
+  if (b.lift || b.height) {
+    b.lift -= 2400 * STEP;
+    b.height += b.lift * STEP;
+    if (b.height <= 0) {
+      b.height = 0;
+      b.lift = b.lift < -185 ? -b.lift * 0.26 : 0;
+    }
+  }
   b.x += b.vx * STEP;
   b.y += b.vy * STEP;
   for (const [i, p] of s.players.entries()) {
     const dx = b.x - p.x,
       dy = b.y - p.y,
       d = Math.hypot(dx, dy);
-    if (d >= R + PUCK) continue;
+    // Dashing raises the stick to intercept a high shot.
+    if (d >= R + PUCK || b.height > (p.dash ? 112 : 60)) continue;
     const nx = d ? dx / d : i ? -1 : 1,
       ny = d ? dy / d : 0;
     b.x = p.x + nx * (R + PUCK + 0.1);
@@ -121,6 +147,7 @@ function hockey(s) {
         b.vx = signX * speed * 0.8;
         b.vy = signY * speed * 0.6;
       }
+      strike(b, p.dash > 0);
       s.last = i;
       s.bank = false;
       s.rally++;
@@ -139,6 +166,7 @@ function hockey(s) {
     const length = Math.hypot(vx, vy) || 1;
     vx = clamp(vx / length, -1, 1);
     if (Math.abs(vx) < 0.38) vx = i ? -0.38 : 0.38;
+    strike(b, power);
     b.vx = vx * speed;
     b.vy = (vy < 0 ? -1 : 1) * Math.sqrt(1 - vx * vx) * speed;
     s.last = i;
@@ -154,7 +182,8 @@ function hockey(s) {
     fx(s, 'rail', -1, b.x, b.y);
   }
   if (b.x >= PUCK && b.x <= W - PUCK) return;
-  if (Math.abs(b.y - H / 2) > GOAL) {
+  if (Math.abs(b.y - H / 2) > GOAL || b.height > CROSSBAR) {
+    if (b.height > CROSSBAR) b.lift = -Math.abs(b.lift);
     b.x = clamp(b.x, PUCK, W - PUCK);
     b.vx = Math.abs(b.vx) * (b.x === PUCK ? 1 : -1);
     fx(s, 'rail', -1, b.x, b.y);
@@ -171,7 +200,14 @@ function rush(s) {
   if (--s.next <= 0) {
     const fast = s.left <= 1200;
     s.next = fast ? 29 : 46;
-    const kind = ++s.spawned % 4 === 0 ? 'bomb' : s.spawned % 5 === 0 ? 'gold' : 'star';
+    const kind =
+      ++s.spawned % 7 === 0
+        ? 'comet'
+        : s.spawned % 4 === 0
+          ? 'bomb'
+          : s.spawned % 5 === 0
+            ? 'gold'
+            : 'star';
     for (let tries = 0; tries < 12; tries++) {
       const x = 52 + random(s) * (W - 104),
         y = 52 + random(s) * (H - 104);
@@ -191,7 +227,9 @@ function rush(s) {
       who = -1;
     for (let i = 0; i < 2; i++) {
       const p = s.players[i];
-      const d = Math.hypot(p.x - item.x, p.y - item.y);
+      const height = vault(p.cool);
+      const gap = item.kind === 'comet' ? Math.max(0, 78 - height) : bomb && !p.dash ? height : 0;
+      const d = Math.hypot(p.x - item.x, p.y - item.y, gap);
       if (!p.stun && d < best) {
         who = i;
         best = d;
@@ -212,7 +250,7 @@ function rush(s) {
       const gain = p.chain * (item.kind === 'star' ? 1 : 3);
       p.points += gain;
       p.hits++;
-      fx(s, bomb ? 'break' : 'star', who, item.x, item.y, gain);
+      fx(s, bomb ? 'break' : item.kind === 'comet' ? 'comet' : 'star', who, item.x, item.y, gain);
     }
   }
 }
@@ -225,7 +263,7 @@ export function stepRink(s, inputs) {
       s.players.forEach((p, i) =>
         Object.assign(p, { x: i ? 744 : 156, y: 270, vx: 0, vy: 0, cool: 0, dash: 0 }),
       );
-      Object.assign(s.puck, { x: 450, y: 270, vx: 0, vy: 0 });
+      Object.assign(s.puck, { x: 450, y: 270, vx: 0, vy: 0, height: 0, lift: 0 });
       s.rally = 0;
       s.bank = false;
       s.last = -1;
@@ -265,16 +303,20 @@ export function rival(s, level) {
     // On easy, Pip takes half a second to choose another star after a catch.
     if (!level && p.window > 1.35) return { x: 0, y: 0, dash: false };
     let min = Infinity;
+    let comet = false;
     for (const d of s.drops) {
       if (d.kind === 'bomb') continue;
-      const cost = Math.hypot(d.x - p.x, d.y - p.y) / (d.kind === 'gold' && level ? 1.6 : 1);
+      const distance = Math.hypot(d.x - p.x, d.y - p.y);
+      if (d.kind === 'comet' && (!level || p.cool || distance < 70)) continue;
+      const cost = distance / (d.kind === 'gold' && level ? 1.6 : 1);
       if (cost < min) {
         x = d.x;
         y = d.y;
         min = cost;
+        comet = d.kind === 'comet';
       }
     }
-    dash = !!level && min > 220 && min < 420;
+    dash = !!level && (comet ? min < 158 : min > 220 && min < 420);
   }
   const speed = s.game === 'rush' ? (level ? 0.82 : 0.46) : level ? 0.91 : 0.61;
   const dx = x - p.x,
@@ -299,7 +341,7 @@ export function packRink(s, events = s.events) {
     over,
     rally,
     events,
-    puck: motion(s.puck),
+    puck: [...motion(s.puck), tenth(s.puck.height), tenth(s.puck.lift)],
     players: s.players.map((p) => [
       ...motion(p),
       hundredth(p.cool),
@@ -317,7 +359,7 @@ export function packRink(s, events = s.events) {
 export function unpackRink(s) {
   return {
     ...s,
-    puck: body(s.puck),
+    puck: { ...body(s.puck), height: s.puck[4] ?? 0, lift: s.puck[5] ?? 0 },
     players: s.players.map((p) => {
       const [, , , , cool, dash, stun, chain, window, best, hits, points] = p;
       return { ...body(p), cool, dash, stun, chain, window, best, hits, points };

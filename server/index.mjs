@@ -240,6 +240,7 @@ const server = http.createServer(async (req, res) => {
       wishArchive: store.archived,
       villageArchive: store.villageArchived,
       sharedFireworks: true,
+      rink3D: true,
       wishes: store.getWishes().length,
     });
     return;

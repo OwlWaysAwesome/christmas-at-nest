@@ -20,17 +20,20 @@
   background: #102644;
   backdrop-filter: none;
 }
+#northstar > canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+}
 .cup-sky {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background:
-    linear-gradient(#00143724, transparent 42%, #05173572),
-    url('/assets/northstar.webp') center / cover;
+  background: linear-gradient(#051b3c35, transparent 36%, #04173285);
 }
 #northstar:is([data-screen='play'], [data-screen='paused']) .cup-sky {
-  filter: blur(6px) brightness(0.48);
-  transform: scale(1.05);
+  background: linear-gradient(#061b3a9c, transparent 16%, transparent 82%, #031638b0);
 }
 #northstar main {
   height: 100%;
@@ -286,16 +289,31 @@
 }
 .cup-field {
   position: absolute;
-  inset: max(10px, env(safe-area-inset-top)) 0 max(14px, env(safe-area-inset-bottom));
+  inset: 0;
+  padding: max(10px, env(safe-area-inset-top)) 0 max(14px, env(safe-area-inset-bottom));
   display: grid;
   grid-template-rows: 58px minmax(0, 1fr) 52px;
 }
-.cup-field canvas {
+.cup-input {
+  position: absolute;
+  inset: 0;
   height: 100%;
   width: 100%;
   touch-action: none;
   outline: none;
   cursor: crosshair;
+}
+.cup-score,
+.cup-foot {
+  position: relative;
+  pointer-events: none;
+  z-index: 1;
+}
+.cup-foot {
+  grid-row: 3;
+}
+.cup-foot button {
+  pointer-events: auto;
 }
 .cup-score,
 .cup-score span,
@@ -367,20 +385,12 @@
 }
 #northstar[data-screen='paused'] main {
   position: relative;
+  z-index: 2;
   background: #07162c89;
 }
 @media (max-width: 900px), (max-aspect-ratio: 13/10) {
-  .cup-sky {
-    background-size: 100% auto;
-    background-position: 50% 0;
-    background-repeat: no-repeat;
-    background-color: #092d59;
-  }
-  .cup-sky::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(transparent 31vw, #092d59 56vw, #041b38);
+  #northstar[data-screen='home'] .cup-sky {
+    background: linear-gradient(transparent 18%, #061d4682 35%, #061a40b0 92%);
   }
   .cup-home {
     margin-top: min(28vw, 23vh);
@@ -456,7 +466,7 @@
 @media (max-height: 540px) and (orientation: landscape) {
   .cup-field {
     grid-template-rows: 44px minmax(0, 1fr) 0;
-    inset: 5px 0 6px;
+    padding: 5px 0 6px;
   }
   .cup-score {
     transform: scale(0.8);
@@ -657,5 +667,74 @@
   }
   .cup-teams {
     margin-bottom: 0;
+  }
+}
+
+#northstar [data-act='view'] {
+  color: white;
+  font: 850 15px Nunito;
+  background: #09274cdc;
+  border: 1px solid #c5f3ff85;
+  box-shadow: 0 2px 6px #04214460;
+}
+.ice-call {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  color: #fff0bd;
+  font: 600 clamp(18px, 2.2vw, 34px)/1 Fredoka;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.15em #102644;
+  text-shadow: 0 0.09em 0.1em #122949;
+}
+.ice-title {
+  left: 50%;
+  top: 43%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(40px, 7vw, 78px);
+}
+.ice-skater {
+  color: white;
+  padding: 0.24em 0.64em;
+  border-radius: 1em;
+  box-shadow: 0 2px 4px #14346552;
+  font: 900 clamp(12px, 1.23vw, 16px)/1.1 Nunito;
+  -webkit-text-stroke: 0;
+}
+.ice-skater::after {
+  content: '';
+  position: absolute;
+  inset: auto 12% -2px;
+  height: 4px;
+  border-radius: 3px;
+  background: #ffc44c;
+  transform: scaleX(var(--chain));
+  transform-origin: left;
+}
+.cup-foot small {
+  padding: 7px 12px;
+  border-radius: 18px;
+  background: #09284bd9;
+}
+@media (max-width: 540px) {
+  .cup-foot {
+    justify-content: space-evenly;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .cup-foot small {
+    white-space: normal;
+    font-size: 12px;
+    padding: 5px;
+  }
+  #northstar [data-act='dash'] {
+    width: 86px;
+    padding: 0 10px;
+    flex: none;
+  }
+  #northstar [data-act='view'] {
+    padding: 0 12px;
   }
 }

@@ -186,6 +186,13 @@ export function midnight(
       0.44,
     ],
     [
+      'scar',
+      'Scar’s lucky star',
+      '“I made you a star,” said Scar. “You’ll have to eat it before you make a wish.”',
+      'Bakery path',
+      -15.32, -4.88, 0.42,
+    ],
+    [
       'lemon',
       'Lemon’s last star',
       'Lemon polished the last star until she could see the whole village in it.',

@@ -1,3 +1,4 @@
+import { dressFox } from '../characters/scar';
 import { eyeControls } from './attention';
 import { Pose, envelope } from './pose';
 import { cottages, landmarks, lodgeFloor, postSites } from './layout';
@@ -125,6 +126,7 @@ export function fadeName(
 }
 
 export class Actor {
+  animateDetails?: (time: number) => void;
   private bubble?: T.Sprite;
   private speechStart = 0;
   private speechLife = 0;
@@ -609,6 +611,7 @@ export class Actor {
       }
     } else {
       this.mixer?.update(dt);
+      this.animateDetails?.(this.mixer!.time);
       this.gestureTime += dt;
       if (this.active === 'Sit' && this.pose.arms) {
         // The seat anchor is the bench surface, not the avatar's standing floor.
@@ -734,7 +737,7 @@ export async function loadCast(
   const bird = primaryActors.get('phoenix_chick')!;
   const owl = primaryActors.get('owl')!;
 
-  async function spawnExtraActor(id: CharacterId, label: string): Promise<Actor> {
+  async function spawnExtraActor(id: CharacterId | 'fox', label: string): Promise<Actor> {
     if (id === 'owl') {
       const oh = await createMiniatureOwl({
         gltfLoader: loader,
@@ -747,9 +750,26 @@ export async function loadCast(
       group.add(a.shade, a.penumbra, a.root);
       return a;
     }
-    const tpl = templates.get(id)!;
+    const rig = id === 'fox' ? 'girl_pigtails' : id;
+    const tpl = templates.get(rig)!;
     const cloned = cloneSkinned(tpl.gltf.scene);
-    const a = new Actor({ cloneScene: cloned, clips: tpl.gltf.animations }, id, SCALES[id], shadow);
+    let animateDetails;
+    if (id === 'fox') {
+      const skin: T.Mesh[] = [];
+      cloned.traverse((node) => {
+        if (node instanceof T.Mesh) skin.push(node);
+      });
+      for (const mesh of skin) mesh.removeFromParent();
+      animateDetails = dressFox(cloned);
+    }
+    const a = new Actor(
+      { cloneScene: cloned, clips: tpl.gltf.animations },
+      rig,
+      SCALES[rig],
+      shadow,
+    );
+    a.animateDetails = animateDetails;
+    a.root.name = id;
     a.setLabel(label);
     group.add(a.shade, a.penumbra, a.root);
     return a;

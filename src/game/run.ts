@@ -3371,6 +3371,7 @@ export function runGame(
       cupButton.removeAttribute('data-festival');
       cup = openCup(
         {
+          stage, worldCtx,
           net,
           audio,
           grant(n) {
