@@ -102,6 +102,7 @@ async function join(browser, phone) {
         ['maples', -5.62, -9.98],
         ['red', -8.54, 11.52],
         ['dori', 10.78, -2.41],
+        ['scar', -15.32, -4.88],
       ]) {
         await page.evaluate(([x, z]) => window.__nest.place(x, z + 0.68), [x, z]);
         await page.waitForFunction(
@@ -126,7 +127,7 @@ async function join(browser, phone) {
       await page.waitForSelector('#hud:visible');
       await page.evaluate(() => document.querySelector('#memoriesBtn').click());
       await page.waitForSelector('#villageMemories[open]');
-      assert.equal(await page.locator('#albumPages img').count(), 5);
+      assert.equal(await page.locator('#albumPages img').count(), 6);
       await snap(page, 'album');
       assert.deepEqual(errors, []);
       return;

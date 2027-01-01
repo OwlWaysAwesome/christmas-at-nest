@@ -168,17 +168,25 @@ Use the existing Three.js stage and bloom. Draw curved trails and embers in two 
 
 ## Northstar Cup
 
-Players arriving alone or with a friend should reach a match from the village or park in two selections. Nest's existing park has a strong sense of place, but three separate entrances hide the choice of sports. The village map shows why a direct shortcut works. A rink scoreboard keeps both opponents and the time visible. Use a single illustrated title screen with five named choices in place of another row of floating world prompts. On phones keep both skaters upright and rotate the long axis of the playing field.
+Players arriving alone or with a friend should reach a match from the village or park in two selections. Nest's existing park has a strong sense of place, but three separate entrances hide the choice of sports. The village map shows why a direct shortcut works. A rink scoreboard keeps both opponents and the time visible. The same two penguins flank the five game choices and skate in the match. On phones, frame the skaters above the title and rotate the long axis of the ice for play.
 
     Village trophy / Park cup > Northstar > game > opponent > faceoff > rematch
     [red score]       [clock]       [teal score]
     [goal]            [star]             [goal]
                       [dash]
 
-Keep Fredoka 600 for scores and 32–76px display type, Nunito 800 for 14–16px controls, midnight #102644, ice #d7f6ff, gold #ffd16b, cranberry #f34c64 and turquoise #14d2ca. The signature is a pair of knitted-hat rivals that skate onto the ice. Keep play readable at full speed with a fixed camera and short trails. Reduce motion removes shake, snow and celebration particles. Use the existing stage clock, lazy-loaded canvas rink with cached artwork, fixed-step simulation and a responsive DOM scoreboard. Target 60 Hz, no WebGL passes behind the rink and no new large downloads on village arrival.
+Keep Fredoka 600 for scores and 32–76px display type, Nunito 800 for 14–16px controls, midnight #102644, ice #d7f6ff, gold #ffd16b, cranberry #f34c64 and turquoise #14d2ca. The signature is a pair of knitted-hat rivals that skate onto the ice. Use the park’s winter sky and snow-covered firs around a rink with lit boards, painted faceoff circles, reflective ice, a cheering crowd and raised nets. Keep only the controls, score, clock and short calls in the HTML layer.
 
-### Implementation and play checks
+### Three-dimensional play
 
-The still illustration in `public/assets/northstar.webp` was generated for this project. The skaters, pitch, motion, collision feedback and scoring are drawn independently in code. The fireworks form the digits during the New Year Cup using the existing particle buffer. The Cup and ski pace records are local to a browser. Online rink records come from completed server simulations.
+The Cup borrows the existing Three.js renderer and stage clock. Its camera rises during the countdown, then follows the puck slightly. Wide frames both goals, Goal looks down the ice and High shows the corners. Rotate steering with the camera and raycast touches onto the ice. Reduced motion holds the camera still and suppresses particles and idle motion. Keep the mirror in the lobby on phones, then skip the reflection pass during touch play. Batch static geometry and instance pickups and effects. Dispose of rink resources and return the canvas to the village when leaving.
 
-In local Chrome at 1280 × 760, the rink ran at about 60 frames per second and the background renderer submitted no additional WebGL frames over 70 display frames. Repeated the check with the village paused. Across 12 simulated matches per sport, the average serialized snapshot went from 606 to 212 bytes in hockey and 1,151 to 377 bytes in Star Rush, excluding the WebSocket envelope. Test with remote players on mobile connections before drawing conclusions about network latency.
+The server and local games share the same 120 Hz simulation. Height changes whether a shot clears a defender or rebounds off the crossbar. Snapshots include puck height and lift. A skater’s jump follows the dash cooldown, so Star Rush can test an airborne catch without a separate timer.
+
+### Scar
+
+Scar’s fox mesh uses the existing gesture joints. Her ears, bow, muzzle, apron and white-tipped tail match [the bakery portrait](docs/scar-portrait.md). The print uses the village’s existing album flow.
+
+### Verification
+
+At 1280 × 760 in local Chrome the final desktop check averaged 58.2 frames per second over 70 display frames. The sampled frame used 66 draw calls including the reflection. Pausing stopped rendering. The park check confirmed that the renderer returned to the village. Check the render counts, orientation changes, keyboard, touch, multiplayer and return to the park with `node tools/cup.cjs`. The portrait test in `node tools/wishes.cjs --portraits --phone` covers collecting the print and reloading the album. A simulated phone viewport does not establish performance on a physical handset.

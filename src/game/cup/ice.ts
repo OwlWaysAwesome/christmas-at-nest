@@ -1,315 +1,295 @@
-import {
-  W,
-  H,
-  R,
-  GOAL,
-  COOLDOWN,
-  type Effect,
-  type Rink,
-  type Skater,
-} from '../../../server/rink.mjs';
-import type { AudioModule } from '../../world/types';
+import * as T from 'three';
+import { COOLDOWN, PUCK, R, vault, type Effect, type Rink } from '../../../server/rink.mjs';
+import type { StageHandle } from '../../stageblock/stage';
+import type { AudioModule, WorldBuildContext } from '../../world/types';
+import { part } from '../../world/timber';
+import { sculpt } from '../../characters/sculpt';
+import { V, clamp, smooth } from '../games/worldKit';
+import { arena, units, X, Z } from './arena';
+import { coats } from './paint';
+import { penguin, starShape } from './skater';
 
-type Paint = CanvasRenderingContext2D;
 const tau = Math.PI * 2;
-const coats = ['#fa425c', '#00cbbb'];
-const shade = ['#a21246', '#046988'];
-function oval(
-  c: Paint,
-  x: number,
-  y: number,
-  r: number,
-  h: number,
-  color: string | CanvasGradient,
-  angle = 0,
+const colors = ['#a8123c', '#00607a'];
+type Point = { x: number; y: number };
+
+export function ice(
+  stage: StageHandle,
+  ctx: WorldBuildContext,
+  root: HTMLDialogElement,
+  field: HTMLElement,
+  audio: AudioModule,
 ) {
-  c.beginPath();
-  c.ellipse(x, y, r, h, angle, 0, tau);
-  c.fillStyle = color;
-  c.fill();
-}
-function box(
-  c: Paint,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-  color: string | CanvasGradient,
-) {
-  c.beginPath();
-  c.roundRect(x, y, w, h, r);
-  c.fillStyle = color;
-  c.fill();
-}
-function line(c: Paint, x: number, y: number, a: number, b: number, w: number, color: string) {
-  c.beginPath();
-  c.moveTo(x, y);
-  c.lineTo(a, b);
-  c.lineWidth = w;
-  c.strokeStyle = color;
-  c.stroke();
-}
-function circle(c: Paint, x: number, y: number, r: number, w: number, color: string, amount = 1) {
-  c.beginPath();
-  c.arc(x, y, r, -Math.PI / 2, tau * amount - Math.PI / 2);
-  c.lineWidth = w;
-  c.strokeStyle = color;
-  c.stroke();
-}
-function star(c: Paint, x: number, y: number, r: number, color: string, rot = 0) {
-  c.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = (i * tau) / 10 + rot,
-      d = r * (i % 2 ? 0.52 : 1);
-    c.lineTo(x + Math.sin(a) * d, y - Math.cos(a) * d);
+  const venue = arena(ctx);
+  const { scene, satin, halo } = venue;
+  const camera = new T.PerspectiveCamera(32, 1, 0.12, 540);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const skaters = [penguin(scene, 0, satin), penguin(scene, 1, satin)];
+  const disc = part(scene),
+    puck = sculpt(disc, satin);
+  puck.piece(new T.CylinderGeometry(PUCK / units, PUCK / units, 0.358, 32), '#101933', 0, 0.186, 0);
+  puck.piece(new T.CylinderGeometry(0.54, 0.54, 0.057, 32), '#ffe684', 0, 0.269, 0);
+  puck.piece(starShape().scale(0.338, 0.338, 0.05), '#ffce45', 0, 0.377, 0, 0, -Math.PI / 2);
+  puck.finish();
+  // A thin gold outline remains visible when a skater crosses the puck.
+  // Only draw the parts behind an existing surface.
+  const trace = new T.Mesh(
+    new T.RingGeometry(0.39, 0.51, 36),
+    new T.MeshBasicMaterial({
+      color: '#ffe078',
+      toneMapped: false,
+      transparent: true,
+      depthFunc: T.GreaterDepth,
+      depthWrite: false,
+    }),
+  );
+  trace.renderOrder = 3;
+  scene.add(trace);
+  const ringGeometry = new T.RingGeometry(0.89, 1, 52).rotateX(-Math.PI / 2);
+  const cursor = new T.Mesh(ringGeometry, new T.MeshBasicMaterial({ color: 0x17387a }));
+  scene.add(cursor);
+  const rings = coats.map((color) => {
+    const ring = new T.Mesh(ringGeometry, new T.MeshBasicMaterial({ color, toneMapped: false }));
+    const meter = new T.Mesh(
+      new T.RingGeometry(1.04, 1.13, 60),
+      new T.MeshBasicMaterial({ color: '#fff7ba', toneMapped: false }),
+    );
+    meter.rotation.x = -Math.PI / 2;
+    ring.add(meter);
+    ring.scale.setScalar(R / units);
+    scene.add(ring);
+    return { ring, meter };
+  });
+  const mine = sculpt(scene, satin);
+  mine.oval('#c5123b', 0, 0, 0, 0.55);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    mine.piece(
+      new T.ConeGeometry(0.17, 0.49, 6),
+      '#721830',
+      0.611 * Math.sin(a),
+      0.611 * Math.cos(a),
+      0,
+      -a,
+    );
   }
-  c.closePath();
-  c.fillStyle = color;
-  c.fill();
-}
-function shine(c: Paint, x: number, y: number, r: number, tint: string) {
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, tint);
-  g.addColorStop(1, 'transparent');
-  oval(c, x, y, r, r, g);
-}
-// Draw the frozen lake once per ruleset. No gradients or scratch geometry rebuilt per frame.
-function lake(hockey: boolean) {
-  const texture = document.createElement('canvas');
-  texture.width = (W + 80) * 2;
-  texture.height = (H + 80) * 2;
-  const c = texture.getContext('2d')!;
-  c.scale(2, 2);
-  c.translate(40, 40);
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  box(c, -18, -14, W + 36, H + 38, 54, '#042442');
-  box(c, -15, -14, W + 30, H + 31, 50, '#457ca8');
-  box(c, -14, -15, W + 28, H + 26, 47, '#d9f9ff');
-  box(c, -8, -9, W + 16, H + 17, 40, '#2c6097');
-  const ice = c.createRadialGradient(438, 172, 30, 450, 270, 555);
-  ice.addColorStop(0, '#e4fbff');
-  ice.addColorStop(0.58, '#abddf6');
-  ice.addColorStop(0.91, '#73b1e3');
-  ice.addColorStop(1, '#5999cd');
-  box(c, 0, 0, W, H, 34, ice);
-  c.save();
-  c.clip();
-  for (let i = 0; i < 3200; i++) {
-    const x = Math.random() * W,
-      y = Math.random() * H;
-    line(
-      c,
+  for (const i of [-1, 1]) mine.block('#fff7d8', 0, 0, 0.55, 0.15, 0.665, 0.085, i * 0.785);
+  const bomb = mine.finish();
+  scene.remove(bomb);
+  const star = starShape();
+  const stars = new T.MeshPhongMaterial({
+    color: 0xffffff,
+    shininess: 42,
+    toneMapped: false,
+    emissive: 0x230e00,
+  });
+  const shade = new T.MeshBasicMaterial({
+    map: halo,
+    transparent: true,
+    depthWrite: false,
+    color: 0x14366b,
+    opacity: 0.53,
+  });
+  const plane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const batch = (geometry: T.BufferGeometry, material: T.Material, capacity = 32) => {
+    const mesh = new T.InstancedMesh(geometry, material, capacity);
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.count = 0;
+    scene.add(mesh);
+    return mesh;
+  };
+  const shadows = batch(plane, shade, 40),
+    pickups = batch(star, stars),
+    mines = batch(bomb.geometry, satin);
+  const markers = batch(ringGeometry, new T.MeshBasicMaterial({ toneMapped: false }));
+  const spray = batch(
+    new T.OctahedronGeometry(1),
+    new T.MeshBasicMaterial({ toneMapped: false }),
+    240,
+  );
+  const pools = [shadows, pickups, mines, markers, spray];
+  const stamp = new T.Object3D(),
+    tint = new T.Color();
+  function instance(
+    pool: T.InstancedMesh,
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    color?: string,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ) {
+    if (pool.count >= pool.instanceMatrix.count) return;
+    stamp.position.set(x, y, z);
+    stamp.rotation.set(rx, ry, rz, 'YXZ');
+    stamp.scale.setScalar(size);
+    stamp.updateMatrix();
+    if (color) pool.setColorAt(pool.count, tint.set(color));
+    pool.setMatrixAt(pool.count++, stamp.matrix);
+  }
+  function shadow(x: number, z: number, size: number) {
+    instance(shadows, x, 0.014, z, size);
+  }
+
+  let width = 0,
+    height = 0,
+    portrait = false,
+    view = 0,
+    end = 0,
+    time = 0,
+    cheer = 0,
+    winner = -1;
+  const ray = new T.Raycaster(),
+    floor = new T.Plane(V(0, 1, 0), 0),
+    aim = V(),
+    look = V();
+  const pointer = new T.Vector2();
+  function point(x: number, y: number) {
+    const rect = root.getBoundingClientRect();
+    pointer.set(((x - rect.left) * 2) / width - 1, 1 - ((y - rect.top) * 2) / height);
+    ray.setFromCamera(pointer, camera);
+    if (!ray.ray.intersectPlane(floor, aim)) ray.ray.at(120, aim);
+    return { x: aim.x * units + 450, y: aim.z * units + 270 };
+  }
+  function resize() {
+    width = root.clientWidth || innerWidth;
+    height = root.clientHeight || innerHeight;
+    camera.aspect = width / height;
+    portrait = width < height;
+  }
+  // Frame the entire playing volume, including the far player's hat.
+  // The projection shift balances the foreshortened far and near edges.
+  function matchView(s: Rink, dt: number, seat: number) {
+    const behind = view === 1,
+      high = view === 2;
+    // Look down the length of the ice from the local goal. Keyboard
+    // steering uses this same signed quarter turn on both sides.
+    end = behind ? (seat === 1 ? -1 : 1) : portrait ? 1 : 0;
+    const intro = reduced.matches ? 0 : 1 - smooth(s.tick, 0, 200);
+    const angle = behind ? (portrait ? 37 : 27) : (high ? 69 : portrait ? 55 : 44) - intro * 19;
+    const pitch = (angle * Math.PI) / 180;
+    const depth = end ? 16.2 : 9.65,
+      span = end ? 9.78 : 16.74;
+    const sin = Math.sin(pitch),
+      cos = Math.cos(pitch);
+    camera.fov = behind ? (portrait ? 46 : 48) : portrait ? 33 : 34;
+    const tangent = Math.tan((camera.fov * Math.PI) / 360);
+    const safeHeight = clamp(1 - 146 / height, 0.64, 0.88);
+    let d = Math.max(
+      span / (camera.aspect * tangent) + depth * cos,
+      (depth * sin + 1.57 * cos) / (tangent * safeHeight) + 1.82,
+    );
+    // Allow extra room for the near edge in the low goal camera.
+    if (behind) {
+      const limit = tangent * safeHeight * 2;
+      while (
+        (depth * sin) / (d - depth * cos) +
+          (depth * sin + 2.78 * cos) / (d + depth * cos - 2.78 * sin) >
+        limit
+      )
+        d += 0.25;
+    }
+    const near = (depth * sin) / (d - depth * cos);
+    const far = (depth * sin + 2.78 * cos) / (d + depth * cos - 2.78 * sin);
+    const focus = s.game === 'hockey' ? s.puck : s.players[0];
+    const drift = reduced.matches || high || s.game === 'rush' ? 0 : behind ? 0.052 : 0.027;
+    look.lerp(aim.set(X(focus.x) * drift, 0, Z(focus.y) * drift), 1 - Math.exp(-dt * 4));
+    camera.position.set(-end * d * cos, d * sin, end ? 0 : d * cos).add(look);
+    camera.lookAt(look);
+    camera.updateProjectionMatrix();
+    camera.projectionMatrix.elements[9] = (far - near) / (2 * tangent);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    camera.updateMatrixWorld();
+  }
+
+  const v = V();
+  function label(text = '', className = '') {
+    const tag = document.createElement('span');
+    tag.className = 'ice-call ' + className;
+    tag.textContent = text;
+    field.append(tag);
+    return tag;
+  }
+  function place(tag: HTMLElement, x: number, h: number, z: number, rise = 0) {
+    v.set(x, h, z).project(camera);
+    const u = clamp(((v.x + 1) * width) / 2, 35, width - 35);
+    const y = clamp(((1 - v.y) * height) / 2 - rise, 68, height - 44);
+    tag.style.transform = 'translate(' + u + 'px,' + y + 'px) translate(-50%,-50%)';
+  }
+  const tags = colors.map((color) => {
+    const tag = label('', 'ice-skater');
+    tag.style.backgroundColor = color;
+    return tag;
+  });
+  const title = label('', 'ice-title');
+  const calls: { node: HTMLElement; life: number; x: number; z: number; big: boolean }[] = [];
+  const flakes: {
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    life: number;
+    color: string;
+    size: number;
+  }[] = [];
+  function spark(
+    x: number,
+    y: number,
+    z: number,
+    speed: number,
+    color: string,
+    size: number,
+    life: number,
+  ) {
+    const a = Math.random() * tau;
+    flakes.push({
       x,
       y,
-      x + Math.random() * 94,
-      y + Math.random() * 62 - 40,
-      Math.random() * 1.2,
-      i % 4 ? '#ffffff26' : '#3f80a411',
-    );
-  }
-  for (let i = 0; i < 250; i++)
-    circle(
-      c,
-      Math.random() * W,
-      Math.random() * H,
-      40 + Math.random() * 140,
-      0.9,
-      '#ffffff40',
-      Math.random(),
-    );
-  for (const side of [0, 1]) {
-    const x = side ? W : 0,
-      sign = side ? -1 : 1;
-    const color = side ? '#00879a87' : '#ce376487';
-    if (hockey) {
-      line(c, x + sign * 62, 0, x + sign * 62, H, 3, color);
-      line(c, x + sign * 307, 0, x + sign * 307, H, 6, '#3176af66');
-      oval(c, x, 270, 98, 98, color);
-      circle(c, x, 270, 99, 4, '#ffffffbe');
-      for (const y of [127, 413]) {
-        circle(c, x + sign * 184, y, 69, 3, color);
-        circle(c, x + sign * 184, y, 12, 3, color);
-        line(c, x + sign * 159, y, x + sign * 209, y, 3, color);
-      }
-    }
-    for (let i = 0; i < 7; i++) shine(c, x + sign * 6, 24 + i * 84, 95, coats[side] + '55');
-  }
-  if (hockey) line(c, 450, 0, 450, H, 5, '#ce376470');
-  oval(c, 450, 270, 89, 89, '#c9edff');
-  circle(c, 450, 270, 90, 4, '#377eaf80');
-  circle(c, 450, 270, 82, 2, '#ffffffbd');
-  star(c, 450, 270, 70, '#70afd5');
-  star(c, 450, 270, 55, '#a5d3ec');
-  c.restore();
-  for (let i = 0; i < 2; i++) {
-    const x = i ? W : 0;
-    for (let j = 0; j < 20; j++) {
-      const u = 45 + j * 42.6,
-        v = i ? H + 6 : -6;
-      box(c, u - 16, v - 3, 32, 5, 2, j % 2 ? '#fff2be' : '#5dbee8');
-    }
-    for (const y of [28, 512])
-      for (let j = 0; j < 3; j++) {
-        const u = x + (i ? -1 : 1) * (30 + j * 19);
-        oval(c, u, y, 5, 5, '#ffffffbc');
-      }
-    if (!hockey) continue;
-    const l = x + (i ? 0 : -32),
-      top = H / 2 - GOAL;
-    box(c, l, top, 32, GOAL * 2, 8, '#103258');
-    for (let j = 0; j < 14; j++) line(c, l, top + j * 16, l + 32, top + j * 16, 1, '#93ddff90');
-    for (let j = 1; j < 4; j++) line(c, l + j * 8, top, l + j * 8, top + 2 * GOAL, 1, '#93ddff90');
-    for (const y of [top, top + 2 * GOAL]) {
-      line(c, l, y, l + 32, y, 11, shade[i]);
-      line(c, l, y - 2, l + 32, y - 2, 7, coats[i]);
-      oval(c, x, y, 7, 7, 'white');
-    }
-    line(c, x, top + 8, x, top + 2 * GOAL - 8, 4, coats[i]);
-  }
-  return texture;
-}
-function penguin(
-  c: Paint,
-  p: Skater,
-  i: number,
-  t: number,
-  portrait: boolean,
-  crown: boolean,
-  hockey: boolean,
-) {
-  const color = coats[i],
-    dark = shade[i],
-    speed = Math.min(1, Math.hypot(p.vx, p.vy) / 355);
-  const vx = portrait ? p.vy : p.vx;
-  c.save();
-  c.translate(p.x, p.y);
-  if (portrait) c.rotate(Math.PI / 2);
-  const flip = vx < -5 ? -1 : vx > 5 ? 1 : i ? -1 : 1;
-  oval(c, 0, 9, 39, 28, '#1e50745c');
-  circle(c, 0, 0, 36, 5, dark);
-  circle(c, 0, 0, 36, 3, p.dash ? '#ffcf50' : 'white', 1 - p.cool / COOLDOWN);
-  c.scale(flip, 1);
-  c.rotate(p.stun ? Math.sin(t * 40) * 0.21 : 0.12 * speed);
-  c.translate(0, Math.sin(t * 19) * 1.6 * speed - 4);
-  const step = Math.sin(t * 19) * speed * 5;
-  for (const j of [-1, 1]) {
-    const y = 24 + step * j;
-    oval(c, 13 * j, y + 4, 13, 5, '#172b4b');
-    oval(c, 13 * j, y, 13, 6, '#ffac41');
-    oval(c, 27 * j, 6, 9, 18, '#172744', j * (0.38 + speed * 0.55));
-  }
-  box(c, -45, 4 + step, 32, 11, 5, dark);
-  const fur = c.createLinearGradient(0, -25, 0, 28);
-  fur.addColorStop(0, '#324970');
-  fur.addColorStop(1, '#101831');
-  oval(c, 0, 2, 29, 28, fur);
-  oval(c, 4, 8, 20, 19, '#fffbec');
-  box(c, -26, 3, 52, 12, 6, dark);
-  box(c, -26, 1, 52, 10, 5, color);
-  oval(c, 2, -10, 28, 22, fur);
-  for (const j of [-1, 1]) {
-    const x = 7 + j * 10;
-    oval(c, 5 + j * 9, -7, 13, 14, '#fff7eb');
-    oval(c, x + 2, -7, 3.6, 5, '#172342');
-    oval(c, x + 3, -9, 1.3, 1.6, 'white');
-    oval(c, 5 + j * 16, -1, 4, 2, '#ffa69f');
-  }
-  oval(c, 9, -2, 6, 3.4, '#ff9526');
-  oval(c, -1, -26, 24, 17, dark);
-  oval(c, 0, -26, 22, 16, color);
-  oval(c, -8, -43, 8, 8, '#fff5da');
-  box(c, -26, -30, 55, 12, 6, dark);
-  box(c, -26, -32, 55, 11, 5, color);
-  for (let j = -19; j < 25; j += 6) line(c, j, -29, j, -24, 2, '#ffffff60');
-  star(c, 6, -26, 6, '#ffe588');
-  if (hockey) {
-    // Tuck the blade into the contact ring so it reads as part of the hitbox.
-    const h = p.dash ? 13 : 25 + step * 0.4;
-    line(c, -18, -3, 17, h, 6, '#573234');
-    line(c, -18, -4, 17, h - 1, 3, '#ffc578');
-    line(c, 17, h, 30, h - 4, 8, '#0f2545');
-    line(c, 22, h - 3, 23, h, 2, '#fff');
-    oval(c, -11, 2, 6, 5, dark);
-  }
-  if (crown) {
-    c.fillStyle = '#ffca39';
-    c.beginPath();
-    c.moveTo(-14, -48);
-    c.lineTo(-6, -42);
-    c.lineTo(0, -54);
-    c.lineTo(6, -42);
-    c.lineTo(15, -48);
-    c.lineTo(12, -34);
-    c.lineTo(-12, -34);
-    c.fill();
-    star(c, 0, -41, 5, '#fffddd');
-  }
-  c.restore();
-}
-export function ice(canvas: HTMLCanvasElement, audio: AudioModule) {
-  const c = canvas.getContext('2d')!;
-  let texture: HTMLCanvasElement | undefined,
-    mode = '',
-    portrait = false,
-    ratio = 1,
-    scale = 1;
-  let particles: { x: number; y: number; vx: number; vy: number; life: number; color: string }[] =
-    [];
-  let trail: { x: number; y: number; life: number; color: string; r: number }[] = [];
-  let labels: { x: number; y: number; text: string; life: number; color: string }[] = [];
-  let shake = 0;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  function resize() {
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight;
-    if (!w || !h) return;
-    ratio = Math.min(2, devicePixelRatio);
-    canvas.width = Math.round(w * ratio);
-    canvas.height = Math.round(h * ratio);
-    portrait = w < h;
-    scale = Math.min(w / ((portrait ? H : W) + 78), h / ((portrait ? W : H) + 78));
-  }
-  function point(x: number, y: number) {
-    const rect = canvas.getBoundingClientRect(),
-      dx = (x - rect.x - rect.width / 2) / scale,
-      dy = (y - rect.y - rect.height / 2) / scale;
-    return { x: 450 + (portrait ? -dy : dx), y: 270 + (portrait ? dx : dy) };
+      z,
+      vx: speed * Math.cos(a),
+      vy: speed * Math.random() * 1.7,
+      vz: speed * Math.sin(a),
+      color,
+      life,
+      size,
+    });
   }
   function fx(e: Effect) {
-    const goal = e.kind === 'goal' || e.kind === 'bank';
-    const color = e.i < 0 ? '#fff5c4' : coats[e.i];
-    const title = goal
-      ? e.kind === 'bank'
-        ? 'Bank shot!'
-        : 'Goal!'
-      : e.kind === 'go'
-        ? 'Go!'
-        : e.kind === 'overtime'
-          ? 'Overtime!'
-          : e.kind === 'smash'
-            ? 'Smash!'
-            : e.kind === 'ouch'
-              ? 'Stunned!'
-              : e.n && ['star', 'break'].includes(e.kind)
-                ? '+' + e.n
-                : '';
-    const big = goal || e.i < 0;
-    if (title)
-      labels.push({
-        x: big ? 450 : e.x,
-        y: big ? 270 : e.y,
-        text: title,
-        life: goal ? 0.56 : e.kind === 'go' ? 0.41 : 0.62,
-        color: big ? color : '#ffdf72',
-      });
+    const goal = e.kind === 'goal' || e.kind === 'bank',
+      big = goal || e.kind === 'go' || e.kind === 'overtime';
+    const words: Record<string, string> = {
+      goal: 'Goal!',
+      bank: 'Bank shot!',
+      smash: 'Smash!',
+      go: 'Go!',
+      overtime: 'Overtime!',
+      ouch: 'Stunned!',
+      star: '+' + e.n,
+      break: 'Break! +' + e.n,
+      comet: 'Air catch! +' + e.n,
+    };
+    const x = X(e.x),
+      z = Z(e.y);
+    if (words[e.kind]) {
+      const node = label(words[e.kind], big ? 'ice-title' : '');
+      node.style.color = goal ? coats[e.i] : '#ffdf73';
+      calls.push({ node, x, z, big, life: goal ? 0.56 : e.kind === 'go' ? 0.4 : 0.635 });
+    }
+    if (goal) {
+      cheer = 0.74;
+      winner = e.i;
+    }
     audio.cue(
       goal
         ? 'cheer'
         : e.kind === 'ouch'
           ? 'bonk'
-          : e.kind === 'star'
+          : e.kind === 'star' || e.kind === 'comet'
             ? 'gift'
             : e.kind === 'break'
               ? 'craft'
@@ -322,111 +302,133 @@ export function ice(canvas: HTMLCanvasElement, audio: AudioModule) {
                     : 'bell',
     );
     if (reduced.matches) return;
-    shake = goal ? 6 : e.kind === 'smash' ? 4 : shake;
-    for (let i = 0; i < (goal ? 80 : 18); i++) {
-      const a = Math.random() * tau,
-        s = 60 + Math.random() * (goal ? 490 : 200);
-      particles.push({
-        x: e.x,
-        y: e.y,
-        vx: Math.cos(a) * s,
-        vy: Math.sin(a) * s,
-        life: 0.15 + Math.random() * 0.37,
-        color: i % 2 ? color : '#ffdd73',
-      });
+    for (let j = 0; j < (goal ? 78 : 17); j++)
+      spark(
+        x,
+        e.kind === 'comet' ? 3 : 0.53,
+        z,
+        Math.random() * (goal ? 10 : 5),
+        j % 2 ? coats[e.i] || '#ffffff' : '#ffcb37',
+        0.136,
+        0.22 + Math.random() * 0.39,
+      );
+  }
+  function effects(dt: number) {
+    for (let i = flakes.length - 1; i >= 0; i--) {
+      const p = flakes[i];
+      if ((p.life -= dt) <= 0) {
+        flakes.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.z += p.vz * dt;
+      p.y = Math.max(0.083, p.y + p.vy * dt);
+      p.vy -= 19 * dt;
+      instance(spray, p.x, p.y, p.z, p.size * Math.min(1, p.life * 6), p.color, p.life * 5);
+    }
+    for (let i = calls.length - 1; i >= 0; i--) {
+      const c = calls[i];
+      if ((c.life -= dt) <= 0) {
+        c.node.remove();
+        calls.splice(i, 1);
+        continue;
+      }
+      c.node.style.opacity = String(Math.min(1, c.life * 7));
+      if (!c.big) place(c.node, c.x, 2.93, c.z, reduced.matches ? 12 : 41 - c.life * 48);
     }
   }
-  function draw(
-    s: Rink,
-    dt: number,
-    seat: number,
-    crown: boolean,
-    target?: { x: number; y: number },
-  ) {
-    if (!texture || mode !== s.game) {
-      mode = s.game;
-      texture = lake(mode === 'hockey');
-    }
-    if (!scale) return;
-    const t = s.tick / 120;
-    c.resetTransform();
-    c.clearRect(0, 0, canvas.width, canvas.height);
-    c.translate(canvas.width / 2, canvas.height / 2);
-    c.scale(scale * ratio, scale * ratio);
-    if (portrait) c.rotate(-Math.PI / 2);
-    c.translate(-450 + Math.sin(t * 105) * shake, -270 + Math.cos(t * 97) * shake);
-    shake = Math.max(0, shake - 42 * dt);
-    c.drawImage(texture, -40, -40, W + 80, H + 80);
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    trail = trail.filter((a) => (a.life -= dt) > 0);
-    for (const a of trail) {
-      c.globalAlpha = a.life * 2.9;
-      oval(c, a.x, a.y, a.r * a.life * 4, a.r * a.life * 4, a.color);
-    }
-    c.globalAlpha = 1;
-    if (target && seat >= 0) {
-      const p = s.players[seat];
-      const side = mode === 'hockey';
-      const x = Math.max(
-        side && seat ? W / 2 + R : R,
-        Math.min(side && !seat ? W / 2 - R : W - R, target.x),
+  function reset() {
+    calls.splice(0).forEach((c) => c.node.remove());
+    flakes.length = 0;
+    look.set(0, 0, 0);
+    winner = -1;
+    cheer = 0;
+  }
+  let dirty = true;
+  function frame(dt: number) {
+    dirty = true;
+    time += reduced.matches ? 0 : dt;
+    for (const pool of pools) pool.count = 0;
+  }
+  function lobby(dt: number, hockey: boolean) {
+    frame(dt);
+    const narrow = camera.aspect < 1.12;
+    const d = narrow ? 9.6 : 10.2;
+    camera.fov = narrow ? 54 : 39;
+    camera.position.set(0, narrow ? 2.75 : 2.51, d);
+    camera.lookAt(0, narrow ? -1.31 : 2.18, 0);
+    camera.updateProjectionMatrix();
+    cursor.visible = false;
+    rings.forEach(({ ring }) => (ring.visible = false));
+    const extent = d * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+    skaters.forEach(({ root, pose }, i) => {
+      const sign = i ? 1 : -1;
+      const x = sign * (extent * (narrow ? 0.51 : 0.69) + Math.sin(time * 0.92) * 0.129);
+      const scale = narrow ? Math.min(0.76, extent * 0.35) : Math.min(1.03, extent * 0.16);
+      root.scale.setScalar(scale);
+      root.position.set(x, 0, narrow ? -2 : 0.27 * Math.cos(time + i));
+      pose(time, 0, -sign * 0.53, 0.37, false, false, !i, false, !!i);
+      shadow(x, root.position.z, scale * 3.25);
+    });
+    trace.visible = false;
+    disc.visible = !narrow;
+    disc.position.set(skaters[0].root.position.x + 1.89, 0, 1.28);
+    instance(
+      pickups,
+      skaters[1].root.position.x - 1.29,
+      narrow ? 2.91 : 4.02 + 0.14 * Math.sin(time * 3),
+      0,
+      0.529,
+      '#ffbc1c',
+      0,
+      0.39 * Math.sin(time),
+      0.26,
+    );
+    venue.update(camera, time, hockey, true, false);
+  }
+  function draw(s: Rink, dt: number, seat: number, crown: boolean, target?: Point) {
+    frame(dt);
+    matchView(s, dt, seat);
+    const hockey = s.game === 'hockey';
+    cheer = Math.max(0, cheer - dt);
+    venue.update(camera, time, hockey, false, cheer > 0, end);
+    cursor.visible = !!target;
+    if (target) cursor.position.set(X(target.x), 0.048, Z(target.y));
+    skaters.forEach(({ root, pose }, i) => {
+      const p = s.players[i],
+        x = X(p.x),
+        z = Z(p.y);
+      const speed = Math.min(1, Math.hypot(p.vx, p.vy) / 355);
+      const up = hockey ? 0 : vault(p.cool) / units;
+      root.scale.setScalar(1);
+      root.position.set(x, up, z);
+      const dir = hockey
+        ? Math.atan2(s.puck.x - p.x, s.puck.y - p.y)
+        : speed > 0.08
+          ? Math.atan2(p.vx, p.vy)
+          : i
+            ? -1.16
+            : 1.16;
+      pose(
+        time,
+        dt,
+        dir,
+        speed,
+        !!p.dash,
+        !!p.stun,
+        hockey,
+        crown && (seat === i || seat === -1),
+        cheer > 0 && winner === i,
       );
-      const y = Math.max(R, Math.min(H - R, target.y));
-      if (Math.hypot(x - p.x, y - p.y) > 48) {
-        c.save();
-        c.globalAlpha = 0.65;
-        c.setLineDash([6, 11]);
-        line(c, p.x, p.y, x, y, 4, shade[seat]);
-        c.setLineDash([]);
-        circle(c, x, y, 13, 4, shade[seat]);
-        circle(c, x, y, 10, 3, 'white');
-        c.restore();
-      }
-    }
-    for (const d of s.drops) {
-      c.save();
-      c.translate(d.x, d.y);
-      if (portrait) c.rotate(Math.PI / 2);
-      if (d.ttl < 0.55) c.globalAlpha = 0.38 + d.ttl;
-      const gold = d.kind === 'gold',
-        bomb = d.kind === 'bomb',
-        r = gold ? 28 : 21;
-      oval(c, 0, 12, r, 8, '#1b487a49');
-      if (bomb) {
-        circle(c, 0, 0, 26, 3, '#f3445a');
-        for (let j = 0; j < 8; j++) {
-          c.rotate(tau / 8);
-          box(c, -4, -24, 8, 11, 3, '#692048');
-        }
-        oval(c, 0, 0, 19, 19, '#391c43');
-        oval(c, -6, -9, 6, 3, '#835e86', -0.3);
-        for (const i of [-1, 1]) line(c, -6, i * 6, 6, -i * 6, 4, '#ff6775');
-      } else {
-        if (gold) shine(c, 0, 0, 60, '#ffca16ed');
-        const a = 0.17 * Math.sin(t * 5 + d.x);
-        star(c, 0, 1, r + 3, '#a05923', a);
-        star(c, 0, -2, r + 2, '#fffad1', a);
-        star(c, 0, -2, r - 2, gold ? '#ff9519' : '#ffcd30', a);
-        if (gold) {
-          c.font = '1000 16px Nunito';
-          c.textAlign = 'center';
-          c.fillStyle = '#833900';
-          c.fillText('3', 0, 4);
-        }
-      }
-      c.restore();
-    }
-    for (let i = 0; i < 2; i++) {
-      const p = s.players[i];
-      if (p.dash && !reduced.matches)
-        trail.push({ x: p.x, y: p.y, r: 29, color: coats[i], life: 0.22 });
-      penguin(c, p, i, t, portrait, crown && (seat === i || seat === -1), mode === 'hockey');
-      if (p.chain || s.ready > 0 || p.stun) {
-        c.save();
-        c.translate(p.x, p.y);
-        if (portrait) c.rotate(Math.PI / 2);
-        const title = p.stun
+      const { ring, meter } = rings[i];
+      ring.visible = true;
+      ring.position.set(x, 0.035, z);
+      meter.geometry.setDrawRange(0, Math.floor((1 - p.cool / COOLDOWN) * 60) * 6);
+      shadow(x, z, 3.28);
+      const tag = tags[i];
+      tag.hidden = !(p.stun || p.chain || s.ready);
+      if (!tag.hidden) {
+        const txt = p.stun
           ? '✦ ✦'
           : s.ready
             ? seat === i
@@ -435,82 +437,96 @@ export function ice(canvas: HTMLCanvasElement, audio: AudioModule) {
                 ? 'Teal'
                 : 'Red'
             : '×' + p.chain;
-        box(c, -28, 42, 56, 25, 12, shade[i]);
-        c.font = '900 17px Nunito';
-        c.fillStyle = 'white';
-        c.textAlign = 'center';
-        c.fillText(title, 0, 60);
-        if (p.chain) line(c, -18, 68, -18 + (36 * p.window) / 1.85, 68, 4, '#ffb927');
-        c.restore();
+        if (tag.textContent !== txt) tag.textContent = txt;
+        tag.style.setProperty('--chain', String(p.window / 1.85));
+        place(tag, x, up + 3.15, z, 10);
       }
-    }
-    if (mode === 'hockey') {
-      const { x, y } = s.puck;
+      if (!reduced.matches && p.dash)
+        for (let j = 0; j < 4; j++) spark(x, up + 0.16, z, 2.8, coats[i], 0.23, 0.28);
+    });
+    trace.visible = disc.visible = hockey;
+    if (hockey) {
+      const b = s.puck,
+        x = X(b.x),
+        z = Z(b.y),
+        h = (b.height || 0) / units;
+      disc.position.set(x, h, z);
+      trace.quaternion.copy(camera.quaternion);
+      trace.position.set(x, h + 0.18, z);
+      trace.translateZ(0.59);
+      disc.rotation.y = time * 5;
+      shadow(x, z, 1.75);
+      if (h > 0.1) instance(markers, x, 0.055, z, 0.63, '#4a4a80');
       if (!reduced.matches && !s.ready)
-        trail.push({ x, y, r: 17, color: s.rally >= 3 ? '#ff8b15' : '#3b82bd', life: 0.21 });
-      oval(c, x, y + 4, 18, 17, '#052046');
-      circle(c, x, y, 17, 3, 'white');
-      oval(c, x, y, 16, 16, '#21355a');
-      circle(c, x, y, 12, 2, '#557298');
-      star(c, x, y, 9, '#ffdb74', t * 4);
+        spark(x, h + 0.15, z, 0, h > 0.14 || s.rally >= 3 ? '#ff882f' : '#25529a', 0.28, 0.18);
     }
-    particles = particles.filter((a) => (a.life -= dt) > 0);
-    for (const a of particles) {
-      a.x += a.vx * dt;
-      a.y += a.vy * dt;
-      a.vy += 330 * dt;
-      star(c, a.x, a.y, a.life * 14, a.color, a.life * 6);
-    }
-    labels = labels.filter((a) => (a.life -= dt) > 0);
-    if (s.ready > 0 && (s.tick <= 287 || s.ready <= 105))
-      label(450, 270, String(s.tick <= 287 ? Math.ceil(s.ready / 96) : 1), '#fff2bc', 82);
-    for (const a of labels) {
-      const big = a.x === 450 && a.y === 270;
-      const rise = big
-        ? a.text === 'Go!' || a.text === 'Overtime!'
-          ? 114
-          : 0
-        : reduced.matches
-          ? 45
-          : 87 - 60 * a.life;
-      c.globalAlpha = Math.min(1, a.life * 6);
-      label(
-        a.x + (portrait ? rise : 0),
-        a.y - (portrait ? 0 : rise),
-        a.text,
-        a.color,
-        big ? 62 : 32,
+    for (const d of s.drops) {
+      const x = X(d.x),
+        z = Z(d.y),
+        bomb = d.kind === 'bomb',
+        high = d.kind === 'comet',
+        gold = d.kind === 'gold';
+      const size = (bomb ? 1 : gold ? 0.924 : 0.75) * clamp(d.ttl * 2, 0.38, 1);
+      const color = high ? '#b455ff' : gold ? '#ffac00' : '#fff3a1';
+      const h = (bomb ? 0.806 : high ? 3.514 : 1.02) + Math.sin(time * 4 + x) * 0.13;
+      shadow(x, z, 2.29);
+      instance(
+        markers,
+        x,
+        0.03,
+        z,
+        high ? 0.98 : 0.719,
+        bomb ? '#be1536' : gold ? '#ec8805' : high ? '#9823e4' : '#397ab1',
       );
+      instance(
+        bomb ? mines : pickups,
+        x,
+        h,
+        z,
+        size,
+        bomb ? undefined : color,
+        -0.56,
+        (-end * Math.PI) / 2 + 0.43 * Math.sin(time * 3 + z),
+        0.19 * Math.sin(time * 4 + x),
+      );
+      if (high) for (let j = 1; j < 5; j++) instance(spray, x, j * 0.62, z, 0.099, '#a02ae8');
     }
-    c.globalAlpha = 1;
+    title.hidden = !(s.ready > 0 && (s.tick <= 287 || s.ready <= 105));
+    if (!title.hidden) title.textContent = String(s.tick <= 287 ? Math.ceil(s.ready / 96) : 1);
+    effects(dt);
   }
-  function label(x: number, y: number, text: string, color: string, font: number) {
-    c.save();
-    c.translate(x, y);
-    if (portrait) c.rotate(Math.PI / 2);
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.font = '600 ' + font + 'px Fredoka';
-    c.lineWidth = font * 0.16;
-    c.strokeStyle = '#102644';
-    c.strokeText(text, 0, 0);
-    c.fillStyle = color;
-    c.fillText(text, 0, 0);
-    c.restore();
-  }
+  const canvas = stage.renderer.domElement;
+  const previous = canvas.parentElement!;
+  root.prepend(canvas);
+  resize();
+  stage.setRenderOverride(() => {
+    if (!dirty) return;
+    dirty = false;
+    for (const pool of pools) {
+      pool.instanceMatrix.needsUpdate = true;
+      if (pool.instanceColor) pool.instanceColor.needsUpdate = true;
+    }
+    stage.renderer.render(scene, camera);
+  });
   return {
     point,
     resize,
-    fx,
     draw,
-    get portrait() {
-      return portrait;
+    lobby,
+    fx,
+    reset,
+    get end() {
+      return end;
     },
-    reset() {
-      trail = [];
-      labels = [];
-      particles = [];
-      shake = 0;
+    toggle() {
+      view = (view + 1) % 3;
+      look.set(0, 0, 0);
+      return ['Wide', 'Goal', 'High'][view];
+    },
+    dispose() {
+      stage.setRenderOverride(null);
+      previous.append(canvas);
+      venue.dispose();
     },
   };
 }

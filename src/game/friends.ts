@@ -9,11 +9,11 @@ import { makeSwing } from './swing';
 import { makeFishing } from './fishing';
 
 type Job = 'bread' | 'lantern' | 'post' | 'cocoa' | 'wood' | 'skate' | 'books' | 'toys';
-type Route = [string, 'girl' | 'boy', Job, ...[number, number][]];
+type Route = [string, 'girl' | 'boy' | 'fox', Job, ...[number, number][]];
 // Boys: Billu (in cast.ts), Piyush, Invuu, Ofey, Baby Bond, Ghostie, Machi, Chiggy, Meet
 // Girls: Scar, Billoti, Cookie, Chai, Ananya, Luca, Luna, Yukii, Kai
 const routes: Route[] = [
-  ['Scar', 'girl', 'bread', [-17.1, -6.14], [-15.88, -3.33], [-11.42, -4.61]],
+  ['Scar', 'fox', 'bread', [-17.1, -6.14], [-15.88, -3.33], [-11.42, -4.61]],
   ['Piyush', 'boy', 'lantern', [-27, 1.2], [-26, 3.5], [-27.5, 7.3]],
   ['Invuu', 'boy', 'post', [-9, -5.56], [-4.31, -4.93], [-1.6, -8.6]],
   ['Billoti', 'girl', 'books', [-32.2, 8.1], [-31, 10.3], [-36.7, 11]],
@@ -61,30 +61,32 @@ const routes: Route[] = [
 const fabric = ['#b03147', '#00614e', '#3e6299', '#cd7831', '#96527f', '#307c8e'];
 function equip(actor: Actor, job: Job | 'play', m: Palette, i: number) {
   const knit = new T.MeshStandardMaterial({ color: fabric[i % fabric.length], roughness: 0.98 });
-  const head = actor.model.getObjectByName('Head')!;
-  const hat = part(head, 0, 0.272, 0);
-  hat.rotation.z = 0.09 * Math.cos(i);
-  puff(hat, knit, 0, 0.019, -0.013, 0.184, 0.108, 0.185);
-  puff(hat, i % 3 === 0 ? m.snow : knit, 0, -0.014, 0, 0.192, 0.038, 0.19);
-  if (i % 3 !== 1) puff(hat, m.snow, -0.028, 0.133, -0.018, 0.044);
-  bake(hat);
-  actor.model.traverse((o) => {
-    if (!(o instanceof T.SkinnedMesh)) return;
-    const coat: T.MeshStandardMaterial = (o.material = o.material.clone());
-    // Preserve the painted faces and hair. Tint only the blue denim or scarlet stripes.
-    coat.onBeforeCompile = (shader) => {
-      shader.uniforms.coatTint = { value: knit.color };
-      shader.fragmentShader =
-        'uniform vec3 coatTint;\n' +
-        shader.fragmentShader.replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
+  if (actor.root.name !== 'fox') {
+    const head = actor.model.getObjectByName('Head')!;
+    const hat = part(head, 0, 0.272, 0);
+    hat.rotation.z = 0.09 * Math.cos(i);
+    puff(hat, knit, 0, 0.019, -0.013, 0.184, 0.108, 0.185);
+    puff(hat, i % 3 === 0 ? m.snow : knit, 0, -0.014, 0, 0.192, 0.038, 0.19);
+    if (i % 3 !== 1) puff(hat, m.snow, -0.028, 0.133, -0.018, 0.044);
+    bake(hat);
+    actor.model.traverse((o) => {
+      if (!(o instanceof T.SkinnedMesh)) return;
+      const coat: T.MeshStandardMaterial = (o.material = o.material.clone());
+      // Preserve the painted faces and hair. Tint only the blue denim or scarlet stripes.
+      coat.onBeforeCompile = (shader) => {
+        shader.uniforms.coatTint = { value: knit.color };
+        shader.fragmentShader =
+          'uniform vec3 coatTint;\n' +
+          shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
       vec3 dye=diffuseColor.rgb;
       float fabricMask=max(smoothstep(.026,.105,dye.b-max(dye.r,dye.g)),smoothstep(.19,.4,dye.r-dye.g*3.0-dye.b*.8));
       diffuseColor.rgb=mix(dye,coatTint*(.45+1.65*max(dye.b,dye.r)),.84*fabricMask);`,
-        );
-    };
-  });
+          );
+      };
+    });
+  }
   if (job === 'skate' || job === 'play') return;
   // Follow the hand in world space, allowing the handle to turn independently of the wrist.
   const hand = actor.model.getObjectByName('HandL')!;
@@ -149,7 +151,7 @@ export async function createFriends(
   const workers = await Promise.all(
     routes.map(async ([name, style, job, ...points], i) => {
       const actor = await cast.spawnExtraActor(
-        style === 'girl' ? 'girl_pigtails' : 'boy_striped',
+        style === 'fox' ? 'fox' : style === 'girl' ? 'girl_pigtails' : 'boy_striped',
         name,
       );
       actor.upstairs = job === 'toys';

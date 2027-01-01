@@ -201,3 +201,59 @@ test('Pip pauses between catches on easy while Pro keeps chasing', () => {
   s.players[1].window = 1.25;
   assert.notDeepEqual(rival(s, 0), idle);
 });
+
+test('a smash arcs over a standing defender, bounces and travels in snapshots', async () => {
+  const { packRink, unpackRink } = await import('../server/rink.mjs');
+  const s = createRink('hockey', 21);
+  s.ready = 0;
+  Object.assign(s.puck, { x: 208, y: 270, vx: -250 });
+  s.players[1].x = 484;
+  tick(s, { x: 1, y: 0, dash: true });
+  assert.equal(s.events.at(-1).kind, 'smash');
+  for (let i = 0; i < 33; i++) tick(s);
+  assert(s.puck.height > 80);
+  const copy = unpackRink(packRink(s));
+  assert(Math.abs(copy.puck.height - s.puck.height) < 0.051);
+  assert(Math.abs(copy.puck.lift - s.puck.lift) < 0.051);
+  for (let i = 0; i < 36; i++) tick(s);
+  assert.equal(s.players[1].hits, 0);
+  assert(s.puck.x > 700 && s.puck.height < 8 && s.puck.lift > 0);
+  for (let i = 0; i < 26; i++) tick(s);
+  assert.equal(s.players[0].points, 1);
+});
+test('a high puck rebounds off the crossbar and a dash can return it', () => {
+  const s = createRink('hockey', 2);
+  s.ready = 0;
+  Object.assign(s.puck, { x: 880, y: 270, vx: 900, height: 78, lift: 60 });
+  tick(s);
+  assert.equal(s.players[0].points, 0);
+  assert(s.puck.vx < 0 && s.puck.lift < 0);
+  Object.assign(s.puck, { x: 690, vx: 800, height: 78 });
+  tick(s, idle, { x: -1, y: 0, dash: true });
+  assert.equal(s.players[1].hits, 1);
+  assert(s.puck.vx < 0);
+});
+test('purple stars require a dash jump and pay triple', () => {
+  const s = createRink('rush', 2);
+  s.ready = 0;
+  s.next = 100;
+  s.drops = [{ kind: 'comet', x: 156, y: 270, ttl: 3 }];
+  tick(s);
+  assert.equal(s.players[0].points, 0);
+  s.drops[0].x = 282;
+  tick(s, { x: 1, y: 0, dash: true });
+  for (let i = 0; i < 18; i++) tick(s);
+  assert.equal(s.players[0].points, 3);
+  assert.equal(s.drops.length, 0);
+});
+
+test('a stationary jump can collect a comet directly above the skater', () => {
+  const s = createRink('rush', 2);
+  s.ready = 0;
+  s.next = 100;
+  s.drops = [{ kind: 'comet', x: 156, y: 270, ttl: 3 }];
+  tick(s, { ...idle, dash: true });
+  for (let i = 0; i < 12; i++) tick(s);
+  assert.equal(s.players[0].x, 156);
+  assert.equal(s.players[0].points, 3);
+});

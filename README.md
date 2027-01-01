@@ -41,7 +41,7 @@ Press **F** for the nearby action and **N** for the second action when it appear
 
 Between 00:00 and 00:59 on the village clock, ask the lamplighter on the lodge steps for directions. Follow the lanterns to the white deer west of Aurora Overlook. You can also find her there from 23:00 through the midnight hour. She waits if you fall behind. In Starflower Hollow, dig the fawn out of the drift and watch the two reunite. The flowers stay after you leave.
 
-Look for photographs near the snowman, the bonfire and the bakery. Find Lemon and Owl on opposite sides of the Wishing Tree, Maples on the lodge porch, Red along the lantern path and Dori beside the cedar swing. Choose **Keep in Memories** to save each discovery on this device. These prints have their own space in the album, keeping all 24 camera slots free.
+Look for photographs near the snowman, the bonfire and the bakery. Find Lemon and Owl on opposite sides of the Wishing Tree, Maples on the lodge porch, Red along the lantern path and Dori beside the cedar swing. Look for Scar’s lucky star on the path just east of the bakery. Choose **Keep in Memories** to save each discovery on this device. These prints have their own space in the album, keeping all 24 camera slots free.
 
 Finish building the snowman and see where it goes when you turn away. Check the workshop bench for a sleepy visitor. In the lodge, pull the red book upstairs and walk through the opening.
 
@@ -114,10 +114,12 @@ Press **F** or tap the nearby prompt to play. Scores for these solo games stay i
 
 Tap the **Games** trophy or press **O** in the village. In Northstar Park, use **Cup**. Direct links can open the hub with `?activity=Northstar` or go straight to the rink with `?activity=hockey` or `?activity=rush`.
 
-![The five sports in the Northstar New Year Cup](docs/Northstar-Cup.jpg)
+![The five sports in the Northstar New Year Cup](docs/Northstar-Cup-3D.jpg)
 
-- **Frost Hockey** lasts 60 seconds or until someone scores five goals. Stay on your half and dash into the puck for a smash. Use the side boards to bank shots around your opponent.
-- **Star Rush** gives you 35 seconds to collect stars. Keep a chain going for up to ×5 points per catch. Gold stars triple the reward. A red mine breaks your chain, stuns you and costs three points. Dash through it to score instead.
+Press **V** or tap the camera name to switch between **Wide**, **Goal** and **High**. Goal looks down the ice from your own end, or from red’s end on a shared keyboard. In that view, skate up to attack and down to defend. Dragging targets the ice under your finger in all three views.
+
+- **Frost Hockey** lasts 60 seconds or until someone scores five goals. Stay on your half and dash into the puck to lift a shot over your rival. A shot above the crossbar rebounds. Dash to block a high puck or use the boards to bank a shot.
+- **Star Rush** gives you 35 seconds to collect stars. Keep a chain going for up to ×5 points per catch. Gold stars triple the reward. Purple stars hang above the ice. Dash toward one or stand underneath it and tap Dash to jump for triple points. A red mine breaks your chain, stuns you and costs three points. Dash through it to score instead.
 - Both games have up to 15 seconds of sudden death. Pick **Solo** for an easy or pro opponent. Drag to skate and tap **Dash**, or use **WASD** or the arrow keys and **Space**. With **Two on one keyboard**, red takes **WASD + Space** and teal takes **Arrows + Enter**.
 - Choose **Quick match** to play the next available rival. To meet a friend, open the same sport on two devices or browser profiles. Both players choose **Friend code** and enter the same four digits. Codes match the first two people who enter them. Both players can accept a rematch to keep the series going.
 - **Online records** shows the ten fastest five-goal wins by match time and highest Star Rush scores on their respective boards. Only completed online games with both players participating can post rink records. Deploy the web build and the updated multiplayer server together.
@@ -135,6 +137,8 @@ From December 31, 2026 through January 4, 2027 in each player's local time, choo
 | Jan 4 | Score 35 in Bowling |
 
 The five games and their star targets stay open year-round. Get three goals, 65 Star Rush points, 55 Bowling points, 85 Archery points or a 450 m ski run to earn a star for that sport. Three stars unlock a gold crown on your rink skater. Cup progress, daily bonuses and ski replays are saved in this browser.
+
+[Goal camera](docs/Northstar-Goal.jpg) · [Star Rush](docs/Northstar-Rush.jpg)
 
 Run `node --test tools/*.test.mjs` with Node 24 for the simulation, calendar, scoring and storage checks. With Vite running on port 5184 and Chrome installed, run `node tools/cup.cjs` to exercise both rink games, an online result, records, rematches, disconnection and return to the village. It starts its own local server on port 3072. Set `NEST_TEST_URL` for a different local Vite development port.
 
@@ -219,7 +223,7 @@ All three activities sync personal bests to the shared village leaderboards (wit
 
 A green dot by a name marks a nearby player. Use the double arrow to switch between people or a nearby activity. Wave with **F** or invite them to hug (**G**), high five (**H**), dance (**J**) or twirl (**K**). Tap the checkmark or press **F** to accept. Tap the cross or press **Esc** to decline. Either player can move to end a shared action. Throw a snowball with **T** outdoors. Other players choose when to throw back.
 
-Walk up to a friend and use the hand (F), hug (G), or special action (H) icon. Try petting Debs, high-fiving Scar, dancing with Cookie, or twirling with Red. Move or jump to break away. Drag the view to take control of the camera.
+Walk up to a friend and use the hand (F), hug (G), or special action (H) icon. Try petting Debs, high-fiving [Scar the fox](docs/Scar-Bakery.jpg), dancing with Cookie, or twirling with Red. Move or jump to break away. Drag the view to take control of the camera.
 
 Approach a neighbor to see a name. Step back and it fades away. Owl watches over the Wishing Tree with Lemon. Maples tends lanterns, Red flies between the posts, Debs explores the village, and Barry looks after the campfire. Dori is on the swing east of the entrance.
 
@@ -307,7 +311,7 @@ Visit **Lookout** and sit on the bench beside Machi to start the fireworks. Ever
 
 Colors from shared wishes travel across the rooftops. From December 31 through January 4, the Wishing Tree offers a shortcut to the bench. Sitting works year-round, even if the tree is empty or the visitor has never started Lantern Night.
 
-Run `node tools/wishes.cjs` with Vite on port 5194 and Chrome installed to test two browsers against an isolated temporary server. Set `NEST_TEST_URL` for another local Vite port. Add `--show` or `--show --phone` to capture the sequence at the Lookout. Use `--portraits --phone` to test finding and keeping the five portraits.
+Run `node tools/wishes.cjs` with Vite on port 5194 and Chrome installed to test two browsers against an isolated temporary server. Set `NEST_TEST_URL` for another local Vite port. Add `--show` or `--show --phone` to capture the sequence at the Lookout. Use `--portraits --phone` to test finding and keeping six portraits, including Scar’s.
 
 ## Web build
 

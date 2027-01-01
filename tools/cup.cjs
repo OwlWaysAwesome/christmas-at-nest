@@ -82,18 +82,38 @@ async function visit(mobile) {
           start = r.info.render.frame,
           t = performance.now();
         for (let i = 0; i < 70; i++) await new Promise(requestAnimationFrame);
-        return { fps: 70000 / (performance.now() - t), webGLFrames: r.info.render.frame - start };
+        return {
+          fps: 70000 / (performance.now() - t),
+          webGLFrames: r.info.render.frame - start,
+          calls: r.info.render.calls,
+          triangles: r.info.render.triangles,
+        };
       });
     const stats = await measure(a);
     console.log('rink', stats);
-    assert.equal(stats.webGLFrames, 0);
+    assert(stats.webGLFrames >= 65);
     await a.waitForTimeout(1550);
     await a.keyboard.down('d');
     await a.keyboard.press('Space');
     await shot(a, 'hockey');
     await a.keyboard.up('d');
+    await a.keyboard.press('v');
+    assert.equal(await a.textContent('[data-act=view]'), 'Goal');
+    await shot(a, 'goal-camera');
+    await a.keyboard.down('w');
+    await a.waitForFunction(() => window.__nest.cup.state.players[0].x > 305);
+    await a.keyboard.up('w');
+    await act(a, 'view');
+    assert.equal(await a.textContent('[data-act=view]'), 'High');
+    await shot(a, 'high-camera');
+    await act(a, 'view');
+    await a.mouse.move(334, 263);
+    await a.mouse.down();
+    await a.waitForFunction(() => window.__nest.cup.state.players[0].y < 185);
+    await a.mouse.up();
     await a.keyboard.press('Escape');
     await screen(a, 'paused');
+    assert.equal((await measure(a)).webGLFrames, 0);
     await act(a, 'resume');
     await a.keyboard.press('Escape');
     await act(a, 'home');
@@ -108,6 +128,8 @@ async function visit(mobile) {
     await a.keyboard.up('s');
     await a.keyboard.up('ArrowUp');
     await shot(a, 'rush');
+    await a.waitForFunction(() => window.__nest.cup.state.drops.some((d) => d.kind === 'comet'));
+    await shot(a, 'comet');
     await act(a, 'back');
     await act(a, 'home');
     const b = await visit(true);
@@ -164,6 +186,23 @@ async function visit(mobile) {
     await both((p) => screen(p, 'play'));
     await b.waitForTimeout(2980);
     await shot(b, 'phone-hockey');
+    // Hold a touch point to the right in the rotated view.
+    const touch = await b.context().newCDPSession(b);
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: 310, y: 440 }],
+    });
+    await b.waitForFunction(() => window.__nest.cup.state.players[window.__nest.cup.seat].y > 350);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await b.tap('[data-act=view]');
+    await shot(b, 'phone-goal');
+    await b.tap('[data-act=view]');
+    await b.tap('[data-act=view]');
+    await b.setViewportSize({ width: 844, height: 390 });
+    await shot(b, 'landscape');
+    await b.tap('[data-act=view]');
+    assert.equal(await b.textContent('[data-act=view]'), 'Goal');
+    await shot(b, 'land-goal');
     await b.close();
     await screen(a, 'error');
     await act(a, 'rules');
@@ -184,6 +223,7 @@ async function visit(mobile) {
     await a.click('#vCup');
     await screen(a, 'home');
     await act(a, 'back');
+    assert(await a.locator('#world canvas').count());
     await a.click('#vVillage');
     await a.waitForSelector('#cupBtn:visible');
     await a.keyboard.press('Escape');

@@ -4,6 +4,7 @@ export const W: number,
   R: number,
   PUCK: number,
   GOAL: number,
+  CROSSBAR: number,
   COOLDOWN: number;
 export type Game = 'hockey' | 'rush';
 export type Control = { x: number; y: number; dash: boolean };
@@ -23,7 +24,7 @@ export type Effect = Point & { id: number; kind: string; i: number; n: number };
 export type Rink = {
   game: Game;
   players: Skater[];
-  puck: Body;
+  puck: Body & { height: number; lift: number };
   ready: number;
   tick: number;
   left: number;
@@ -37,6 +38,7 @@ type Snapshot = Omit<Rink, 'puck' | 'players' | 'drops'> & {
   players: number[][];
   drops: [number, number, string, number][];
 };
+export function vault(cool: number): number;
 export function unpackRink(s: Snapshot): Rink;
 export type Packet =
   | { phase: 'waiting' | 'vote' }
